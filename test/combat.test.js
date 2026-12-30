@@ -654,13 +654,14 @@ test('party rules: equal XP split, shared coins, round-robin loot, leader-only s
   const c = g.creeps.spawn('slime', 0, 0, false, { minion: true });
   c.x = a.s.x + 20; c.y = a.s.y; c.hp = 1; c.xp = 100; c.elite = false;
   a.der.lootBonus = 1; // force an item drop
-  const bagB = b.inv.bag.length, bagA = a.inv.bag.length;
+  const count = (p) => p.inv.bag.reduce((t, i) => t + (i.qty || 1), 0); // potions stack
+  const bagB = count(b), bagA = count(a);
   a.slashAt = 0; g.onSlash(a, 2);
   const killXp = (p) => p.msgs.filter((m) => m.t === 'xp' && /Defeated|Party:/.test(m.reason || '')).reduce((t, m) => t + m.n, 0);
   assert.equal(killXp(a), killXp(b), 'equal XP');
   void xa; void xb;
   assert.ok(a.inv.coins > ca && b.inv.coins > cb, `coins split a ${ca}->${a.inv.coins} b ${cb}->${b.inv.coins}`);
-  assert.equal(a.inv.bag.length + b.inv.bag.length, bagA + bagB + 1, `one item, handed out: ${JSON.stringify([...a.inv.bag, ...b.inv.bag].map((i) => i.base))}`);
+  assert.equal(count(a) + count(b), bagA + bagB + 1, `one item, handed out: ${JSON.stringify([...a.inv.bag, ...b.inv.bag].map((i) => i.base))}`);
   g.onMessage({ ws: a.ws, player: a }, { t: 'kick', id: b.id });
   assert.equal(b.party, 0, 'kicked');
   app.stop();
