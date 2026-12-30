@@ -150,3 +150,24 @@ export function shrineLights(ax, ay) {
     { x: cx + 40, y: b - 30, r: 1.6 * 32, c: '#ffb35c', night: false, fire: true, seed: 7 },
   ];
 }
+
+// ---- arena banners: a pole with a cloth in the arena's colour and crossed swords -------
+export const arenaInfo = { list: [] };
+export function drawBanner(ctx, x, bottom, t, tx, ty) {
+  let col = '#c8402e';
+  for (const a of arenaInfo.list) if (Math.abs(a.x - tx) <= 12 && Math.abs(a.y - ty) <= 12) { col = a.color; break; }
+  const px = x + 14;
+  ctx.fillStyle = 'rgba(30,20,40,0.3)'; ctx.beginPath(); ctx.ellipse(px + 2, bottom - 3, 8, 3, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#4a3428'; ctx.fillRect(px, bottom - 90, 4, 88);
+  ctx.fillStyle = '#d8b25a'; ctx.beginPath(); ctx.arc(px + 2, bottom - 91, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#4a3428'; ctx.fillRect(px - 8, bottom - 84, 20, 3);
+  // cloth, swaying gently
+  const sw = Math.sin(t * 2 + tx) * 2;
+  ctx.fillStyle = col;
+  ctx.beginPath(); ctx.moveTo(px - 7, bottom - 81); ctx.lineTo(px + 11, bottom - 81); ctx.lineTo(px + 11 + sw, bottom - 46); ctx.lineTo(px + 2 + sw, bottom - 52); ctx.lineTo(px - 7 + sw, bottom - 46); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.moveTo(px + 6, bottom - 81); ctx.lineTo(px + 11, bottom - 81); ctx.lineTo(px + 11 + sw, bottom - 46); ctx.lineTo(px + 6 + sw, bottom - 49); ctx.closePath(); ctx.fill();
+  // crossed swords
+  ctx.strokeStyle = '#f4ead2'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(px - 3 + sw * 0.5, bottom - 76); ctx.lineTo(px + 7 + sw * 0.6, bottom - 60); ctx.moveTo(px + 7 + sw * 0.5, bottom - 76); ctx.lineTo(px - 3 + sw * 0.6, bottom - 60); ctx.stroke();
+  ctx.fillStyle = '#f4ead2'; ctx.fillRect(Math.round(px - 4 + sw * 0.6), bottom - 63, 4, 1.5); ctx.fillRect(Math.round(px + 4 + sw * 0.6), bottom - 63, 4, 1.5);
+}

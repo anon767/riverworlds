@@ -95,6 +95,8 @@ export class Game {
   }
 
   playerSafe(p) { return this.isSafe(Math.floor(p.s.x / TILE), Math.floor(p.s.y / TILE)); }
+  // PvP only happens inside the old arenas (shared/arenas.js)
+  inArena(p) { return !!this.world.gen.arenaAt(Math.floor(p.s.x / TILE), Math.floor(p.s.y / TILE)); }
 
   // ---- stats, gear, inventory -------------------------------------------------
   recompute(p) {
@@ -565,7 +567,7 @@ export class Game {
   // ---- PvP: anywhere outside safe areas (Riverhub, claimed land), both level 5+, never your own party ---------------------
   hostile(p, q) {
     return q && q !== p && !q.dead && !p.dead && !p.dreaming && !q.dreaming && p.prog.level >= PVP_LEVEL && q.prog.level >= PVP_LEVEL
-      && !this.playerSafe(p) && !this.playerSafe(q) && !(p.party && p.party === q.party);
+      && this.inArena(p) && this.inArena(q) && !(p.party && p.party === q.party);
   }
 
   hostilesOf(p) {
@@ -721,7 +723,7 @@ export class Game {
       t: 'welcome', id: p.id, name: p.name, guest: !!user.guest, admin: !!user.admin, look, v: BOOT_ID, kinds: CREEP_KINDS_LIST, partyToken: this.inviteToken(p.id),
       x: p.s.x, y: p.s.y, tick: this.tick, tickRate: TICK_RATE, classic: this.classic,
       day: { len: DAY_MS, phase: ((Date.now() - this.epoch) % DAY_MS) / DAY_MS },
-      claims: this.world.claimsList(),
+      claims: this.world.claimsList(), arenas: this.world.gen.arenas,
     });
     this.updateSubscriptions(p, true);
     this.rosterDirty = true;

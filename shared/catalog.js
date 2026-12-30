@@ -34,6 +34,7 @@ export const isWaterTerrain = (g) => g === T.water || g === T.deep;
 const LANDMARKS = [
   { key: 'vael', name: 'Statue of Vael', cat: 'hidden', hidden: 1, custom: 'vael', rect: [0, 0, 64, 160], w: 2, h: 5, foot: [[0, 0], [1, 0]] },
   { key: 'shrine', name: 'Shrine of Waking', cat: 'hidden', hidden: 1, custom: 'shrine', rect: [0, 0, 96, 96], w: 3, h: 3, foot: [[0, 0], [1, 0], [2, 0]] },
+  { key: 'banner', name: 'Arena banner', cat: 'hidden', hidden: 1, custom: 'banner', rect: [0, 0, 32, 96], w: 1, h: 3, foot: [[0, 0]] },
 ];
 export const OBJECTS = [...OBJECT_DATA, ...LANDMARKS].map((o, i) => ({ ...o, id: i + 1, solid: o.foot.length > 0 }));
 export const OBJ = Object.fromEntries(OBJECTS.map((o) => [o.key, o]));

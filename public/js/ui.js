@@ -7,6 +7,7 @@ import { vaelPortrait } from './vael.js';
 import { MYSTERIES, FRAGMENTS, PLAQUE } from '/shared/lore.js';
 import { BOSSES as BOSS_DEFS } from '/shared/bosses.js';
 import { MAIN } from '/shared/quests.js';
+import { arenaAt, ARENA_HALF } from '/shared/arenas.js';
 import { CLASSES, CLASS_LEVEL } from '/shared/classes.js';
 import { zoneAt } from '/shared/bosses.js';
 import { RUNES, EL_ICON, EL_NAME, WHEEL_TEXT, STATUS } from '/shared/elements.js';
@@ -280,7 +281,7 @@ export class UI {
         rules.append(row);
       }
       out.push(el('p', 'sub', lead ? 'You lead the party: set the rules.' : 'Only the leader can change the rules.'), rules);
-      out.push(el('p', 'tip', 'Sharing only counts for members within 30 tiles. Party members can never hurt each other; outside Riverhub and claimed land, other players (level 5+) can.'));
+      out.push(el('p', 'tip', 'Sharing only counts for members within 30 tiles. Party members can never hurt each other. Players only fight each other inside the arenas (level 5+; see ☠️ for where they are). Oud claimed land, other players (level 5+) can.'));
     }
     // invite players online
     const others = [...(this.roster?.values() || [])].filter((r) => r.id !== g.myId && !st.list.some((m) => m[0] === r.id));
@@ -761,18 +762,22 @@ export class UI {
       loc.textContent = owner === g.myName ? 'Your land' : `${owner}'s land`;
       loc.classList.add(owner === g.myName ? 'mine' : 'theirs');
     } else {
-      const pvp = (this.level || 1) >= 5;
-      loc.textContent = pvp ? `${zoneAt(tx, ty)} · ⚔ PvP` : zoneAt(tx, ty);
-      if (pvp) loc.classList.add('pvp');
+      loc.textContent = zoneAt(tx, ty);
     }
-    const pvpNow = !owner && (this.level || 1) >= 5;
-    if (this.pvpNow !== undefined && pvpNow !== this.pvpNow) this.toast(pvpNow ? '⚔ PvP area: players outside your party can attack you here.' : '🕊 Safe ground: no player fights here.', pvpNow);
-    this.pvpNow = pvpNow;
-    const zone = owner === 'protected' ? 'Riverhub' : zoneAt(tx, ty);
+    // the arenas: the only places where players fight each other
+    const ar = arenaAt(g.arenas, tx, ty);
+    if (ar) { loc.textContent = `⚔ ${ar.name}`; loc.className = 'loc pvp'; }
+    const arKey = ar ? ar.key : null;
+    if (this.arenaNow !== undefined && arKey !== this.arenaNow) {
+      if (ar) this.toast((this.level || 1) >= 5 ? `⚔ ${ar.name}: players outside your party can attack you here.` : `⚔ ${ar.name}: from level 5 you can fight other players here.`, true);
+      else this.toast('🕊 You leave the arena. No player fights out here.');
+    }
+    this.arenaNow = arKey;
+    const zone = ar ? ar.name : owner === 'protected' ? 'Riverhub' : zoneAt(tx, ty);
     if (zone !== this.zone) {
       const first = this.zone == null;
       this.zone = zone;
-      if (!first) this.zoneBanner(zone, owner === 'protected' ? 'Safe haven' : `Creatures level ${creepLevelAt(tx, ty)}–${creepLevelAt(tx, ty) + 1}`);
+      if (!first) this.zoneBanner(zone, ar ? 'Arena · PvP from level 5' : owner === 'protected' ? 'Safe haven' : `Creatures level ${creepLevelAt(tx, ty)}–${creepLevelAt(tx, ty) + 1}`);
     }
   }
 
@@ -795,7 +800,20 @@ export class UI {
       r.append(tr);
       rows.append(r);
     }
-    this.openModal('bosses', [el('h2', '', 'World bosses'), el('p', 'tip', 'Bosses wake when someone comes near their lair. Everyone who fights shares the loot, and the first victory gives a unique legendary and a title.'), rows]);
+    // the arenas, nearest first
+    const arenas = el('div', 'bosslist');
+    const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    for (const a of [...(g.arenas || [])].sort((p, q) => Math.hypot(p.x * TILE - me.x, p.y * TILE - me.y) - Math.hypot(q.x * TILE - me.x, q.y * TILE - me.y))) {
+      const r = el('div', 'brow arena');
+      const dist = Math.round(Math.hypot(a.x * TILE - me.x, a.y * TILE - me.y) / TILE);
+      const dir = dirs[Math.round(((Math.atan2(a.x * TILE - me.x, -(a.y * TILE - me.y)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+      const ico = el('span', 'bico', '⚔️'); ico.style.background = a.color;
+      const info = el('div', 'bi'); info.append(el('b', '', a.name), el('small', '', `${dist} tiles ${dir} · creatures around level ${creepLevelAt(a.x, a.y)}`));
+      r.append(ico, info);
+      arenas.append(r);
+    }
+    this.openModal('bosses', [el('h2', '', 'World bosses'), el('p', 'tip', 'Bosses wake when someone comes near their lair. Everyone who fights shares the loot, and the first victory gives a unique legendary and a title.'), rows,
+      el('h2', '', 'Arenas'), el('p', 'tip', 'The only places where dreamers fight each other (level 5+, never your own party). Everywhere else is player-safe.'), arenas]);
   }
 
   zoneBanner(name, sub) {
@@ -850,6 +868,13 @@ export class UI {
       img.data[p] = col[0]; img.data[p + 1] = col[1]; img.data[p + 2] = col[2]; img.data[p + 3] = 255;
     }
     g.putImageData(img, 0, 0);
+    // arenas: an outline in their colour with crossed swords
+    for (const a of this.game?.arenas || []) {
+      const ax = a.x - tx0, ay = a.y - ty0;
+      if (ax < -ARENA_HALF || ay < -ARENA_HALF || ax > R * 2 + ARENA_HALF || ay > R * 2 + ARENA_HALF) continue;
+      g.strokeStyle = a.color; g.lineWidth = 2; g.strokeRect(ax - ARENA_HALF, ay - ARENA_HALF, ARENA_HALF * 2 + 1, ARENA_HALF * 2 + 1);
+      g.fillStyle = '#fff'; g.font = '700 10px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('⚔', ax + 0.5, ay + 1);
+    }
     // other players
     if (this.game) {
       for (const s of this.game.snaps.length ? [this.game.snaps[this.game.snaps.length - 1]] : []) {

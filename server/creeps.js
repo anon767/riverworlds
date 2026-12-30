@@ -177,7 +177,7 @@ export class Creeps {
         if (near >= PER_PLAYER) continue;
         const a = Math.random() * Math.PI * 2, r = rand(SPAWN_MIN, SPAWN_MAX);
         const tx = Math.floor(p.s.x / TILE + Math.cos(a) * r), ty = Math.floor(p.s.y / TILE + Math.sin(a) * r);
-        if (this.isSafe(tx, ty)) continue;
+        if (this.isSafe(tx, ty) || this.world.gen?.arenaAt(tx, ty)) continue; // no creatures in town, on claims or in arenas
         const g = this.world.tile(tx, ty).g;
         const lvlHere = creepLevelAt(tx, ty) + (night ? 1 : 0);
         const choices = Object.entries(CREEPS).filter(([, d]) => !d.noSpawn && d.where.includes(TERRAIN[g]?.key) && !(d.night && !night) && !(d.day && night) && (!d.minLvl || lvlHere >= d.minLvl));

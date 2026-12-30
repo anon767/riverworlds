@@ -1,6 +1,7 @@
 // Deterministic procedural world: untouched chunks are generated from the seed,
 // player edits are stored as overrides on top.
 import { CHUNK, T, OBJ, OBJ_BY_ID, occupiedOffsets, terrainWalkable } from '../shared/catalog.js';
+import { ARENA_DEFS, ARENA_HALF, arenaAt } from '../shared/arenas.js';
 
 function hash(x, y, seed) {
   let h = (x * 374761393 + y * 668265263 + seed * 2147483647) | 0;
@@ -25,7 +26,10 @@ export class WorldGen {
   constructor(seed = 1337) {
     this.seed = seed;
     this.village = buildVillage(this);
+    this.arenas = buildArenas(this, this.village);
   }
+
+  arenaAt(tx, ty) { return arenaAt(this.arenas, tx, ty); }
 
   riverCenter(x) {
     const s = this.seed;
@@ -138,6 +142,53 @@ export class WorldGen {
   }
 
   villageExtras() { return this.village.extras; }
+}
+
+// ---------------------------------------------------------------------------
+// The arenas: stamped into the same override map as the village.
+function buildArenas(gen, m) {
+  const H = ARENA_HALF, R = H + 1;
+  const wet = (x, y) => { const t = gen.naturalTerrain(x, y); return t === T.water || t === T.deep; };
+  const dry = (cx, cy) => { for (let y = cy - R - 1; y <= cy + R + 1; y++) for (let x = cx - R - 1; x <= cx + R + 1; x++) if (wet(x, y)) return false; return true; };
+  const set = (x, y, g, o = 0) => { const k = `${x},${y}`; const cur = m.get(k) || {}; if (g != null) cur.g = g; cur.o = o; m.set(k, cur); };
+  const place = (x, y, key, g) => {
+    const def = OBJ[key];
+    set(x, y, g, def.id);
+    for (const [dx, du] of occupiedOffsets(def)) if (dx || du) set(x + dx, y - du, null, 0);
+  };
+  const out = [];
+  for (const d of ARENA_DEFS) {
+    // nudge onto dry land, spiralling out from the target
+    let cx = d.at[0], cy = d.at[1];
+    search: for (let r = 0; r <= 48; r += 4) for (let a = 0; a < 16; a++) {
+      const x = Math.round(d.at[0] + Math.cos(a / 16 * Math.PI * 2) * r), y = Math.round(d.at[1] + Math.sin(a / 16 * Math.PI * 2) * r);
+      if (dry(x, y)) { cx = x; cy = y; break search; }
+      if (r === 0) break;
+    }
+    // ground: spectator walk, wall line, sand floor with a ring painted in the middle
+    // a clearing around it so trees don't crowd the walls
+    for (let y = -R - 3; y <= R + 3; y++) for (let x = -R - 3; x <= R + 3; x++) if (Math.abs(x) > R || Math.abs(y) > R) set(cx + x, cy + y, null, 0);
+    for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+      const ring = Math.abs(x) === R || Math.abs(y) === R;
+      const dist = Math.hypot(x, y);
+      set(cx + x, cy + y, ring ? T.cobble : dist <= 1.2 ? T.cobble : dist >= 3.5 && dist <= 4.3 ? T.dirt : T.sand);
+    }
+    // walls: fences between stone pillars, a gate in the middle of each side
+    const gate = (x, y) => (Math.abs(y) === H && Math.abs(x) <= 1) || (Math.abs(x) === H && Math.abs(y) <= 1);
+    for (let i = -H; i <= H; i++) for (const [x, y] of [[i, -H], [i, H], [-H, i], [H, i]]) {
+      if (gate(x, y)) continue;
+      const corner = Math.abs(x) === H && Math.abs(y) === H;
+      const post = corner || (Math.abs(x) === H ? y : x) % 2 === 0; // a colonnade: pillar, fence, pillar…
+      place(cx + x, cy + y, post ? 'pillar' : 'fence', T.sand);
+    }
+    // banners and torches beside each gate (outside the wall, on the spectator walk)
+    for (const [gx, gy, ox, oy] of [[0, -R, 2, 0], [0, R, 2, 0], [-R, 0, 0, 2], [R, 0, 0, 2]]) {
+      place(cx + gx - ox, cy + gy - oy, 'banner', T.cobble);
+      place(cx + gx + ox, cy + gy + oy, 'torch', T.cobble);
+    }
+    out.push({ key: d.key, name: d.name, color: d.color, x: cx, y: cy });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------

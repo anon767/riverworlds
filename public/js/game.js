@@ -11,7 +11,7 @@ import { BOSSES } from '/shared/bosses.js';
 import { CLASSES, skillsFor } from '/shared/classes.js';
 import { RARITIES } from '/shared/items.js';
 import { DreamRoom } from './dream.js';
-import { statue } from './vael.js';
+import { statue, arenaInfo } from './vael.js';
 import { statueStage } from '/shared/lore.js';
 import { ClientWorld } from './chunks.js';
 
@@ -68,6 +68,8 @@ export class Game {
     this.dayLen = w.day.len;
     this.dayAt = { phase: w.day.phase, t: performance.now() };
     this.setClaims(w.claims);
+    this.arenas = w.arenas || [];
+    arenaInfo.list = this.arenas;
     this.running = true;
     this.last = performance.now();
     const loop = (t) => { if (!this.running) return; this.frame(t); this.raf = requestAnimationFrame(loop); };
@@ -687,7 +689,7 @@ export class Game {
       const id = this.world.object(tx + dx, ty + dy);
       if (!id) continue;
       const def = OBJ_BY_ID[id];
-      if (!def || (!def.sign && !def.waystone && !def.custom)) continue;
+      if (!def || (!def.sign && !def.waystone && def.custom !== 'vael' && def.custom !== 'shrine')) continue;
       const d = Math.hypot((tx + dx) * TILE + 16 - x, (ty + dy) * TILE + 16 - y);
       if (d < (def.custom ? 80 : 52) && d < bd) {
         const t = this.world.tile(tx + dx, ty + dy);

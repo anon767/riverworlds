@@ -25,7 +25,9 @@ function harness() {
   };
   // put players somewhere wild (outside Riverhub, nothing claimed)
   const wild = (p, tx = 200, ty = -150) => { p.s = makeState(tx * TILE + 16, ty * TILE + 16); };
-  return { app, g, join, wild };
+  // inside the first arena (the only places with PvP)
+  const arena = (p, dx = 0, dy = 0) => { const A = g.world.gen.arenas[0]; p.s = makeState((A.x + dx) * TILE + 16, (A.y + dy) * TILE + 16); };
+  return { app, g, join, wild, arena };
 }
 
 test('sword kills creeps, awards XP with combos, levels up and heals', () => {
@@ -148,8 +150,8 @@ test('daily bounties roll deterministically and complete with a reward', () => {
   app.stop();
 });
 
-test('parties share XP; PvP needs level 5, wild land, and different parties', () => {
-  const { app, g, join, wild } = harness();
+test('parties share XP; PvP needs level 5, an arena, and different parties', () => {
+  const { app, g, join, wild, arena } = harness();
   const a = join('Alpha'), b = join('Beta');
   wild(a); wild(b);
   for (const q of [a, b]) q.prog.q.done.push('m1', 'm2', 'm3'); // past the home tutorial
@@ -171,7 +173,21 @@ test('parties share XP; PvP needs level 5, wild land, and different parties', ()
   for (const q of [a, b]) g.giveXp(q, 2000, 'test');
   a.slashAt = 0;
   g.onSlash(a, 2);
-  assert.ok(b.hp < b.maxHp, 'PvP hit at level 5+ in the wilds');
+  assert.equal(b.hp, b.maxHp, 'no PvP in the open wild');
+  arena(a); arena(b); b.s.x = a.s.x + 24;
+  a.slashAt = 0;
+  g.onSlash(a, 2);
+  assert.ok(b.hp < b.maxHp, 'PvP hit at level 5+ inside an arena');
+  // one foot outside the arena wall: safe again
+  const hp2 = b.hp;
+  arena(b, 10, 0); arena(a, 10, 0); b.s.x = a.s.x + 24;
+  a.slashAt = 0;
+  g.onSlash(a, 2);
+  assert.equal(b.hp, hp2, 'no PvP just outside the arena');
+  // arenas are public: no building, no claiming, no creatures spawning inside
+  const A = g.world.gen.arenas[0];
+  assert.ok(g.world.canEdit(a.user, A.x + 2, A.y + 2));
+  assert.ok(g.world.claim({ ...a.user, guest: 0 }, Math.floor(A.x / 16), Math.floor(A.y / 16)).error);
   app.stop();
 });
 
@@ -682,7 +698,8 @@ test('party rules: equal XP split, shared coins, round-robin loot, leader-only s
 });
 
 test('PvP: skills, runes, crowd control and auras hit hostile players — never party members, safe zones or low levels', async () => {
-  const { app, g, join, wild } = harness();
+  const { app, g, join, arena } = harness();
+  const wild = arena; // PvP lives in the arenas
   const a = join('Mage', { account: true }), b = join('Knight', { account: true });
   for (const [p, cls] of [[a, 'mage'], [b, 'knight']]) { p.prog.q.done.push('m1', 'm2', 'm3'); p.prog.level = 25; p.prog.cls = cls; g.ensureTree(p); g.recompute(p); p.hp = p.maxHp; }
   wild(a); wild(b);

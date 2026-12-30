@@ -97,7 +97,7 @@ export const HOOD = [
 // whispers by how far you are in the story; one is picked each time you talk to it
 export const MOTH_WHISPERS = [
   // before chapter 3
-  ['Rowan worries. It’s his hobby. Let him.', 'Fall down out there and the river brings you back to the shrine on the north road. It always does. So far.', 'You looked under the hood yet? No? Good.', 'The plaza feels smaller with you in it. That’s a compliment.', 'Build something. The river likes dreamers who stay.', 'I sleep in the Dreaming Room. Don’t visit. You can’t, anyway.'],
+  ['Rowan worries. It’s his hobby. Let him.', 'Fall down out there and the river brings you back to the shrine on the north road. It always does. So far.', 'Dreamers fight each other in the old arenas. Nobody remembers who built them. The river finds it entertaining.', 'You looked under the hood yet? No? Good.', 'The plaza feels smaller with you in it. That’s a compliment.', 'Build something. The river likes dreamers who stay.', 'I sleep in the Dreaming Room. Don’t visit. You can’t, anyway.'],
   // chapters 3–8: hunting the bell
   ['The reeds talk too much. They always have.', 'Bell bronze tastes of copper and old promises. Don’t ask me how I know.', 'There used to be seven beds in the Dreaming Room. Used to. Now there are seven beds.', 'The river runs uphill under the bridge at night. Don’t look at it for too long.', 'You’re getting stronger. It’s noticed.'],
   // after the bell rang

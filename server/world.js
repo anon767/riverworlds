@@ -1,4 +1,5 @@
 import { CHUNK, TILE, WORLD_LIMIT, TERRAIN, OBJ_BY_ID, OBJ, T, terrainWalkable, occupiedOffsets, isWaterTerrain } from '../shared/catalog.js';
+import { arenaAt, ARENA_HALF } from '../shared/arenas.js';
 import { computeMasks, decodeAnchor, affectedChunks } from '../shared/stamps.js';
 import { WorldGen } from './worldgen.js';
 
@@ -100,6 +101,7 @@ export class World {
     if (user.admin) return null;
     const cx = floorDiv(x, CHUNK), cy = floorDiv(y, CHUNK);
     if (Math.abs(cx + 0.5) <= SPAWN_PROTECT + 0.5 && Math.abs(cy + 0.5) <= SPAWN_PROTECT + 0.5) return 'Riverhub is protected.';
+    if (arenaAt(this.gen.arenas, x, y) || arenaAt(this.gen.arenas, x, y + 1) || arenaAt(this.gen.arenas, x + 1, y)) return 'The arenas belong to everyone: no building here.';
     const cl = this.claims.get(key(cx, cy));
     if (cl && cl.owner !== user.id) return `This land belongs to ${cl.ownerName}.`;
     return null;
@@ -219,6 +221,7 @@ export class World {
   claim(user, cx, cy, limit = MAX_CLAIMS) {
     if (user.guest) return { error: 'Create an account to claim land.' };
     if (Math.abs(cx + 0.5) <= SPAWN_PROTECT + 1.5 && Math.abs(cy + 0.5) <= SPAWN_PROTECT + 1.5) return { error: 'Too close to Riverhub — this land stays public.' };
+    if (this.gen.arenas.some((a) => Math.abs(a.x - (cx * CHUNK + CHUNK / 2)) <= CHUNK / 2 + ARENA_HALF + 1 && Math.abs(a.y - (cy * CHUNK + CHUNK / 2)) <= CHUNK / 2 + ARENA_HALF + 1)) return { error: 'An arena stands here: this land stays public.' };
     const k = key(cx, cy);
     const cl = this.claims.get(k);
     if (cl) return { error: cl.owner === user.id ? 'You already own this land.' : `Already claimed by ${cl.ownerName}.` };
