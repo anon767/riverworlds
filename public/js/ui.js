@@ -558,6 +558,22 @@ export class UI {
       head.append(rb);
     }
     wrap.append(head);
+    // the standard attack (click / tap / F): pick it right here
+    const pr = el('div', 'tprimary');
+    pr.append(el('b', '', '🖱 Standard attack'));
+    const popts = [null];
+    if (g.cls) for (let i = 0; i < 4; i++) if ((CLASSES[g.cls].skills[i]?.level || 99) <= lvl) popts.push(`c:${i}`);
+    for (const rk of g.runes || []) popts.push(`r:${rk}`);
+    for (const e of popts) {
+      const E = e ? this.barEntry(e, g.cls) : null;
+      const chip = el('button', `pchip${(g.primary ?? null) === e ? ' on' : ''}`);
+      chip.append(el('span', '', E ? E.icon : '⚔️'), document.createTextNode(` ${E ? E.name : 'Weapon swing'}`));
+      chip.title = E ? `${E.name}: 💧 ${E.mana || 0} mana. Falls back to a swing on cooldown or without mana.` : 'Swing your weapon (free).';
+      chip.onclick = () => { g.net.send({ t: 'setPrimary', e }); for (const x of pr.querySelectorAll('.pchip')) x.classList.remove('on'); chip.classList.add('on'); };
+      pr.append(chip);
+    }
+    if (popts.length === 1) pr.append(el('small', '', 'Learn a skill to use it as your click attack.'));
+    wrap.append(pr);
     // tabs
     const tb = el('div', 'ttabs');
     for (const k of tabs) {

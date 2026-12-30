@@ -214,7 +214,7 @@ for (const [k, e] of Object.entries(CREEP_EL)) if (CREEPS[k]) CREEPS[k].el = e;
 // ---- progression ---------------------------------------------------------------
 export const MAX_LEVEL = 40;
 // xp needed to go from L to L+1. The early levels are padded so level 3 (building, the home quest) takes a little while.
-export const xpForLevel = (L) => Math.round(55 * Math.pow(L, 1.75) + 150 * Math.max(0, 5 - L) / 4);
+export const xpForLevel = (L) => Math.round(55 * Math.pow(L, L <= 10 ? 1.75 : 1.75 + Math.min(0.1, (L - 10) * 0.01)) + 150 * Math.max(0, 5 - L) / 4);
 // XP from a creature by level gap: far weaker creatures give next to nothing, stronger ones a bit extra
 export const xpGapMult = (playerLevel, creepLevel) => { const gap = playerLevel - creepLevel; return gap > 2 ? Math.max(0.05, 1 - 0.15 * (gap - 2)) : gap < 0 ? Math.min(1.5, 1 + 0.05 * -gap) : 1; };
 export const maxHpFor = (L) => 100 + (L - 1) * 12;

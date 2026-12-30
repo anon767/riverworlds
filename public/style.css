@@ -535,3 +535,8 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.4); }
 .primpick .prow { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; margin: 4px 0; border-radius: 10px; border: 2px solid #e2d2b0; background: #fff8ea; cursor: pointer; }
 .primpick .prow.on { border-color: #5bb04a; background: #eaf6df; }
 .primpick .pi { font-size: 22px; } .primpick small { margin-left: auto; color: #7a6a58; font-weight: 700; }
+.tprimary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: #f6ecd8; border-radius: 12px; padding: 8px 10px; margin: 8px 0; }
+.tprimary b { margin-right: 4px; font-size: 13px; }
+.tprimary .pchip { border: 2px solid #e2d2b0; background: #fff8ea; border-radius: 999px; padding: 4px 10px; font: 700 12px var(--ui, system-ui); cursor: pointer; }
+.tprimary .pchip.on { border-color: #2a1a10; background: #ffd76a; }
+.tprimary small { color: #7a6a58; font-weight: 700; }

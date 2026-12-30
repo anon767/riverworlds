@@ -140,8 +140,8 @@ export class Creeps {
     const c = {
       id, kind, level, elite, x, y, hx: x, hy: y, face: 0, moving: false,
       maxHp: Math.round(def.hp * mul * (elite ? 3 : 1) * (mod?.hp || 1)), dmg: Math.round(def.dmg * (def.worldBoss ? 1 : 1 + (level - 1) * 0.25) * (elite ? 1.5 : 1) * (mod?.dmg || 1)),
-      // creature XP ×0.6: levels should take a few minutes, not seconds
-      xp: Math.round(def.xp * (def.worldBoss ? 1 : 0.6 * (1 + (level - 1) * 0.4)) * (elite ? 4 : 1)), mod: mod ? mod.key : null, spd: mod?.speed || 1, cd: rand(0.5, 2),
+      // creature XP: 0.6× early, easing to 0.3× from level 15 (levels should take minutes, not seconds)
+      xp: Math.round(def.xp * (def.worldBoss ? 1 : (0.6 - 0.03 * Math.min(10, Math.max(0, level - 5))) * (1 + (level - 1) * 0.4)) * (elite ? 3 : 1)), mod: mod ? mod.key : null, spd: mod?.speed || 1, cd: rand(0.5, 2),
       state: 'wander', t: 0, tx: x, ty: y, target: 0, hit: -1e9, phase: Math.random() * 10, angry: false, kx: 0, ky: 0,
     };
     c.hp = c.maxHp;

@@ -685,7 +685,7 @@ test('party rules: equal XP split, shared coins, round-robin loot, leader-only s
   g.onMessage({ ws: a.ws, player: a }, { t: 'partyRules', xp: 'equal', loot: 'round', coins: 'split' });
   assert.deepEqual(pt.rules, { xp: 'equal', loot: 'round', coins: 'split' });
   const xa = a.prog.xpTotal, xb = b.prog.xpTotal, ca = a.inv.coins, cb = b.inv.coins;
-  const c = g.creeps.spawn('slime', 0, 0, false, { minion: true });
+  const c = g.creeps.spawn('slime', 0, 0, false);
   c.x = a.s.x + 20; c.y = a.s.y; c.hp = 1; c.xp = 100; c.elite = false;
   a.der.lootBonus = 1000; // force an item drop
   const count = (p) => p.inv.bag.reduce((t, i) => t + (i.qty || 1), 0); // potions stack

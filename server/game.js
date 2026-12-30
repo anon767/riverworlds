@@ -526,7 +526,7 @@ export class Game {
         if (to !== p) { this.sendInv(to); for (const q of members) if (q !== to) this.send(q, { t: 'sys', m: `🎁 ${to.name} received ${loot.item.name} (${rules.loot === 'round' ? 'round robin' : 'random'}).` }); }
       }
       if (loot.item && loot.item.rarity >= 2) this.creeps.fx.push({ t: 'lootbeam', x: Math.round(h.x), y: Math.round(h.y), r: loot.item.rarity });
-      if (h.elite && Math.random() < 0.1) this.dropRune(p, h.level + 2, h);
+      if (h.elite && Math.random() < 0.05) this.dropRune(p, h.level + 2, h);
       if (Math.random() < (h.elite ? 0.015 : 0.0006)) this.dropElRune(p, h.ref?.el, h);
       this.bountyEvent(p, 'kill', { kind: h.kind, night, elite: h.elite, level: h.level });
       this.quests.event(p, 'kill', { kind: h.kind, night, elite: h.elite, boss: !!CREEPS[h.kind]?.boss, x: h.x, y: h.y }, this);
