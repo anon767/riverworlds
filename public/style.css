@@ -438,7 +438,7 @@ body.touch .side-btns button { min-width: 46px; min-height: 46px; }
 .tlines path.on { stroke: var(--c); filter: drop-shadow(0 0 3px var(--c)); }
 .tarea .tnode { position: relative; z-index: 1; align-self: center; }
 .tarea .tnode::after { display: none; }
-.tnode .kind { position: absolute; right: 6px; top: 3px; font: 800 8px var(--ui); font-style: normal; color: #9a8a78; text-transform: uppercase; letter-spacing: .08em; }
+.tnode .kind { position: absolute; right: 8px; bottom: 5px; line-height: 1; font: 800 8px var(--ui); font-style: normal; color: #9a8a78; text-transform: uppercase; letter-spacing: .08em; }
 .tnode.rune { border-radius: 10px; } .tnode.passive { border-radius: 26px; }
 @media (max-width: 520px) { .tarea { gap: 18px 6px; } .tarea .tnode { grid-template-columns: 1fr; text-align: center; padding: 4px; min-height: 58px; } .tarea .tnode .ico { grid-row: auto; } .tarea .tnode b { font-size: 10.5px; } .tnode .kind { display: none; } }
 

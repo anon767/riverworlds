@@ -46,6 +46,44 @@ export class WorldFx {
   }
 
   // player rune skills
+  // Holy Fire: a ring of flickering golden flames around the knight, embers rising
+  drawHolyFire(ctx, pl, R, t, dt, r) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    // warm glow on the ground
+    ctx.save(); ctx.translate(pl.x, pl.y); ctx.scale(1, 0.5);
+    const g = ctx.createRadialGradient(0, 0, R * 0.2, 0, 0, R * 1.05);
+    g.addColorStop(0, 'rgba(255,190,80,0.05)'); g.addColorStop(0.8, `rgba(255,140,40,${0.16 + 0.04 * Math.sin(t * 6)})`); g.addColorStop(1, 'rgba(255,120,30,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * 1.05, 0, TAU); ctx.fill();
+    ctx.restore();
+    // flame tongues standing on the ring (back half first so the front ones overlap)
+    const n = Math.max(12, Math.round(R / 5));
+    const tongue = (x, y, h, w, a) => {
+      const fg = ctx.createLinearGradient(0, y, 0, y - h);
+      fg.addColorStop(0, `rgba(255,120,30,${0.85 * a})`); fg.addColorStop(0.45, `rgba(255,200,70,${0.7 * a})`); fg.addColorStop(1, 'rgba(255,245,190,0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath(); ctx.moveTo(x - w, y); ctx.quadraticCurveTo(x - w * 0.9, y - h * 0.55, x, y - h); ctx.quadraticCurveTo(x + w * 0.9, y - h * 0.55, x + w, y); ctx.closePath(); ctx.fill();
+    };
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU + t * 0.4;
+      const x = pl.x + Math.cos(a) * R, y = pl.y + Math.sin(a) * R * 0.5;
+      const f = 0.6 + 0.4 * Math.sin(t * 11 + i * 1.7) * Math.sin(t * 7.3 + i * 0.9);
+      tongue(x, y, 9 + 9 * f, 3 + f * 1.5, 0.75 + 0.25 * f);
+    }
+    // a few small flames licking inside the ring
+    for (let i = 0; i < 5; i++) {
+      const a = t * 0.9 + i * 1.3, d = R * (0.35 + 0.25 * Math.sin(t * 0.7 + i));
+      const f = 0.5 + 0.5 * Math.sin(t * 9 + i * 2.1);
+      tongue(pl.x + Math.cos(a) * d, pl.y + Math.sin(a) * d * 0.5, 4 + 6 * f, 2, 0.5);
+    }
+    ctx.restore();
+    // embers drifting up
+    if (Math.random() < dt * 24) {
+      const a = Math.random() * TAU;
+      r.particles.push({ kind: 'spark', x: pl.x + Math.cos(a) * R, y: pl.y + Math.sin(a) * R * 0.5 - 6, vx: rand(-10, 10), vy: rand(-70, -35), life: rand(0.5, 0.9), max: 0.9, color: Math.random() < 0.5 ? '#ffb347' : '#fff0a0' });
+    }
+  }
+
   // arrows, spears, rocks and bolts: solid things with a shadow on the ground
   drawPhysShot(ctx, p, P, E, r) {
     const a = Math.atan2(p.vy, p.vx);
@@ -201,6 +239,7 @@ export class WorldFx {
         const A = AURAS[k];
         if (!A) return;
         const E = elc(A.el), R = auraRadius(k, +rk || 1);
+        if (k === 'aura_holyfire') { this.drawHolyFire(ctx, pl, R, t0, dt, r); return; }
         ctx.save(); ctx.translate(pl.x, pl.y); ctx.scale(1, 0.5);
         ctx.globalCompositeOperation = 'lighter';
         const g2 = ctx.createRadialGradient(0, 0, R * 0.5, 0, 0, R);
