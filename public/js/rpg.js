@@ -278,6 +278,8 @@ export class RPG {
         if (it.qty > 1) cell.append(el('i', 'qty', `${it.qty}`));
         if (it.req > this.level || (BASES[it.base].cls && BASES[it.base].cls !== inv.cls) || (inv.cls && BASES[it.base].forbid?.includes(inv.cls))) cell.classList.add('locked');
         cell.onclick = () => this.showItem(it, 'bag');
+        // potions can be dragged straight onto a hotbar slot
+        if (it.base === 'potion' || it.base === 'mpotion') { cell.draggable = true; cell.ondragstart = (ev) => ev.dataTransfer.setData('text/plain', JSON.stringify({ e: it.base })); }
       }
       bag.append(cell);
     }
@@ -297,7 +299,7 @@ export class RPG {
     d.append(itemCard(it, { level: this.level, cls: this.inv.cls }));
     const acts = el('div', 'acts');
     const b = BASES[it.base];
-    if (where === 'eq') { const u = el('button', '', 'Unequip'); u.onclick = () => this.send({ t: 'unequip', slot }); acts.append(u); } else if (b.slot === 'use') { const u = el('button', 'primary', 'Use'); u.onclick = () => this.send({ t: 'use', uid: it.uid }); acts.append(u); } else {
+    if (where === 'eq') { const u = el('button', '', 'Unequip'); u.onclick = () => this.send({ t: 'unequip', slot }); acts.append(u); } else if (b.slot === 'use') { const u = el('button', 'primary', 'Use'); u.onclick = () => this.send({ t: 'use', uid: it.uid }); acts.append(u); if (it.base === 'potion' || it.base === 'mpotion') { const hb = el('button', '', '＋ Put on hotbar'); hb.onclick = () => this.ui.startBinding(it.base, b.name); acts.append(hb); } } else {
       const e = el('button', 'primary', 'Equip');
       e.disabled = it.req > this.level || (b.cls && b.cls !== this.inv.cls) || !!(this.inv.cls && b.forbid?.includes(this.inv.cls));
       e.onclick = () => this.send({ t: 'equip', uid: it.uid });

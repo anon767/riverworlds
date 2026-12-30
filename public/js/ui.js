@@ -490,6 +490,7 @@ export class UI {
       b.style.setProperty('--c', E ? E.color : '#d8c8a8');
       b.append(el('span', 'ico', E ? E.icon : ''), el('kbd', '', `${i + 1}`), el('i', 'cd'));
       b.dataset.mana = E?.mana || 0;
+      if (e === 'potion' || e === 'mpotion') { const n = (this.game?.rpg?.inv?.bag || []).filter((x) => x.base === e).reduce((t, x) => t + (x.qty || 1), 0); b.append(el('small', `pq${n ? '' : ' none'}`, `${n}`)); }
       const locked = E?.level && E.level > level;
       if (locked) { b.classList.add('locked'); b.append(el('small', 'lv', `Lv ${E.level}`)); }
       b.title = E ? `${E.name} — ${E.text}\n(drag to move · right-click to clear)` : 'Empty: drag a skill here from the skill tree (T)';
