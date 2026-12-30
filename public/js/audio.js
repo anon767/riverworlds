@@ -104,6 +104,7 @@ export class Audio {
       case 'bounty': [659, 784, 988, 1318].forEach((f, i) => this.tone('square', f, f, 0.12, 0.08, i * 0.07)); break;
       case 'hurt': this.tone('sawtooth', 300, 120, 0.18, 0.12); this.hiss(0.1, 500, 0.15, 'lowpass'); break;
       case 'down': [392, 330, 262, 196].forEach((f, i) => this.tone('triangle', f, f * 0.98, 0.25, 0.12, i * 0.14)); break;
+      case 'coin': this.tone('square', 1318, 1318, 0.05, 0.05); this.tone('square', 1760, 1760, 0.09, 0.05, 0.05); break;
       case 'orb': this.tone('sine', 1400 + Math.random() * 600, 2200, 0.05, 0.035); break;
       case 'swish': this.hiss(0.16, 2600, 0.16, 'bandpass', 0.8); this.tone('sine', 520, 220, 0.12, 0.05); break;
       case 'error': this.tone('square', 220, 180, 0.12, 0.06); break;

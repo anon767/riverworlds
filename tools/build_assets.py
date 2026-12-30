@@ -274,17 +274,29 @@ for slot, key, name, rel in WARDROBE:
 SW = os.path.join(SS, 'weapon/sword/arming')
 dst = os.path.join(OUT, 'char', 'weapon', 'sword')
 os.makedirs(dst, exist_ok=True)
-for a in ['walk', 'idle', 'hurt']:
+METALS = ['brass', 'bronze', 'ceramic', 'copper', 'gold', 'iron', 'silver', 'steel']
+for metal in METALS:
+    for a in ['walk', 'idle', 'hurt']:
+        for layer in ['fg', 'bg']:
+            p = f'weapon/sword/arming/universal/{layer}/{a}/{metal}.png'
+            shutil.copy(os.path.join(SS, p), os.path.join(dst, f'{a}_{layer}_{metal}.png'))
+            used_files.append(p)
     for layer in ['fg', 'bg']:
-        p = f'weapon/sword/arming/universal/{layer}/{a}/steel.png'
-        shutil.copy(os.path.join(SS, p), os.path.join(dst, f'{a}_{layer}.png'))
+        p = f'weapon/sword/arming/attack_slash/{layer}/{metal}.png'
+        shutil.copy(os.path.join(SS, p), os.path.join(dst, f'slash_{layer}_{metal}.png'))
         used_files.append(p)
-for layer in ['fg', 'bg']:
-    p = f'weapon/sword/arming/attack_slash/{layer}/steel.png'
-    shutil.copy(os.path.join(SS, p), os.path.join(dst, f'slash_{layer}.png'))
-    used_files.append(p)
 wardrobe['sword'] = {'slot': 'weapon', 'name': 'Arming sword', 'z': 140, 'zBack': 9, 'material': None, 'weapon': True,
                      'paths': {bt: 'char/weapon/sword/' for bt in BODY_TYPES}, 'slashFrame': 128}
+
+# skeleton body for humanoid creeps
+sk = os.path.join(OUT, 'char', 'body', 'skeleton')
+os.makedirs(sk, exist_ok=True)
+for a in ANIMS:
+    src = os.path.join(SS, 'body/bodies/skeleton', f'{a}.png')
+    if os.path.exists(src):
+        Image.open(src).convert('RGBA').save(os.path.join(sk, f'{a}.png'))
+        used_files.append(f'body/bodies/skeleton/{a}.png')
+wardrobe['skeleton'] = {'slot': 'body', 'name': 'Skeleton', 'z': 10, 'material': None, 'paths': {'skeleton': 'char/body/skeleton/'}}
 
 palettes = {}
 for m in ['body', 'hair', 'cloth', 'metal', 'eye']:
@@ -297,7 +309,7 @@ for m in ['body', 'hair', 'cloth', 'metal', 'eye']:
 # --------------------------------------------------------------------------
 cdst = os.path.join(OUT, 'creeps')
 os.makedirs(cdst, exist_ok=True)
-for n in ['slime', 'bat', 'bee', 'snake', 'ghost', 'eyeball']:
+for n in ['slime', 'bat', 'bee', 'snake', 'ghost', 'eyeball', 'small_worm', 'big_worm', 'man_eater_flower', 'pumpking']:
     shutil.copy(os.path.join(SRC, 'base/LPC Base Assets/sprites/monsters', f'{n}.png'), os.path.join(cdst, f'{n}.png'))
 
 # --------------------------------------------------------------------------

@@ -16,7 +16,7 @@ function swatchColor(material, v) {
   return c ? c[Math.min(3, c.length - 1)] : '#888';
 }
 
-export function mountCreator(root, initial, onChange, { classic = false } = {}) {
+export function mountCreator(root, initial, onChange, { classic = false, outfit = true } = {}) {
   let look = sanitizeLook(initial, { classic });
   root.textContent = '';
   root.classList.add('creator');
@@ -40,8 +40,9 @@ export function mountCreator(root, initial, onChange, { classic = false } = {}) 
     onChange(look);
   };
 
+  const STARTER = ['longsleeve', 'tshirt', 'cardigan', 'sleeveless', 'pants', 'cuffed', 'pantaloons', 'skirt', 'shoes', 'boots'];
   const cycler = (label, slot, key, optional) => {
-    const items = itemsForSlot(slot);
+    const items = itemsForSlot(slot).filter((i) => slot === 'hair' || STARTER.includes(i.key));
     const keys = items.map((i) => i.key);
     if (optional) keys.unshift(null);
     const row = el('div', 'cr-row');
@@ -97,11 +98,12 @@ export function mountCreator(root, initial, onChange, { classic = false } = {}) 
     btRow,
     swatches('body', 'skin', SWATCHES.body),
     cycler('Hair', 'hair', 'hair', true), swatches('hair', 'hairColor', SWATCHES.hair),
-    cycler('Top', 'torso', 'torso', true), swatches('cloth', 'torsoColor', SWATCHES.cloth),
-    cycler('Bottoms', 'legs', 'legs'), swatches('cloth', 'legsColor', SWATCHES.cloth),
-    cycler('Shoes', 'feet', 'feet', true), swatches('cloth', 'feetColor', SWATCHES.cloth),
-    weaponRow,
   ];
+  if (outfit) rows.push(
+    cycler('Top', 'torso', 'torso'), swatches('cloth', 'torsoColor', SWATCHES.cloth),
+    cycler('Bottoms', 'legs', 'legs'), swatches('cloth', 'legsColor', SWATCHES.cloth),
+    cycler('Shoes', 'feet', 'feet'), swatches('cloth', 'feetColor', SWATCHES.cloth),
+  );
   if (classic) {
     const cr = el('div', 'cr-row');
     cr.append(el('label', 'cr-label', 'Classic'));

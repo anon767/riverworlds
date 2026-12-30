@@ -43,7 +43,8 @@ test('sword kills creeps, awards XP with combos, levels up and heals', () => {
   assert.ok(xpMsgs[5].n > xpMsgs[0].n, 'combos multiply XP');
   const lv = p.msgs.filter((m) => m.t === 'levelup');
   assert.ok(lv.length >= 1, 'levelled up');
-  assert.equal(p.maxHp, maxHpFor(p.prog.level));
+  assert.equal(p.maxHp, p.der.maxHp);
+  assert.ok(p.maxHp >= maxHpFor(p.prog.level));
   assert.equal(p.hp, p.maxHp);
   assert.ok(p.prog.kills.slime === 6);
   void lastLevel;
@@ -98,6 +99,7 @@ test('safe zones: no damage in Riverhub', () => {
 test('build pieces unlock with level; building XP is capped', () => {
   const { app, g, join, wild } = harness();
   const p = join('Builder', { account: true });
+  p.prog.level = 4; p.prog.q.done.push('m1', 'm2', 'm3');
   wild(p);
   const tx = Math.floor(p.s.x / TILE), ty = Math.floor(p.s.y / TILE);
   g.onEdit(p, { t: 'edit', list: [[tx + 2, ty, 'o', OBJ.torii.id]] });
@@ -174,4 +176,115 @@ test('invite-a-friend: starter boost + party, inviter rewarded at friend level 5
   g.payReferral(friend);
   assert.equal(inviter.prog.xpTotal, again);
   app.stop();
+});
+
+test('economy: starter kit, origin story, stat points, loot, equip, shop buy/sell', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Trader');
+  // starter kit equipped from the creator outfit
+  assert.ok(p.inv.eq.weapon && p.inv.eq.torso && p.inv.eq.legs && p.inv.eq.feet);
+  assert.equal(p.look.weapon, 'sword');
+  assert.ok(p.msgs.some((m) => m.t === 'needOrigin'));
+  // origin questionnaire sets attributes once
+  const conn = { ws: p.ws, player: p };
+  g.onMessage(conn, { t: 'origin', answers: [3, 0, 0, 0] }); // quarry, wrestling, pitchfork, glory
+  assert.deepEqual(p.prog.attrs, { str: 6, agi: 0, vit: 1, luk: 0 });
+  assert.ok(p.inv.bag.some((i) => i.base === 'bronze_sword'));
+  g.onMessage(conn, { t: 'origin', answers: [1, 1, 1, 1] });
+  assert.equal(p.prog.attrs.str, 6, 'origin can only be chosen once');
+  const dmgBefore = p.der.damage;
+  // level up → stat point → spend on strength
+  g.giveXp(p, 100, 'test');
+  assert.ok(p.prog.points >= 1);
+  g.onMessage(conn, { t: 'attr', k: 'str' });
+  assert.ok(p.der.damage > dmgBefore);
+  // loot from a golden creep is guaranteed
+  wild(p);
+  const c = g.creeps.spawn('slime', 0, 0, false);
+  c.x = p.s.x + 20; c.y = p.s.y; c.hp = 1; c.elite = true;
+  const coins0 = p.inv.coins;
+  p.slashAt = 0;
+  g.onSlash(p, 2);
+  assert.ok(p.inv.coins > coins0, 'coins dropped');
+  assert.ok(p.msgs.some((m) => m.t === 'loot' && m.item.rarity >= 1), 'elite drops uncommon+');
+  // equip the gifted bronze sword (level req 3) after reaching level 3
+  g.giveXp(p, 400, 'test');
+  const sword = p.inv.bag.find((i) => i.base === 'bronze_sword');
+  g.onMessage(conn, { t: 'equip', uid: sword.uid });
+  assert.equal(p.inv.eq.weapon.base, 'bronze_sword');
+  assert.equal(p.look.weaponMetal, 'bronze');
+  // shop: walk to Marta, buy a potion, sell something
+  p.s.x = -2 * 32 + 16; p.s.y = -1 * 32;
+  p.msgs.length = 0;
+  g.onMessage(conn, { t: 'shop', id: 1 });
+  const shop = p.msgs.find((m) => m.t === 'shopOpen');
+  assert.ok(shop && shop.stock.length >= 6);
+  const potion = shop.stock.find((e) => e.item.base === 'potion');
+  p.inv.coins = 1000;
+  g.onMessage(conn, { t: 'buy', id: 1, uid: potion.item.uid });
+  assert.equal(p.inv.coins, 1000 - potion.price);
+  const n = p.inv.bag.length;
+  const junk = p.inv.bag.find((i) => i.base !== 'potion');
+  g.onMessage(conn, { t: 'sell', id: 1, uid: junk.uid });
+  assert.equal(p.inv.bag.length, n - 1);
+  assert.ok(p.inv.coins > 1000 - potion.price);
+  app.stop();
+});
+
+test('tutorial: building locked below level 3, XP gated at 3 until you claim land and build', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Newcomer', { account: true });
+  const conn = { ws: p.ws, player: p };
+  // building is locked at level 1
+  wild(p);
+  const tx = Math.floor(p.s.x / TILE), ty = Math.floor(p.s.y / TILE);
+  g.onEdit(p, { t: 'edit', list: [[tx + 2, ty, 'o', OBJ.sprout.id]] });
+  assert.ok(p.msgs.some((m) => m.t === 'toast' && /Building unlocks at level 3/.test(m.m)));
+  // Rowan offers chapter 1; skip ahead to the gate quest
+  p.prog.q.done.push('m1', 'm2');
+  g.giveXp(p, 40 + 117, 'test');
+  assert.equal(p.prog.level, 3);
+  // more XP is banked, not applied
+  g.giveXp(p, 500, 'test');
+  assert.equal(p.prog.level, 3);
+  assert.equal(p.prog.banked, 500);
+  // talk to Rowan (teleport next to him) → accept "A Place to Call Home"
+  const rp = g.quests.npcPos.rowan;
+  p.s.x = rp.x; p.s.y = rp.y + 20;
+  p.msgs.length = 0;
+  g.onMessage(conn, { t: 'talk', npc: 'rowan' });
+  const d = p.msgs.find((m) => m.t === 'dialog');
+  assert.equal(d.accept, 'm3');
+  g.onMessage(conn, { t: 'qaccept', id: 'm3' });
+  let view = p.msgs.filter((m) => m.t === 'quests').pop();
+  assert.equal(view.main.id, 'm3');
+  assert.ok(view.main.marker, 'claim step points at a free plot');
+  // claim land and build 5 things on it
+  wild(p, 200, -150);
+  g.command(p, '/claim');
+  const t2x = Math.floor(p.s.x / TILE), t2y = Math.floor(p.s.y / TILE);
+  const list = [];
+  for (let i = 0; i < 5; i++) list.push([t2x - 2 + i, t2y + 2, 'o', OBJ.sprout.id]);
+  g.onEdit(p, { t: 'edit', list });
+  view = p.msgs.filter((m) => m.t === 'quests').pop();
+  assert.equal(view.main.text, 'Tell Elder Rowan about your new home');
+  // report back → quest done, banked XP released, levels gained
+  p.s.x = rp.x; p.s.y = rp.y + 20;
+  g.onMessage(conn, { t: 'talk', npc: 'rowan' });
+  assert.ok(p.prog.q.done.includes('m3'));
+  assert.equal(p.prog.banked, 0);
+  assert.ok(p.prog.level > 3, `level after release: ${p.prog.level}`);
+  app.stop();
+});
+
+test('main story is a complete chain from level 1 to the cap', async () => {
+  const { MAIN, ALL_QUESTS, QUEST_NPCS } = await import('../shared/quests.js');
+  assert.ok(MAIN.length >= 12);
+  for (const q of MAIN) {
+    assert.ok(QUEST_NPCS[q.giver], `${q.id} giver`);
+    for (const s of q.steps) if (s.npc) assert.ok(QUEST_NPCS[s.npc], `${q.id} talk npc`);
+    assert.ok(q.steps.at(-1).t === 'talk', `${q.id} ends by reporting back`);
+  }
+  assert.equal(MAIN.at(-1).steps[0].n, 30, 'finale at max level');
+  assert.ok(Object.keys(ALL_QUESTS).length > MAIN.length, 'side quests exist');
 });

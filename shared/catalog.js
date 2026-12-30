@@ -91,9 +91,11 @@ export function sanitizeLook(raw, ctx = {}) {
     if (it && it.slot === slot && allowed(it, ctx)) L[slot] = v;
   }
   L.hairColor = pal('hair', raw.hairColor, L.hairColor);
-  L.torsoColor = pal('cloth', raw.torsoColor, L.torsoColor);
-  L.legsColor = pal('cloth', raw.legsColor, L.legsColor);
-  L.feetColor = pal('cloth', raw.feetColor, L.feetColor);
+  const mat = (slot) => WARDROBE_ITEMS[L[slot]]?.material || 'cloth';
+  L.torsoColor = pal(mat('torso'), raw.torsoColor, mat('torso') === 'metal' ? 'steel' : L.torsoColor);
+  L.legsColor = pal(mat('legs'), raw.legsColor, L.legsColor);
+  L.feetColor = pal(mat('feet'), raw.feetColor, L.feetColor);
+  L.weaponMetal = pal('metal', raw.weaponMetal, 'steel');
   if (Number.isInteger(raw.classic) && raw.classic >= 0 && raw.classic < CLASSIC_AVATARS.length && ctx.classic) L.classic = raw.classic;
   return L;
 }
@@ -125,6 +127,12 @@ export const CREEPS = {
   bat: { name: 'Bat', sheet: 'bat', fw: 32, fh: 32, frames: 3, speed: 80, chase: 105, ai: 'flutter', fly: true, where: ['grass', 'meadow', 'dirt'], density: 0.6, night: true, hp: 14, dmg: 7, xp: 12, aggro: 5, reach: 24 },
   snake: { name: 'Snake', sheet: 'snake', fw: 32, fh: 32, frames: 3, speed: 40, chase: 70, ai: 'wander', where: ['sand', 'dirt', 'mud'], density: 0.35, hp: 26, dmg: 9, xp: 14, aggro: 3.5, reach: 26 },
   ghost: { name: 'Ghost', sheet: 'ghost', fw: 40, fh: 46, frames: 3, speed: 30, chase: 62, ai: 'flutter', fly: true, where: ['grass', 'dirt', 'mud'], density: 0.18, night: true, hp: 45, dmg: 12, xp: 30, aggro: 6, reach: 30 },
+  worm: { name: 'Worm', sheet: 'small_worm', fw: 32, fh: 32, frames: 3, speed: 22, chase: 40, ai: 'wander', where: ['sand', 'dirt', 'mud', 'grass'], density: 0.45, hp: 12, dmg: 4, xp: 6, aggro: 0, reach: 24 },
+  sandworm: { name: 'Big Worm', sheet: 'big_worm', fw: 35, fh: 50, frames: 3, speed: 20, chase: 48, ai: 'wander', where: ['sand', 'mud'], density: 0.14, hp: 70, dmg: 15, xp: 38, aggro: 3, reach: 32 },
+  flower: { name: 'Man-eater', sheet: 'man_eater_flower', fw: 60, fh: 76, frames: 3, speed: 0, chase: 0, ai: 'root', where: ['meadow', 'grass'], density: 0.1, hp: 55, dmg: 16, xp: 34, aggro: 2.6, reach: 46, dormantRow: true },
+  eyeball: { name: 'Eyeball', sheet: 'eyeball', fw: 32, fh: 38, frames: 3, speed: 45, chase: 80, ai: 'flutter', fly: true, where: ['grass', 'dirt', 'mud', 'sand'], density: 0.35, night: true, hp: 22, dmg: 8, xp: 16, aggro: 5, reach: 26 },
+  skeleton: { name: 'Skeleton', humanoid: { bt: 'skeleton', weapon: 'sword', weaponMetal: 'iron' }, fw: 64, fh: 64, frames: 9, speed: 40, chase: 78, ai: 'wander', where: ['grass', 'dirt', 'mud', 'sand', 'meadow'], density: 0.4, night: true, hp: 60, dmg: 14, xp: 42, aggro: 6.5, reach: 34 },
+  pumpking: { name: 'Pumpkin King', sheet: 'pumpking', fw: 46, fh: 46, frames: 3, speed: 34, chase: 66, ai: 'wander', hop: true, where: ['grass', 'dirt', 'mud', 'meadow'], density: 0.035, night: true, hp: 220, dmg: 24, xp: 180, aggro: 7, reach: 38, boss: true },
 };
 
 // ---- progression ---------------------------------------------------------------

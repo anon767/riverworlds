@@ -7,8 +7,8 @@ import { CREEPS, TILE, TERRAIN, creepLevelAt } from '../shared/catalog.js';
 export const CREEP_KINDS = Object.keys(CREEPS);
 const SPAWN_MIN = 6, SPAWN_MAX = 15; // tiles from a player
 const DESPAWN = 40; // tiles
-const PER_PLAYER = 8;
-const GLOBAL_CAP = 300;
+const PER_PLAYER = 13;
+const GLOBAL_CAP = 450;
 const LEASH = 14; // tiles from home before giving up a chase
 const WINDUP = 0.45; // seconds of telegraph before a strike
 const RECOVER = 0.9;
@@ -57,7 +57,7 @@ export class Creeps {
     const events = [];
     this.spawnT -= dt;
     if (this.spawnT <= 0 && this.list.size < GLOBAL_CAP) {
-      this.spawnT = 0.6;
+      this.spawnT = 0.35;
       for (const p of players) {
         if (p.dead) continue;
         let near = 0;
@@ -120,6 +120,7 @@ export class Creeps {
         const d = Math.hypot(dx, dy) || 1;
         faceToward(c, dx, dy);
         if (d < def.reach) { c.state = 'windup'; c.t = WINDUP; c.moving = false; break; }
+        if (!def.chase) { c.moving = false; if (d > def.aggro * TILE * 1.5) { c.target = 0; c.state = 'wander'; } break; }
         c.moving = this.move(c, (dx / d) * def.chase * dt, (dy / d) * def.chase * dt, def);
         break;
       }
@@ -157,7 +158,7 @@ export class Creeps {
   }
 
   // A sword swing from player p: hits creeps in a cone in front. Returns hits.
-  slash(p, face, dmg, now) {
+  slash(p, face, dmg, now, critChance = 0.15) {
     const dirs = [[0, 1], [-1, 0], [1, 0], [0, -1]];
     const [fx, fy] = dirs[face] || dirs[0];
     const ox = p.s.x, oy = p.s.y - 14;
@@ -167,7 +168,7 @@ export class Creeps {
       const d = Math.hypot(dx, dy);
       if (d > 58) continue;
       if (d > 14 && (dx * fx + dy * fy) / d < 0.15) continue; // behind you
-      const crit = Math.random() < 0.15;
+      const crit = Math.random() < critChance;
       const amount = Math.round(dmg * (crit ? 2 : 1) * (0.9 + Math.random() * 0.2));
       c.hp -= amount;
       c.hit = now;
@@ -202,6 +203,8 @@ function faceToward(c, dx, dy) {
 }
 
 const AI = {
+  // rooted ambushers just wait
+  root(m, c) { c.moving = false; },
   wander(m, c, def, dt) {
     c.t -= dt;
     const dx = c.tx - c.x, dy = c.ty - c.y;

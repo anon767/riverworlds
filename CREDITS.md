@@ -14,7 +14,7 @@ Layers from the [Universal LPC Spritesheet Character Generator](https://github.c
 
 **Licences:** CC-BY-SA 3.0, CC0, GPL 2.0, GPL 3.0, OGA-BY 3.0
 
-**Artists:** Ahmad3366, Benjamin K. Smith (BenCreating), Bluecarrot16, Durrani, Eliza Wyatt (ElizaWy), ElizaWy, ElizaWy; walk and down by JaidynReiman, Evert, JaidynReiman, Joe White, Johannes Sjölund (wulax), Manuel Riecke (MrBeast), Matthew Krohn (makrohn), Michael Whitlock (bigbeargames), MuffinElZangano, Napsio (Vitruvian Studio), Nila122, Page, Pierre Vigier (pvigier), Stephen Challener (Redshrike), TheraHedwig, bluecarrot16
+**Artists:** Ahmad3366, Benjamin K. Smith (BenCreating), Bluecarrot16, Durrani, Eliza Wyatt (ElizaWy), ElizaWy, ElizaWy; walk and down by JaidynReiman, Evert, JaidynReiman, Joe White, Johannes Sjölund (wulax), Manuel Riecke (MrBeast), Matthew Krohn (makrohn), Michael Whitlock (bigbeargames), MuffinElZangano, Napsio, Napsio (Vitruvian Studio), Nila122, Page, Pierre Vigier (pvigier), Stephen Challener (Redshrike), TheraHedwig, bluecarrot16
 
 **Sources:**
 
@@ -48,6 +48,7 @@ Layers from the [Universal LPC Spritesheet Character Generator](https://github.c
 - https://opengameart.org/content/lpc-revised-character-basics
 - https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle
 - https://opengameart.org/content/lpc-runcycle-for-male-muscular-and-pregnant-character-bases-with-modular-heads
+- https://opengameart.org/content/lpc-skeleton
 - https://opengameart.org/content/more-lpc-clothes-and-hair
 - https://opengameart.org/content/ponytail-and-plain-hairstyles
 

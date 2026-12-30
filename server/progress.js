@@ -20,6 +20,8 @@ export class Progress {
     try { p = user.prog ? JSON.parse(user.prog) : null; } catch {}
     p = { level: 1, xp: 0, xpTotal: 0, kills: {}, killsTotal: 0, deaths: 0, bestCombo: 0, explored: 0, streak: { day: 0, n: 0 }, bounties: { day: 0, list: [] }, ...(p || {}) };
     p.level = Math.max(1, Math.min(MAX_LEVEL, p.level | 0));
+    p.attrs = { str: 0, agi: 0, vit: 0, luk: 0, ...(p.attrs || {}) };
+    if (p.points == null) p.points = p.level - 1;
     return p;
   }
 
@@ -64,7 +66,7 @@ export class Progress {
       levels.push(p.level);
     }
     if (p.level >= MAX_LEVEL) p.xp = Math.min(p.xp, xpForLevel(MAX_LEVEL));
-    if (levels.length) { player.maxHp = maxHpFor(p.level); player.hp = player.maxHp; }
+    if (levels.length) { p.points = (p.points || 0) + levels.length; player.maxHp = maxHpFor(p.level); player.hp = player.maxHp; }
     return { gained: amount, levels };
   }
 

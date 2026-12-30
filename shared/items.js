@@ -1,0 +1,222 @@
+// Items, attributes and the origin questionnaire. Pure data + helpers shared by
+// server (authoritative) and client (tooltips, character sheet).
+import { maxHpFor, swordDamage } from './catalog.js';
+
+// ---- attributes -------------------------------------------------------------
+export const ATTRS = {
+  str: { name: 'Strength', desc: '+2 sword damage per point' },
+  agi: { name: 'Agility', desc: 'Faster swings, +0.8% crit per point' },
+  vit: { name: 'Vitality', desc: '+9 max HP and faster healing per point' },
+  luk: { name: 'Luck', desc: 'More crits, coins and loot' },
+};
+export const ATTR_KEYS = Object.keys(ATTRS);
+
+export const RARITIES = [
+  { key: 'common', name: 'Common', color: '#e8e4da', text: '#5a4a40', mult: 1, affixes: 0, value: 1 },
+  { key: 'uncommon', name: 'Uncommon', color: '#5fe06a', text: '#2a8a36', mult: 1.25, affixes: 1, value: 2.5 },
+  { key: 'rare', name: 'Rare', color: '#4fa8ff', text: '#2a6fc4', mult: 1.55, affixes: 2, value: 6 },
+  { key: 'epic', name: 'Epic', color: '#c37bff', text: '#8a36cf', mult: 1.9, affixes: 3, value: 15 },
+  { key: 'legendary', name: 'Legendary', color: '#ffb02e', text: '#c86e00', mult: 2.4, affixes: 4, value: 40 },
+];
+
+// Equipment slots. Clothing/weapon slots change how you look.
+export const SLOTS = ['weapon', 'torso', 'legs', 'feet', 'charm', 'ring', 'amulet'];
+export const SLOT_NAMES = { weapon: 'Weapon', torso: 'Top', legs: 'Bottoms', feet: 'Shoes', charm: 'Charm', ring: 'Ring', amulet: 'Amulet' };
+
+const CLOTH_COLORS = ['white', 'brown', 'leather', 'walnut', 'yellow', 'tan', 'orange', 'rose', 'maroon', 'red', 'pink', 'lavender', 'purple', 'blue', 'navy', 'teal', 'sky', 'forest', 'green', 'gray', 'black', 'charcoal'];
+
+// Item bases. `ward` = wardrobe key for visible gear; `metal` recolours swords/plate.
+export const BASES = {
+  // weapons (one sword model, eight metals)
+  copper_sword: { slot: 'weapon', name: 'Copper Sword', ward: 'sword', metal: 'copper', dmg: 3, speed: 1.05, req: 1, value: 8, weight: 6 },
+  bronze_sword: { slot: 'weapon', name: 'Bronze Sword', ward: 'sword', metal: 'bronze', dmg: 6, speed: 1, req: 3, value: 30, weight: 5 },
+  iron_sword: { slot: 'weapon', name: 'Iron Sword', ward: 'sword', metal: 'iron', dmg: 10, speed: 1, req: 6, value: 80, weight: 4 },
+  ceramic_blade: { slot: 'weapon', name: 'Ceramic Blade', ward: 'sword', metal: 'ceramic', dmg: 9, speed: 1.2, req: 8, value: 120, weight: 2 },
+  steel_sword: { slot: 'weapon', name: 'Steel Sword', ward: 'sword', metal: 'steel', dmg: 15, speed: 1, req: 10, value: 200, weight: 3 },
+  brass_saber: { slot: 'weapon', name: 'Brass Saber', ward: 'sword', metal: 'brass', dmg: 13, speed: 1.15, crit: 4, req: 12, value: 260, weight: 2 },
+  silver_sword: { slot: 'weapon', name: 'Silver Sword', ward: 'sword', metal: 'silver', dmg: 19, speed: 1.05, crit: 5, req: 15, value: 420, weight: 1.5 },
+  gold_sword: { slot: 'weapon', name: 'Golden Sword', ward: 'sword', metal: 'gold', dmg: 22, speed: 0.95, coin: 15, req: 18, value: 700, weight: 1 },
+  // tops
+  shirt: { slot: 'torso', name: 'Linen Shirt', ward: 'longsleeve', cloth: true, def: 1, req: 1, value: 6, weight: 6 },
+  tshirt: { slot: 'torso', name: 'T-shirt', ward: 'tshirt', cloth: true, def: 1, req: 1, value: 6, weight: 5 },
+  cardigan: { slot: 'torso', name: 'Cardigan', ward: 'cardigan', cloth: true, def: 2, hp: 5, req: 2, value: 20, weight: 4 },
+  vest: { slot: 'torso', name: 'Sleeveless Tunic', ward: 'sleeveless', cloth: true, def: 1, agi: 1, req: 2, value: 18, weight: 4 },
+  leather: { slot: 'torso', name: 'Leather Armour', ward: 'leather', def: 5, hp: 10, req: 4, value: 60, weight: 4 },
+  plate_bronze: { slot: 'torso', name: 'Bronze Plate', ward: 'plate', metal: 'bronze', def: 8, hp: 15, req: 7, value: 140, weight: 3 },
+  plate_iron: { slot: 'torso', name: 'Iron Plate', ward: 'plate', metal: 'iron', def: 12, hp: 25, req: 11, value: 300, weight: 2 },
+  plate_gold: { slot: 'torso', name: 'Golden Plate', ward: 'plate', metal: 'gold', def: 16, hp: 35, luk: 2, req: 16, value: 650, weight: 1 },
+  // bottoms
+  pants: { slot: 'legs', name: 'Pants', ward: 'pants', cloth: true, def: 1, req: 1, value: 5, weight: 6 },
+  cuffed: { slot: 'legs', name: 'Cuffed Trousers', ward: 'cuffed', cloth: true, def: 2, req: 2, value: 15, weight: 4 },
+  pantaloons: { slot: 'legs', name: 'Pantaloons', ward: 'pantaloons', cloth: true, def: 2, agi: 1, req: 4, value: 30, weight: 3 },
+  skirt: { slot: 'legs', name: 'Skirt', ward: 'skirt', cloth: true, def: 1, luk: 1, req: 2, value: 15, weight: 4 },
+  // shoes
+  shoes: { slot: 'feet', name: 'Shoes', ward: 'shoes', cloth: true, def: 1, req: 1, value: 5, weight: 6 },
+  boots: { slot: 'feet', name: 'Boots', ward: 'boots', cloth: true, def: 2, vit: 1, req: 3, value: 25, weight: 4 },
+  // charms, rings, amulets (no visual)
+  clover: { slot: 'charm', name: 'Four-leaf Clover', icon: 'clover', luk: 2, req: 1, value: 25, weight: 3 },
+  rabbit_foot: { slot: 'charm', name: "Rabbit's Foot", icon: 'foot', crit: 4, req: 4, value: 60, weight: 2 },
+  owl_feather: { slot: 'charm', name: 'Owl Feather', icon: 'feather', xp: 8, req: 3, value: 70, weight: 2 },
+  ember_stone: { slot: 'charm', name: 'Ember Stone', icon: 'ember', dmgPct: 8, req: 8, value: 150, weight: 1.5 },
+  copper_ring: { slot: 'ring', name: 'Copper Ring', icon: 'ring', gem: '#d08a4a', str: 1, req: 1, value: 20, weight: 4 },
+  jade_ring: { slot: 'ring', name: 'Jade Ring', icon: 'ring', gem: '#4fd08a', agi: 2, req: 4, value: 70, weight: 3 },
+  ruby_ring: { slot: 'ring', name: 'Ruby Ring', icon: 'ring', gem: '#ff4f5f', dmgPct: 6, str: 1, req: 7, value: 160, weight: 2 },
+  sapphire_ring: { slot: 'ring', name: 'Sapphire Ring', icon: 'ring', gem: '#4f8bff', hp: 25, vit: 1, req: 9, value: 200, weight: 1.5 },
+  bone_amulet: { slot: 'amulet', name: 'Bone Amulet', icon: 'amulet', gem: '#efe6d0', vit: 2, req: 2, value: 35, weight: 3 },
+  crystal_pendant: { slot: 'amulet', name: 'Crystal Pendant', icon: 'amulet', gem: '#7fe7ff', regen: 30, hp: 10, req: 5, value: 110, weight: 2 },
+  golden_locket: { slot: 'amulet', name: 'Golden Locket', icon: 'amulet', gem: '#ffd23f', xp: 10, coin: 10, req: 10, value: 260, weight: 1 },
+  // consumables
+  potion: { slot: 'use', name: 'Health Potion', icon: 'potion', gem: '#ff5d6c', heal: 0.5, req: 1, value: 15, weight: 0, stack: true },
+  tonic: { slot: 'use', name: 'XP Tonic', icon: 'potion', gem: '#9fe6ff', buff: 'xp', req: 1, value: 60, weight: 0, stack: true },
+};
+
+// Affixes added by rarity: [stat, base amount, name prefix]
+const AFFIXES = [['str', 1, 'Mighty'], ['agi', 1, 'Swift'], ['vit', 1, 'Sturdy'], ['luk', 1, 'Lucky'], ['crit', 2, 'Keen'], ['hp', 8, 'Hale'], ['xp', 4, 'Wise'], ['coin', 5, 'Gilded']];
+const STAT_KEYS = ['dmg', 'def', 'hp', 'str', 'agi', 'vit', 'luk', 'crit', 'xp', 'coin', 'dmgPct', 'regen'];
+export const STAT_NAMES = { dmg: 'Damage', def: 'Defence', hp: 'Max HP', str: 'Strength', agi: 'Agility', vit: 'Vitality', luk: 'Luck', crit: 'Crit %', xp: 'XP %', coin: 'Coins %', dmgPct: 'Damage %', regen: 'Regen %', speed: 'Swing speed' };
+
+function rng(seed) {
+  let s = seed >>> 0 || 1;
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+
+// Create an item instance. `rand` lets the server pass Math.random or a seeded rng.
+export function makeItem(baseKey, { rarity = 0, ilvl = 1, rand = Math.random, color = null, uid = null } = {}) {
+  const b = BASES[baseKey];
+  const R = RARITIES[rarity];
+  const scale = 1 + Math.max(0, ilvl - b.req) * 0.06;
+  const stats = {};
+  for (const k of STAT_KEYS) if (b[k]) stats[k] = Math.max(1, Math.round(b[k] * (k === 'dmg' || k === 'def' || k === 'hp' ? R.mult * scale : R.mult)));
+  let prefix = '';
+  const pool = [...AFFIXES];
+  for (let i = 0; i < R.affixes && pool.length; i++) {
+    const [k, amt, name] = pool.splice(Math.floor(rand() * pool.length), 1)[0];
+    stats[k] = Math.round((stats[k] || 0) + amt * (1 + Math.floor(ilvl / 6)));
+    if (!prefix) prefix = name;
+  }
+  const item = {
+    uid: uid || `${Date.now().toString(36)}${Math.floor(rand() * 1e9).toString(36)}`,
+    base: baseKey, rarity, ilvl, req: Math.max(b.req, Math.min(ilvl, b.req + 6)),
+    name: `${prefix ? `${prefix} ` : ''}${b.name}`, stats,
+  };
+  if (b.cloth) item.color = color || CLOTH_COLORS[Math.floor(rand() * CLOTH_COLORS.length)];
+  if (b.speed) item.speed = b.speed;
+  if (b.stack) item.qty = 1;
+  return item;
+}
+
+export function itemValue(it) {
+  const b = BASES[it.base];
+  return Math.max(1, Math.round(b.value * RARITIES[it.rarity].value * (1 + (it.ilvl - b.req) * 0.08)));
+}
+
+// Weighted random base suitable for a level
+export function randomBase(level, rand = Math.random, filter = () => true) {
+  const list = Object.entries(BASES).filter(([k, b]) => b.req <= level + 2 && b.slot !== 'use' && filter(k, b));
+  const total = list.reduce((s, [, b]) => s + b.weight, 0);
+  let r = rand() * total;
+  for (const [k, b] of list) { r -= b.weight; if (r <= 0) return k; }
+  return list[0][0];
+}
+
+export function rollRarity(rand = Math.random, boost = 0) {
+  const r = rand() * (1 - boost * 0.5);
+  if (r < 0.006) return 4;
+  if (r < 0.04) return 3;
+  if (r < 0.14) return 2;
+  if (r < 0.4) return 1;
+  return 0;
+}
+
+// ---- derived stats -------------------------------------------------------------
+export function gearTotals(eq) {
+  const t = {};
+  for (const s of SLOTS) {
+    const it = eq?.[s];
+    if (!it) continue;
+    for (const [k, v] of Object.entries(it.stats)) t[k] = (t[k] || 0) + v;
+  }
+  return t;
+}
+
+export function derive(level, attrs, eq) {
+  const g = gearTotals(eq);
+  const a = {};
+  for (const k of ATTR_KEYS) a[k] = (attrs?.[k] || 0) + (g[k] || 0);
+  const weapon = eq?.weapon;
+  const speed = (weapon?.speed || 1) * (1 + Math.min(0.45, a.agi * 0.025));
+  const dmg = (swordDamage(level) + (g.dmg || 0) + a.str * 2) * (1 + (g.dmgPct || 0) / 100);
+  const maxHp = maxHpFor(level) + a.vit * 9 + (g.hp || 0);
+  return {
+    attrs: a,
+    damage: Math.round(dmg * 10) / 10,
+    cooldown: Math.round(460 / speed), // ms between swings
+    speed: Math.round(speed * 100) / 100,
+    maxHp: Math.round(maxHp),
+    def: g.def || 0,
+    reduction: (g.def || 0) / ((g.def || 0) + 40), // fraction of damage blocked
+    crit: Math.min(0.6, 0.08 + a.agi * 0.008 + a.luk * 0.012 + (g.crit || 0) / 100),
+    regen: 1 + a.vit * 0.06 + (g.regen || 0) / 100,
+    xpBonus: (g.xp || 0) / 100,
+    coinBonus: a.luk * 0.03 + (g.coin || 0) / 100,
+    lootBonus: Math.min(0.5, a.luk * 0.012),
+  };
+}
+
+// ---- origin questionnaire (Mount & Blade style) ----------------------------------
+export const ORIGIN = [
+  {
+    q: 'Where were you born?',
+    a: [
+      { t: 'In a fishing hut on a quiet river bend', vit: 2, gift: 'potion' },
+      { t: 'Above a bakery in a busy market town', luk: 2, coins: 40 },
+      { t: 'In a hunters’ camp deep in the pines', agi: 2 },
+      { t: 'In a quarry village, among stonecutters', str: 2 },
+    ],
+  },
+  {
+    q: 'As a child, you spent your days…',
+    a: [
+      { t: 'Wrestling your older siblings', str: 1, vit: 1 },
+      { t: 'Climbing every tree in sight', agi: 2 },
+      { t: 'Haggling at the market with the grown-ups', luk: 1, coins: 25 },
+      { t: 'Nursing hurt animals back to health', vit: 2 },
+    ],
+  },
+  {
+    q: 'When bandits raided your home, you…',
+    a: [
+      { t: 'Picked up a pitchfork and stood your ground', str: 2 },
+      { t: 'Slipped away unseen to fetch help', agi: 1, luk: 1 },
+      { t: 'Hid the village children and kept them safe', vit: 2 },
+      { t: 'Talked the bandit leader into leaving', luk: 2 },
+    ],
+  },
+  {
+    q: 'Why did you come to Riverworlds?',
+    a: [
+      { t: 'To earn glory with a blade', str: 1, gift: 'bronze_sword' },
+      { t: 'To make my fortune', luk: 1, coins: 60 },
+      { t: 'To build a home by the water', vit: 1, gift: 'boots' },
+      { t: 'For the adventure, obviously', agi: 1, gift: 'clover' },
+    ],
+  },
+];
+
+// answers: array of indices → { attrs, coins, gifts }
+export function originResult(answers) {
+  const attrs = { str: 0, agi: 0, vit: 0, luk: 0 };
+  let coins = 0;
+  const gifts = [];
+  if (!Array.isArray(answers) || answers.length !== ORIGIN.length) return null;
+  for (let i = 0; i < ORIGIN.length; i++) {
+    const a = ORIGIN[i].a[answers[i]];
+    if (!a) return null;
+    for (const k of ATTR_KEYS) attrs[k] += a[k] || 0;
+    coins += a.coins || 0;
+    if (a.gift) gifts.push(a.gift);
+  }
+  return { attrs, coins, gifts };
+}
+
+export { rng };

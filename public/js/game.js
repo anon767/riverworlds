@@ -1,6 +1,8 @@
 import { DT, TICK_RATE, stepPlayer, makeState, copyState } from '/shared/sim.js';
 import { TILE, CHUNK, OBJ_BY_ID, TERRAIN, DEFAULT_LOOK, CREEPS, occupiedOffsets, isWaterTerrain, terrainWalkable, T } from '/shared/catalog.js';
 import { CREEP_KIND_LIST } from './creepkinds.js';
+import { RPG } from './rpg.js';
+import { RARITIES } from '/shared/items.js';
 import { ClientWorld } from './chunks.js';
 
 const BUILD_RANGE = 12;
@@ -29,6 +31,8 @@ export class Game {
     this.rustle = new Map();
     this.running = false;
     this.fx = { floaters: [], orbs: [], bursts: [] };
+    this.npcs = [];
+    this.rpg = new RPG(ui, (m) => net.send(m));
     this.hitstop = 0;
     this.party = [];
   }
@@ -66,6 +70,7 @@ export class Game {
 
   canEdit(tx, ty) {
     if (this.admin) return true;
+    if ((this.st?.level || 1) < 3) return false;
     const c = this.claimAt(Math.floor(tx / CHUNK), Math.floor(ty / CHUNK));
     return !c || c === this.myName;
   }
@@ -123,10 +128,12 @@ export class Game {
         this.st = m;
         this.dead = m.dead;
         this.ui.setStats(m);
+        this.rpg.level = m.level;
         break;
       case 'xp': {
         const at = m.x != null ? { x: m.x, y: m.y - 20 } : { x: this.me.x, y: this.me.y - 70 };
-        this.fx.floaters.push({ x: at.x, y: at.y, text: `+${m.n} XP`, color: '#9fe6ff', size: m.n >= 50 ? 18 : 14, t: 0, max: 1.4, vy: -26 });
+        this.fx.floaters.push({ x: at.x, y: at.y, text: m.reason === 'stored' ? `+${m.n} XP stored` : `+${m.n} XP`, color: m.reason === 'stored' ? '#c8c0b0' : '#9fe6ff', size: m.n >= 50 ? 18 : 14, t: 0, max: 1.4, vy: -26 });
+        if (m.reason === 'stored') { if (this.quests) { this.quests.banked = m.banked; this.ui.setQuests(this.quests); } break; }
         if (m.x != null) for (let i = 0; i < Math.min(14, 3 + Math.floor(m.n / 8)); i++) this.fx.orbs.push({ x: m.x + (Math.random() - 0.5) * 20, y: m.y - 10 + (Math.random() - 0.5) * 20, vx: (Math.random() - 0.5) * 220, vy: -120 - Math.random() * 120, t: 0, delay: 0.25 + i * 0.03 });
         if (m.combo) this.ui.combo(m.combo);
         if (m.combo >= 3) this.audio.play('combo', Math.min(m.combo, 8));
@@ -176,6 +183,49 @@ export class Game {
         this.party = m.list.map((x) => x[0]);
         this.ui.setParty(m.leader, m.list, this.myId);
         break;
+      case 'inv':
+        this.rpg.setInv(m);
+        break;
+      case 'npcs': this.npcs = m.list; this.applyNpcMarks(); break;
+      case 'quests':
+        this.quests = m;
+        this.ui.setQuests(m);
+        this.applyNpcMarks();
+        break;
+      case 'dialog': {
+        const n = this.npcs.find((x) => x.key === m.npc);
+        this.ui.dialog(m, n ? n.look : null, (id) => this.net.send({ t: 'qaccept', id }));
+        this.audio.play('chat');
+        if (m.reward && !m.accept && m.lines.length === 1 && m.reward.xp != null) this.audio.play('bounty');
+        break;
+      }
+      case 'questStart': this.ui.flashQuest(); this.audio.play('bounty'); break;
+      case 'questStep': this.ui.flashQuest(); this.ui.toast(`✔ ${m.text}`); this.audio.play('coin'); break;
+      case 'questItem':
+        this.fx.floaters.push({ x: m.x, y: m.y - 46, text: `${m.item} ${m.have}/${m.need}`, color: '#ffb347', size: 14, t: 0, max: 1.6, vy: -30 });
+        this.audio.play('bounty');
+        break;
+      case 'questDone':
+        this.ui.levelUp(m.chapter ? `Chapter ${m.chapter} ★` : 'Quest ★', [`“${m.title}” complete!`, ...(m.reward.coins ? [`+${m.reward.coins} 🪙`] : []), ...(m.reward.title ? [`Title: ${m.reward.title}`] : [])]);
+        this.audio.play('levelup');
+        this.fx.bursts.push({ x: this.me.x, y: this.me.y - 30, t: 0, max: 1.2, gold: true });
+        break;
+      case 'needOrigin': setTimeout(() => this.rpg.openOrigin(), 600); break;
+      case 'shopOpen': this.rpg.openShop(m); break;
+      case 'coins':
+        this.fx.floaters.push({ x: m.x + 10, y: m.y - 34, text: `+${m.n} 🪙`, color: '#ffd23f', size: 14, t: 0, max: 1.1, vy: -40 });
+        this.audio.play('coin');
+        break;
+      case 'loot': {
+        const R = RARITIES[m.item.rarity];
+        this.ui.toast(`Found ${m.item.name}${m.item.qty > 1 ? ` ×${m.item.qty}` : ''}!`, false, R.color);
+        this.audio.play(m.item.rarity >= 3 ? 'levelup' : m.item.rarity >= 1 ? 'bounty' : 'coin');
+        if (m.item.rarity >= 2) this.fx.bursts.push({ x: this.me.x, y: this.me.y - 30, t: 0, max: 0.9, gold: true });
+        break;
+      }
+      case 'bought': this.audio.play('coin'); this.ui.toast(`Bought ${m.item.name} for ${m.price} 🪙`); break;
+      case 'sold': this.audio.play('coin'); this.ui.toast(`Sold ${m.name} for ${m.coins} 🪙`); break;
+      case 'used': this.audio.play(m.base === 'potion' ? 'bounty' : 'levelup'); break;
       case 'invite':
         this.ui.inviteToast(m.from, m.name);
         this.audio.play('chat');
@@ -264,7 +314,9 @@ export class Game {
       world: this.world, players, creeps, fx: this.fx, me: this.myRender, night: day.night, dusk: day.dusk, rain: day.rain, rustle: this.rustle,
       build: this.build.on ? this.buildScene(mx, my) : null,
       signPopup: !this.build.on && interact && interact.kind === 'sign' ? interact : null,
-      hint: !this.build.on && interact && interact.kind === 'way' ? { x: interact.x * TILE + 16, y: (interact.y - 1) * TILE - 4, text: `Travel from ${interact.name}` } : null,
+      hint: this.build.on || !interact ? null : interact.kind === 'way' ? { x: interact.x * TILE + 16, y: (interact.y - 1) * TILE - 4, text: `Travel from ${interact.name}` } : interact.kind === 'npc' ? { x: interact.npc.x, y: interact.npc.y - 70, text: interact.npc.kind === 'quest' ? `Talk to ${interact.npc.name}` : `Trade with ${interact.npc.name}` } : null,
+      markers: this.markers(),
+      npcs: this.npcs,
     };
     this.interact = interact;
     this.r.draw(scene, this.fxDt ?? dt);
@@ -288,6 +340,22 @@ export class Game {
       v.slashT = null;
     }
     return { anim: null, animT: v.walkT };
+  }
+
+  applyNpcMarks() {
+    const marks = this.quests?.npcMarks || {};
+    for (const n of this.npcs) if (n.kind === 'quest') n.marker = marks[n.key] || '';
+  }
+
+  // objective markers (tiles) for the renderer and minimap
+  markers() {
+    const q = this.quests;
+    if (!q) return [];
+    const out = [];
+    if (q.main?.marker) out.push({ ...q.main.marker, main: true });
+    else if (q.next?.marker) out.push({ ...q.next.marker, main: true });
+    for (const s of q.side) if (s.marker) out.push(s.marker);
+    return out;
   }
 
   slash(face = null) {
@@ -381,6 +449,7 @@ export class Game {
   }
 
   findInteract(x, y) {
+    for (const n of this.npcs) if (Math.hypot(n.x - x, n.y - y) < 60) return { kind: 'npc', npc: n };
     const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
     let best = null, bd = 99;
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
@@ -406,6 +475,7 @@ export class Game {
 
   interactKey() {
     if (this.interact && this.interact.kind === 'way') this.net.send({ t: 'waystones' });
+    if (this.interact && this.interact.kind === 'npc') this.net.send(this.interact.npc.kind === 'quest' ? { t: 'talk', npc: this.interact.npc.key } : { t: 'shop', id: this.interact.npc.id });
   }
 
   emote(e) { this.net.send({ t: 'emote', e }); }

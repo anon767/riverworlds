@@ -194,12 +194,20 @@ export class Renderer {
       }
     }
     for (const p of scene.players) items.push({ y: p.y, player: p });
+    for (const n of scene.npcs || []) items.push({ y: n.y, npc: n });
     for (const c of scene.creeps || []) items.push({ y: c.y, creep: c });
     items.sort((a, b) => a.y - b.y);
     const t = this.time;
     for (const it of items) {
       if (it.player) { this.drawPlayer(it.player, scene); continue; }
-      if (it.creep) { const c = it.creep; drawCreep(ctx, c.kind, c.x, c.y, c.face, c.moving, t + c.id, c.hit, c.elite, c.windup); continue; }
+      if (it.npc) {
+        const n = it.npc;
+        ctx.fillStyle = 'rgba(30,20,40,0.28)';
+        ctx.beginPath(); ctx.ellipse(n.x, n.y + 1, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
+        drawCharacter(ctx, n.look, n.x, n.y, { t: t + n.id, face: n.face || 0, moving: false });
+        continue;
+      }
+      if (it.creep) { const c = it.creep; drawCreep(ctx, c.kind, c.x, c.y, c.face, c.moving, t + c.id, c.hit, c.elite, c.windup, c.angry); continue; }
       const { def, tx, ty } = it;
       if (def.sway) {
         const base = (ty + 1) * TILE;
@@ -231,7 +239,9 @@ export class Renderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     for (const p of scene.players) this.drawLabels(p);
     for (const c of scene.creeps || []) this.drawCreepPlate(c);
+    for (const n of scene.npcs || []) this.drawNpcPlate(n);
     if (scene.fx) this.drawFloaters(scene.fx.floaters, dt);
+    if (scene.markers) this.drawMarkers(scene.markers);
     if (scene.signPopup) this.drawSign(scene.signPopup);
     if (scene.hint) this.drawHint(scene.hint);
   }
@@ -577,11 +587,62 @@ export class Renderer {
     }
   }
 
+  drawMarkers(list) {
+    const ctx = this.ctx;
+    const pad = 46;
+    for (const m of list) {
+      const s = this.worldToScreen(m.x * TILE + 16, m.y * TILE);
+      const on = s.x > pad && s.x < this.w - pad && s.y > pad && s.y < this.h - pad;
+      const col = m.main ? '#ffd23f' : '#9fe6ff';
+      ctx.save();
+      if (on) {
+        const bob = Math.sin(this.time * 4) * 5;
+        ctx.translate(s.x, s.y - 70 + bob);
+        ctx.fillStyle = col; ctx.strokeStyle = '#3e2731'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(-10, -12); ctx.lineTo(10, -12); ctx.lineTo(10, 0); ctx.lineTo(16, 0); ctx.lineTo(0, 16); ctx.lineTo(-16, 0); ctx.lineTo(-10, 0); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      } else {
+        const cx = this.w / 2, cy = this.h / 2;
+        const a = Math.atan2(s.y - cy, s.x - cx);
+        const ex = Math.max(pad, Math.min(this.w - pad, s.x)), ey = Math.max(pad + 40, Math.min(this.h - pad - 30, s.y));
+        ctx.translate(ex, ey);
+        ctx.save(); ctx.rotate(a);
+        ctx.fillStyle = col; ctx.strokeStyle = '#3e2731'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-8, -12); ctx.lineTo(-3, 0); ctx.lineTo(-8, 12); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+        const me = this.screenToWorld(cx, cy);
+        const dist = Math.round(Math.hypot(m.x * TILE - me.x, m.y * TILE - me.y) / TILE);
+        ctx.font = '800 11px Nunito, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(30,20,40,0.85)';
+        const label = `${m.label || ''} · ${dist}m`;
+        ctx.strokeText(label, 0, 16); ctx.fillStyle = '#fff'; ctx.fillText(label, 0, 16);
+      }
+      ctx.restore();
+    }
+  }
+
+  drawNpcPlate(n) {
+    const ctx = this.ctx;
+    const s = this.worldToScreen(n.x, n.y - 52);
+    ctx.font = '800 12px Nunito, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(30,20,40,0.85)';
+    ctx.strokeText(n.name, s.x, s.y - 2);
+    ctx.fillStyle = '#ffd23f';
+    ctx.fillText(n.name, s.x, s.y - 2);
+    const bob = Math.sin(this.time * 3 + n.id) * 3;
+    ctx.font = '700 22px Pixelify, monospace';
+    const icon = n.kind === 'quest' ? (n.marker || '') : n.kind === 'wanderer' ? '🎒' : '🪙';
+    if (icon) { ctx.strokeText(icon, s.x, s.y - 18 + bob); ctx.fillStyle = n.kind === 'quest' ? '#ffd23f' : '#fff'; ctx.fillText(icon, s.x, s.y - 18 + bob); }
+  }
+
   drawCreepPlate(c) {
-    if (!c.elite && !c.angry && c.hp >= 100) return;
+    if (!c.elite && !c.angry && c.hp >= 100 && !CREEPS[c.kind]?.boss) return;
     const ctx = this.ctx;
     const s = this.worldToScreen(c.x, c.y - 38);
-    const name = `${c.elite ? 'Golden ' : ''}${c.kind[0].toUpperCase()}${c.kind.slice(1)}`;
+    const name = `${c.elite ? 'Golden ' : ''}${CREEPS[c.kind]?.name || c.kind}`;
     ctx.font = '800 11px Nunito, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';

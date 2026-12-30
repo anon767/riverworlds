@@ -14,7 +14,7 @@ export function loadImage(src) {
 
 export async function loadSheets(classic = false) {
   [sheets.terrain, sheets.objects] = await Promise.all([loadImage('/assets/lpc/terrain.png'), loadImage('/assets/lpc/objects.png')]);
-  await Promise.all(Object.entries(CREEPS).map(async ([k, d]) => { sheets.creeps[k] = await loadImage(`/assets/lpc/creeps/${d.sheet}.png`); }));
+  await Promise.all(Object.entries(CREEPS).filter(([, d]) => d.sheet).map(async ([k, d]) => { sheets.creeps[k] = await loadImage(`/assets/lpc/creeps/${d.sheet}.png`); }));
   if (classic) sheets.classic = await Promise.all(CLASSIC_AVATARS.map((a) => loadImage(`/legacy/${a.file}`).catch(() => null)));
 }
 
@@ -148,6 +148,10 @@ export function characterSheets(look) {
 async function composeLook(look) {
   const bt = look.bt;
   const parts = [];
+  if (bt === 'skeleton') {
+    const it = WARDROBE_ITEMS.skeleton;
+    parts.push({ it, path: it.paths.skeleton, material: null, variant: null });
+  }
   const add = (slot, key, color) => {
     const it = key && WARDROBE_ITEMS[key];
     if (!it || it.slot !== slot) return;
@@ -156,7 +160,7 @@ async function composeLook(look) {
     if (!it.paths[bt]) return;
     parts.push({ it, path: it.paths[bt], material, variant });
   };
-  add('body', 'body');
+  if (bt !== 'skeleton') add('body', 'body');
   add('feet', look.feet, look.feetColor);
   add('legs', look.legs, look.legsColor);
   add('torso', look.torso, look.torsoColor);
@@ -178,8 +182,9 @@ async function composeLook(look) {
     const off = big ? 32 : 0;
     let wbg = null, wfg = null;
     if (weapon) {
-      const wpath = `/assets/lpc/${weapon.paths[bt]}`;
-      [wbg, wfg] = await Promise.all([layerImage(`${wpath}${anim}_bg.png`), layerImage(`${wpath}${anim}_fg.png`)]);
+      const wpath = `/assets/lpc/${weapon.paths[bt] || weapon.paths.male}`;
+      const metal = look.weaponMetal || 'steel';
+      [wbg, wfg] = await Promise.all([layerImage(`${wpath}${anim}_bg_${metal}.png`), layerImage(`${wpath}${anim}_fg_${metal}.png`)]);
     }
     const drawCells = (img) => {
       if (!img) return;
@@ -223,12 +228,20 @@ function drawClassic(ctx, img, x, y, st) {
 }
 
 // ---- creeps ---------------------------------------------------------------
-export function drawCreep(ctx, kind, x, y, face, moving, t, hit, elite = false, windup = false) {
+export function drawCreep(ctx, kind, x, y, face, moving, t, hit, elite = false, windup = false, angry = false) {
   const def = CREEPS[kind];
+  if (def && def.humanoid) {
+    ctx.fillStyle = 'rgba(20,20,30,0.25)';
+    ctx.beginPath(); ctx.ellipse(x, y, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.filter = hit ? 'brightness(2.4)' : elite ? 'sepia(1) saturate(3.5) hue-rotate(-5deg) brightness(1.15)' : 'none';
+    drawCharacter(ctx, def.humanoid, x, y, { anim: windup ? 'slash' : null, t: windup ? (t % 0.45) : t, face, moving });
+    ctx.filter = 'none';
+    return;
+  }
   const img = sheets.creeps[kind];
   if (!def || !img) return;
   const frame = moving || def.fly ? Math.floor(t * 8) % def.frames : 1;
-  const row = FACE_ROW[face];
+  const row = def.dormantRow ? (angry || windup ? 1 + (FACE_ROW[face] % 3) : 0) : FACE_ROW[face];
   const lift = def.fly ? 14 + Math.sin(t * 3) * 3 : def.hop && moving ? Math.abs(Math.sin(t * 6)) * 6 : 0;
   ctx.fillStyle = 'rgba(20,20,30,0.25)';
   ctx.beginPath(); ctx.ellipse(x, y, def.fw * 0.3, 4, 0, 0, Math.PI * 2); ctx.fill();

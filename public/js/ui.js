@@ -165,10 +165,72 @@ export class UI {
     setTimeout(() => t.remove(), 20000);
   }
 
+  setQuests(v) {
+    this.questView = v;
+    const box = $('quest');
+    box.textContent = '';
+    const main = v.main;
+    if (main) {
+      box.append(el('div', 'ch', `Chapter ${main.chapter} · ${main.step + 1}/${main.steps}`), el('h4', '', main.title));
+      const o = el('div', 'obj', `${main.text}${main.need > 1 ? `  (${Math.min(main.have, main.need)}/${main.need})` : ''}`);
+      box.append(o);
+      if (main.need > 1) { const pb = el('div', 'pb'); const i = el('i'); i.style.width = `${Math.min(100, (main.have / main.need) * 100)}%`; pb.append(i); box.append(pb); }
+    } else if (v.next) {
+      box.append(el('div', 'ch', `Chapter ${v.chapter}`), el('h4', '', v.next.title));
+      box.append(el('div', 'obj', this.level >= v.next.level ? `Talk to ${v.next.giver}` : `Reach level ${v.next.level}, then see ${v.next.giver}`));
+    } else box.append(el('h4', '', 'The valley is at peace'), el('div', '', 'You finished the story. Side quests remain!'));
+    if (v.gate && (this.level || 1) >= v.gate) box.append(el('div', 'gate', `⏸ Level capped at ${v.gate} · ${v.banked} XP stored. Claim land & build to unlock it!`));
+    for (const s of v.side) {
+      const d = el('div', 'side', `◇ ${s.title}: ${s.text}${s.need > 1 ? ` (${Math.min(s.have, s.need)}/${s.need})` : ''}`);
+      box.append(d);
+    }
+    box.hidden = false;
+    box.onclick = () => { if (this.onQuestClick) this.onQuestClick(); };
+  }
+
+  flashQuest() { const b = $('quest'); b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); }
+
+  dialog(d, look, onAccept) {
+    const who = el('div', 'who');
+    who.append(portrait(look, 64));
+    const nm = el('div', '');
+    nm.append(el('small', '', d.chapter ? `Chapter ${d.chapter}` : d.side ? 'Side quest' : ''), el('b', '', d.name || ''));
+    who.append(nm);
+    const lines = el('div', '');
+    const out = [who];
+    if (d.title && d.title !== d.name) out.push(el('h2', '', d.title));
+    out.push(lines);
+    const rew = d.reward && (d.accept || d.reward.xp || d.reward.coins) ? el('div', 'rew', `Reward: ${[d.reward.xp ? `${d.reward.xp} XP` : '', d.reward.coins ? `${d.reward.coins} 🪙` : '', d.reward.item ? 'an item' : '', d.reward.title ? `the title “${d.reward.title}”` : ''].filter(Boolean).join(' · ')}`) : null;
+    if (rew) out.push(rew);
+    if (d.accept) { const a = el('button', 'primary', d.side ? 'Accept' : 'I\u2019ll do it'); a.onclick = () => { onAccept(d.accept); this.closeModal(); }; out.push(a); }
+    const close = el('button', 'ghost', d.accept ? 'Not now' : 'Goodbye');
+    close.onclick = () => this.closeModal();
+    out.push(close);
+    this.openModal('dialog', out);
+    $('modal-root').querySelector('.card').classList.add('dialog');
+    // typewriter, one line after another
+    let i = 0;
+    const next = () => {
+      if (i >= d.lines.length || this.modal !== 'dialog') return;
+      const p = el('p', 'line');
+      lines.append(p);
+      const text = d.lines[i++];
+      let k = 0;
+      const tick = () => {
+        if (this.modal !== 'dialog') return;
+        k += 2;
+        p.textContent = text.slice(0, k);
+        if (k < text.length) setTimeout(tick, 16); else setTimeout(next, 220);
+      };
+      tick();
+    };
+    next();
+  }
+
   updateLocks() {
     for (const it of document.querySelectorAll('#pal-grid .item')) {
       if (it.dataset.layer !== 'o') continue;
-      const lv = unlockLevel(OBJ_BY_ID[Number(it.dataset.id)]);
+      const lv = Math.max(3, unlockLevel(OBJ_BY_ID[Number(it.dataset.id)]));
       const locked = lv > (this.level || 1) && !(this.game && this.game.admin);
       it.classList.toggle('locked', locked);
       it.dataset.lv = `Lv ${lv}`;
@@ -236,6 +298,22 @@ export class UI {
         }
       }
     }
+    // quest objectives and NPCs
+    if (this.game) {
+      const blink = Math.floor(performance.now() / 400) % 2;
+      for (const m of this.game.markers()) {
+        let px = m.x - tx0, py = m.y - ty0;
+        px = Math.max(2, Math.min(R * 2 - 3, px)); py = Math.max(2, Math.min(R * 2 - 3, py));
+        g.fillStyle = blink ? (m.main ? '#ffd23f' : '#9fe6ff') : '#3e2731';
+        g.fillRect(px - 2, py - 2, 5, 5);
+      }
+      for (const n of this.game.npcs) {
+        if (n.kind !== 'wanderer') continue;
+        const px = Math.floor(n.x / TILE) - tx0, py = Math.floor(n.y / TILE) - ty0;
+        if (px < 0 || py < 0 || px >= R * 2 || py >= R * 2) continue;
+        g.fillStyle = '#ff9a3c'; g.fillRect(px - 2, py - 2, 5, 5);
+      }
+    }
     g.fillStyle = '#ff5d8f';
     g.fillRect(R - 1, R - 1, 3, 3);
   }
@@ -278,8 +356,9 @@ export class UI {
   }
   closeChat() { this.chatOpen = false; $('chat').classList.remove('open'); $('chat-input').blur(); }
 
-  toast(text, bad = false) {
+  toast(text, bad = false, color = null) {
     const t = el('div', `toast${bad ? ' bad' : ''}`, text);
+    if (color) { t.style.borderColor = color; t.style.boxShadow = `0 4px 0 rgba(62,39,49,.55), 0 0 18px ${color}`; }
     $('toasts').append(t);
     while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
     setTimeout(() => t.classList.add('out'), 3200);
@@ -343,6 +422,7 @@ export class UI {
 
   showPalette(v) {
     $('palette').hidden = !v;
+    if (v && (this.level || 1) < 3 && !(this.game && this.game.admin)) this.toast('Building unlocks at level 3 — Elder Rowan will show you how.', true);
     $('hint').hidden = v;
     document.body.classList.toggle('building', v);
     if (!v) this.overUi = false;
@@ -417,7 +497,7 @@ export class UI {
     mountCreator(grid, g.look, (look) => {
       clearTimeout(pending);
       pending = setTimeout(() => this.onLook && this.onLook(look), 250);
-    }, { classic: g.classic });
+    }, { classic: g.classic, outfit: false });
     const vol = el('input');
     vol.type = 'range'; vol.min = 0; vol.max = 1; vol.step = 0.05; vol.value = this.volume ?? 0.6;
     vol.oninput = () => this.onVolume && this.onVolume(Number(vol.value));

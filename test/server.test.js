@@ -90,6 +90,7 @@ test('edits broadcast to everyone nearby; rejected edits are corrected for the s
   const wa = await connect(a.token), wb = await connect(b.token);
   await waitFor(wa, (m) => m.t === 'welcome');
   await waitFor(wb, (m) => m.t === 'welcome');
+  for (const q of app.game.players.values()) { q.prog.level = 3; q.prog.q.done.push('m1', 'm2', 'm3'); }
   // Riverhub is protected for guests
   wa.send(JSON.stringify({ t: 'edit', list: [[1, 1, 'o', 1]] }));
   const fix = await waitFor(wa, (m) => m.t === 'tiles');
