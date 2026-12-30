@@ -181,7 +181,7 @@ export class Creeps {
         if (this.isSafe(tx, ty) || this.world.gen?.arenaAt(tx, ty)) continue; // no creatures in town, on claims or in arenas
         const g = this.world.tile(tx, ty).g;
         const lvlHere = creepLevelAt(tx, ty) + (night ? 1 : 0);
-        const choices = Object.entries(CREEPS).filter(([, d]) => !d.noSpawn && d.where.includes(TERRAIN[g]?.key) && !(d.night && !night) && !(d.day && night) && (!d.minLvl || lvlHere >= d.minLvl));
+        const choices = Object.entries(CREEPS).filter(([, d]) => !d.noSpawn && d.where.includes(TERRAIN[g]?.key) && !(d.night && !night) && !(d.day && night) && (!d.minLvl || lvlHere >= d.minLvl) && (!d.minDist || Math.hypot(tx, ty) >= d.minDist));
         if (!choices.length) continue;
         // level banding: creatures near their tier show up most, outlevelled ones fade away
         const weight = (d) => { const over = lvlHere - (d.minLvl || 1); return d.density * (over > 14 ? 0.08 : over > 9 ? 0.35 : over < 6 ? 1.6 : 1); };

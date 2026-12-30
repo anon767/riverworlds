@@ -1210,3 +1210,12 @@ test('buffers: war drummers rally the pack (War Cry: +40% damage, wears off)', (
   g.creeps.step(1 / 30, [p], false);
   assert.equal(ally.dmg, dmg0, 'War Cry wears off');
 });
+
+test('bomb slimes keep their distance from Riverhub', () => {
+  const { g, join } = harness();
+  const p = join('Newbie');
+  p.s = makeState(50 * TILE, 10 * TILE); // just outside town, level-2 land
+  let bombs = 0;
+  for (let i = 0; i < 40; i++) { g.creeps.list.clear(); for (let t = 0; t < 20; t++) { g.creeps.spawnT = 0; g.creeps.step(1 / 30, [p], false); } for (const c of g.creeps.list.values()) if (c.kind === 'bombslime' && Math.hypot(c.x / TILE, c.y / TILE) < 75) bombs++; }
+  assert.equal(bombs, 0, 'no bomb slimes within 75 tiles of the town');
+});
