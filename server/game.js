@@ -655,6 +655,7 @@ export class Game {
       }
       case 'shop': {
         const n = this.merchants.near(p, msg.id);
+        if (msg.id === RUNESMITH.id) return this.send(p, { t: 'toast', m: 'A new version of Riverworlds is out: please refresh the page (F5) to talk to Ysolde.', bad: true });
         if (!n) return this.send(p, { t: 'toast', m: 'Walk closer to the merchant.', bad: true });
         return this.send(p, { t: 'shopOpen', id: n.id, name: n.name, kind: n.kind, stock: this.stockFor(p, n), until: n.until || 0 });
       }
