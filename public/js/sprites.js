@@ -132,6 +132,24 @@ function recolor(img, material, variant) {
   return c;
 }
 
+// Canvas filters are slow per frame: bake each (sheet, filter) pair once.
+const filterCache = new WeakMap();
+export function filtered(src, filter) {
+  if (!filter || filter === 'none') return src;
+  let m = filterCache.get(src);
+  if (!m) { m = new Map(); filterCache.set(src, m); }
+  let c = m.get(filter);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = src.width; c.height = src.height;
+    const g = c.getContext('2d');
+    g.filter = filter;
+    g.drawImage(src, 0, 0);
+    m.set(filter, c);
+  }
+  return c;
+}
+
 const lookCache = new Map();
 export function lookKey(look) { return JSON.stringify(look); }
 
@@ -218,7 +236,7 @@ export function drawCharacter(ctx, look, x, y, st) {
   else frame = Math.min(a.frames - 1, Math.floor(st.t * 14));
   const row = a.rows === 1 ? 0 : FACE_ROW[st.face];
   const cell = a.cell;
-  ctx.drawImage(a.canvas, frame * cell, row * cell, cell, cell, Math.round(x - cell / 2), Math.round(y - 60 - (cell - 64) / 2), cell, cell);
+  ctx.drawImage(filtered(a.canvas, st.filter), frame * cell, row * cell, cell, cell, Math.round(x - cell / 2), Math.round(y - 60 - (cell - 64) / 2), cell, cell);
   return true;
 }
 
@@ -230,34 +248,63 @@ function drawClassic(ctx, img, x, y, st) {
 }
 
 // ---- creeps ---------------------------------------------------------------
-export function drawCreep(ctx, kind, x, y, face, moving, t, hit, elite = false, windup = false, angry = false, frozen = false) {
+export function drawCreep(ctx, kind, x, y, face, moving, t, hit, elite = false, windup = false, angry = false, frozen = false, casting = false) {
   const def = CREEPS[kind];
+  if (def && def.proc === 'portal') { drawPortal(ctx, x, y, t, hit); return; }
   if (def && def.humanoid) {
     const sc = (def.scale || 1) * (elite ? 1.15 : 1);
     ctx.fillStyle = 'rgba(20,20,30,0.25)';
     ctx.beginPath(); ctx.ellipse(x, y, 11 * sc, 4 * sc, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.filter = hit ? 'brightness(2.4)' : frozen ? 'grayscale(1) sepia(1) hue-rotate(160deg) saturate(3) brightness(1.2)' : elite ? 'sepia(1) saturate(3.5) hue-rotate(-5deg) brightness(1.15)' : (def.filter || 'none');
+    const filter = hit ? 'brightness(2.4)' : frozen ? 'grayscale(1) sepia(1) hue-rotate(160deg) saturate(3) brightness(1.2)' : elite ? 'sepia(1) saturate(3.5) hue-rotate(-5deg) brightness(1.15)' : (def.filter || 'none');
     ctx.save();
     ctx.translate(x, y); ctx.scale(sc, sc);
-    const anim = windup ? (def.cast || def.ranged ? 'spellcast' : 'slash') : null;
-    drawCharacter(ctx, def.humanoid, 0, 0, { anim, t: windup ? (t % 0.45) : t, face, moving });
+    const anim = casting ? 'spellcast' : windup ? (def.cast || def.ranged ? 'spellcast' : 'slash') : null;
+    drawCharacter(ctx, def.humanoid, 0, 0, { anim, t: casting ? Math.min(0.45, t % 0.9) : windup ? (t % 0.45) : t, face, moving, filter });
     ctx.restore();
-    ctx.filter = 'none';
     return;
   }
   const img = sheets.creeps[kind];
   if (!def || !img) return;
   const frame = frozen ? 1 : moving || def.fly ? Math.floor(t * 8) % def.frames : 1;
   const row = def.dormantRow ? (angry || windup ? 1 + (FACE_ROW[face] % 3) : 0) : FACE_ROW[face];
-  const lift = def.fly ? 14 + Math.sin(t * 3) * 3 : def.hop && moving ? Math.abs(Math.sin(t * 6)) * 6 : 0;
+  const castBob = casting ? Math.sin(t * 30) * 1.5 : 0;
+  const lift = castBob + (def.fly ? 14 + Math.sin(t * 3) * 3 : def.hop && moving ? Math.abs(Math.sin(t * 6)) * 6 : 0);
   ctx.fillStyle = 'rgba(20,20,30,0.25)';
   const sc = (def.scale || 1) * (elite ? 1.3 : 1);
   ctx.beginPath(); ctx.ellipse(x, y, def.fw * 0.3 * sc, 4 * sc, 0, 0, Math.PI * 2); ctx.fill();
   const shake = windup ? (Math.random() - 0.5) * 3 : 0;
-  ctx.filter = hit ? 'brightness(2.4)' : frozen ? 'grayscale(1) sepia(1) hue-rotate(160deg) saturate(3) brightness(1.2)' : windup ? 'brightness(1.3) saturate(1.6) hue-rotate(-20deg)' : elite ? 'sepia(1) saturate(3.5) hue-rotate(-5deg) brightness(1.15)' : (def.filter || 'none');
+  const filter = hit ? 'brightness(2.4)' : frozen ? 'grayscale(1) sepia(1) hue-rotate(160deg) saturate(3) brightness(1.2)' : windup ? 'brightness(1.3) saturate(1.6) hue-rotate(-20deg)' : elite ? 'sepia(1) saturate(3.5) hue-rotate(-5deg) brightness(1.15)' : (def.filter || 'none');
   const w = def.fw * sc, h = def.fh * sc;
-  ctx.drawImage(img, frame * def.fw, row * def.fh, def.fw, def.fh, Math.round(x - w / 2 + shake), Math.round(y - h + 4 - lift), w, h);
-  ctx.filter = 'none';
+  ctx.drawImage(filtered(img, filter), frame * def.fw, row * def.fh, def.fw, def.fh, Math.round(x - w / 2 + shake), Math.round(y - h + 4 - lift), w, h);
 }
 
 export { TERRAIN, OBJ_BY_ID };
+
+// A swirling demon portal (no sprite: drawn procedurally)
+function drawPortal(ctx, x, y, t, hit) {
+  ctx.save();
+  ctx.translate(x, y - 34);
+  ctx.fillStyle = 'rgba(20,0,10,0.35)';
+  ctx.beginPath(); ctx.ellipse(0, 34, 30, 9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.scale(1, 1.25);
+  const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 28);
+  g.addColorStop(0, hit ? '#ffffff' : '#ffe0a0'); g.addColorStop(0.35, '#ff5a2a'); g.addColorStop(0.75, '#7a0a3a'); g.addColorStop(1, 'rgba(40,0,30,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, 28, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 2.5;
+  for (let k = 0; k < 4; k++) {
+    ctx.strokeStyle = k % 2 ? 'rgba(255,160,60,0.85)' : 'rgba(255,60,120,0.8)';
+    ctx.beginPath();
+    for (let a = 0; a < 5; a += 0.15) {
+      const r = 4 + a * 4.6, ang = a * 1.3 + t * (k % 2 ? 3 : -3) + k * 1.6;
+      ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+    }
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#2a0010'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(0, 0, 27, 0, Math.PI * 2); ctx.stroke();
+  // runes orbiting the rim
+  ctx.fillStyle = '#ffcf6a';
+  for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2 + t; ctx.fillRect(Math.cos(a) * 31 - 1.5, Math.sin(a) * 31 - 1.5, 3, 3); }
+  ctx.restore();
+}

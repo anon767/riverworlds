@@ -242,10 +242,21 @@ export class Game {
       case 'sold': this.audio.play('coin'); this.ui.toast(`Sold ${m.name} for ${m.coins} 🪙`); break;
       case 'used': this.audio.play(m.base === 'potion' ? 'bounty' : 'levelup'); break;
       case 'tele': case 'boom': case 'proj': case 'projEnd': case 'summon': case 'blink': case 'dash': case 'leap':
+      case 'cast': case 'pool': case 'zap': case 'fall': case 'beamfx': case 'buff': case 'novafx': case 'die': case 'lootbeam': {
         this.wfx.on(m, this.myRender, this.r);
+        const close = Math.hypot(m.x - this.me.x, m.y - this.me.y) < 520;
+        if (close) {
+          if (m.t === 'cast') this.audio.play('cast', m.el);
+          else if (m.t === 'zap' || (m.t === 'fall' && m.k === 'bolt')) this.audio.play('zap');
+          else if (m.t === 'die') this.audio.play(m.big ? 'boom' : m.e ? 'thud' : 'poof');
+          else if (m.t === 'lootbeam') this.audio.play('lootbeam');
+          else if (m.t === 'summon') this.audio.play('summonfx');
+          else if (m.t === 'buff') this.audio.play('rally');
+        }
         if (m.t === 'tele' && m.col !== 'warn' && Math.hypot(m.x - this.me.x, m.y - this.me.y) < 500) this.audio.play('warn');
         if (m.t === 'boom' && m.col !== 'warn' && Math.hypot(m.x - this.me.x, m.y - this.me.y) < 500) this.audio.play('thud');
         break;
+      }
       case 'bosses': this.bossList = m.list; if (this.ui.modal === 'bosses') this.ui.openBosses(); break;
       case 'bossShout': this.ui.bossShout(m.name, m.m); this.audio.play(m.phase ? 'quake' : 'bossroar'); break;
       case 'bossDone':
@@ -481,7 +492,7 @@ export class Game {
     for (const [id, ca] of a.creeps || []) {
       const cb = b && b.creeps ? b.creeps.get(id) : null;
       const src = cb && t > 0.5 ? cb : ca;
-      creeps.push({ id, kind: CREEP_KIND_LIST[ca[1]], x: lerp(ca, cb, 2), y: lerp(ca, cb, 3), face: src[4], moving: !!src[5], hit: !!(src[6] & 1), windup: !!(src[6] & 2), elite: !!(src[6] & 4), angry: !!(src[6] & 8), frozen: !!(src[6] & 16), level: src[7], hp: src[8], mod: src[9] || 0 });
+      creeps.push({ id, kind: CREEP_KIND_LIST[ca[1]], x: lerp(ca, cb, 2), y: lerp(ca, cb, 3), face: src[4], moving: !!src[5], hit: !!(src[6] & 1), windup: !!(src[6] & 2), elite: !!(src[6] & 4), angry: !!(src[6] & 8), frozen: !!(src[6] & 16), minion: !!(src[6] & 32), casting: !!(src[6] & 64), level: src[7], hp: src[8], mod: src[9] || 0 });
     }
     return { players, creeps };
   }

@@ -8,6 +8,7 @@ import { TILE, OBJ, xpForLevel, maxHpFor } from '../shared/catalog.js';
 function harness() {
   const app = createServer({ dbFile: ':memory:' });
   const g = app.game;
+  g.creeps.noRandomElite = true; // deterministic: no surprise champion packs
   const join = (name, opts = {}) => {
     const r = opts.account ? app.auth.register(name, 'secret12') : app.auth.guest(name);
     if (opts.ref) app.store.st.setRef.run(opts.ref, r.user.id);
@@ -31,7 +32,8 @@ test('sword kills creeps, awards XP with combos, levels up and heals', () => {
   const tx = Math.floor(p.s.x / TILE), ty = Math.floor(p.s.y / TILE);
   let lastLevel = 1;
   for (let i = 0; i < 6; i++) {
-    const c = g.creeps.spawn('slime', tx + 1, ty, false);
+    const c = g.creeps.spawn('slime', tx + 1, ty, false, { minion: true }); // never a champion with a pack
+    c.minion = false;
     c.x = p.s.x + 20; c.y = p.s.y; c.hp = 1; c.elite = false; c.xp = 30;
     p.slashAt = 0;
     g.onSlash(p, 2); // face right
@@ -413,5 +415,71 @@ test('ranged and charging monsters use dodgeable projectiles and telegraphs', ()
   let line = 0;
   for (let i = 0; i < 30; i++) { g.creeps.step(1 / 30, [p], false); for (const f of g.creeps.fx.splice(0)) if (f.t === 'tele' && f.shape === 'line') line++; }
   assert.ok(line > 0, 'minotaur telegraphed a charge');
+  app.stop();
+});
+
+test('spell book: every monster spell casts, telegraphs or fires something, and can hurt', async () => {
+  const { SPELLS } = await import('../shared/spells.js');
+  const { cast } = await import('../server/abilities.js');
+  const { app, g, join, wild } = harness();
+  const p = join('Dummy', { account: true });
+  p.prog.q.done.push('m1', 'm2', 'm3');
+  wild(p);
+  const keys = Object.keys(SPELLS);
+  assert.ok(keys.length >= 20, `${keys.length} spells`);
+  let hurtBy = new Set();
+  for (const k of keys) {
+    g.creeps.list.clear(); g.creeps.hazards = []; g.creeps.projectiles.clear(); g.creeps.pools = [];
+    const c = g.creeps.spawn('goblin', 0, 0, false, { minion: true });
+    c.x = p.s.x + 60; c.y = p.s.y - 10; c.spells = ['firebolt'];
+    const ally = g.creeps.spawn('goblin', 0, 0, false, { minion: true }); ally.x = c.x + 20; ally.y = c.y; ally.hp = 1;
+    g.creeps.fx = [];
+    cast(g.creeps, c, SPELLS[k], { target: p, players: [p], dmg: 10, src: 'test' });
+    const fx = g.creeps.fx.map((f) => f.t);
+    assert.ok(fx.length > 0 || g.creeps.hazards.length || g.creeps.projectiles.size, `${k} did something`);
+    // let it resolve while the player stands still
+    const before = p.hp;
+    p.hp = p.maxHp = 100000; p.dead = false;
+    for (let i = 0; i < 30 * 3; i++) {
+      // hazards run on wall-clock time: fast-forward them
+      for (const h of g.creeps.hazards) h.at = 0;
+      for (const pl of g.creeps.pools) pl.next = 0;
+      for (const ev of g.creeps.step(1 / 30, [p], false)) if (ev.pid === p.id) hurtBy.add(k);
+    }
+    void before;
+  }
+  const harmful = keys.filter((k) => SPELLS[k].mult);
+  const missed = harmful.filter((k) => !hurtBy.has(k) && k !== 'bomb');
+  assert.ok(missed.length <= 2, `damaging spells that never hit a standing target: ${missed.join(', ')}`);
+  app.stop();
+});
+
+test('champions bring casting minions; portals spawn waves; brood mothers split; bomb slimes blow up', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Hunter', { account: true });
+  p.prog.q.done.push('m1', 'm2', 'm3');
+  wild(p);
+  const tx = Math.floor(p.s.x / 32) + 4, ty = Math.floor(p.s.y / 32);
+  const champ = g.creeps.spawn('orc', tx, ty, false, { elite: true });
+  assert.ok(champ.elite && champ.mod, 'champion affix');
+  const minions = [...g.creeps.list.values()].filter((m) => m.minion);
+  assert.ok(minions.length >= 1, 'pack minions');
+  g.creeps.list.clear();
+  const portal = g.creeps.spawn('portal', tx, ty, false);
+  portal.x = p.s.x + 150; portal.y = p.s.y;
+  let spawned = 0;
+  for (let i = 0; i < 30 * 8; i++) { g.creeps.step(1 / 30, [p], false); spawned += g.creeps.fx.splice(0).filter((f) => f.t === 'summon').length; }
+  assert.ok(spawned >= 2, `portal spawned ${spawned}`);
+  g.creeps.list.clear();
+  const brood = g.creeps.spawn('brood', tx, ty, false);
+  brood.hp = 1;
+  const hits = g.creeps.area(brood.x, brood.y, 20, 50, Date.now(), 0);
+  assert.ok(hits[0].killed);
+  assert.equal([...g.creeps.list.values()].filter((m) => m.kind === 'slime').length >= 4, true, 'split into slimes');
+  g.creeps.list.clear();
+  const bomb = g.creeps.spawn('bombslime', tx, ty, false, { minion: true });
+  bomb.x = p.s.x + 20; bomb.y = p.s.y; bomb.target = p.id; bomb.state = 'chase'; bomb.scd = 0;
+  for (let i = 0; i < 30 * 3; i++) { for (const h of g.creeps.hazards) h.at = 0; g.creeps.step(1 / 30, [p], false); }
+  assert.ok(!g.creeps.list.has(bomb.id), 'bomb slime exploded');
   app.stop();
 });

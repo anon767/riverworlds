@@ -1,6 +1,7 @@
 // World bosses: lair spawning/respawning, phase-based ability AI, shared credit.
 import { BOSSES } from '../shared/bosses.js';
 import { TILE } from '../shared/catalog.js';
+import { cast } from './abilities.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const now = () => Date.now();
@@ -118,80 +119,10 @@ export class Bosses {
   }
 
   use(c, b, a, target, players) {
-    const cr = this.game.creeps;
-    const dmg = b.dmg * (a.mult || 1);
-    const base = { cid: c.id, src: b.short };
-    const tx = target.s.x, ty = target.s.y - 10;
-    const ang = Math.atan2(ty - c.y, tx - c.x);
     c.casting = now() + 700;
-    switch (a.t) {
-      case 'slam': cr.hazard({ ...base, shape: 'circle', x: tx, y: ty, r: a.r, delay: a.delay, dmg }); break;
-      case 'ring': cr.hazard({ ...base, shape: 'circle', x: c.x, y: c.y, r: a.r, inner: a.inner || 0, delay: a.delay, dmg }); c.busy = now() + a.delay * 1000; break;
-      case 'cone': cr.hazard({ ...base, shape: 'cone', x: c.x, y: c.y, ang, arc: a.arc, len: a.len, delay: a.delay, dmg }); c.busy = now() + a.delay * 1000; break;
-      case 'rain': {
-        const spots = players.map((p) => [p.s.x, p.s.y - 10]);
-        while (spots.length < a.n) spots.push([tx + rand(-160, 160), ty + rand(-120, 120)]);
-        for (const [x, y] of spots.slice(0, a.n)) cr.hazard({ ...base, shape: 'circle', x: x + rand(-20, 20), y: y + rand(-14, 14), r: a.r, delay: a.delay + rand(0, 0.4), dmg });
-        break;
-      }
-      case 'leap': {
-        const h = cr.hazard({ ...base, shape: 'circle', x: tx, y: ty, r: a.r, delay: a.delay, dmg });
-        c.busy = now() + a.delay * 1000 + 300;
-        h.after = () => { if (cr.list.has(c.id)) { c.x = h.x; c.y = h.y + 10; } };
-        this.game.creeps.fx.push({ t: 'leap', id: c.id, x: Math.round(tx), y: Math.round(ty), d: a.delay });
-        break;
-      }
-      case 'charge': {
-        const h = cr.hazard({ ...base, shape: 'line', x: c.x, y: c.y, ang, len: a.len, w: a.w, delay: a.delay, dmg });
-        c.busy = now() + a.delay * 1000 + 350;
-        h.after = () => {
-          if (!cr.list.has(c.id)) return;
-          // dash to the end of the line (stopping at walls unless flying)
-          const steps = 20, ux = Math.cos(ang) * a.len / steps, uy = Math.sin(ang) * a.len / steps;
-          for (let i = 0; i < steps; i++) if (!cr.move(c, ux, uy, { fly: !!b.fly })) break;
-          cr.fx.push({ t: 'dash', id: c.id, x: Math.round(c.x), y: Math.round(c.y) });
-        };
-        break;
-      }
-      case 'volley':
-        for (let i = 0; i < a.n; i++) {
-          const an = ang + (i - (a.n - 1) / 2) * (a.spread / Math.max(1, a.n - 1));
-          cr.shoot(c.x, c.y - 24, an, a.speed, a.kind, dmg, b.short, c.id);
-        }
-        break;
-      case 'spiral': {
-        const waves = 6, per = Math.ceil(a.n / waves), off = Math.random() * Math.PI;
-        for (let w = 0; w < waves; w++) {
-          setTimeout(() => {
-            if (!cr.list.has(c.id)) return;
-            for (let i = 0; i < per; i++) cr.shoot(c.x, c.y - 24, off + w * 0.35 + (i / per) * Math.PI * 2, a.speed, a.kind, dmg, b.short, c.id, { life: 2.6 });
-          }, (w / waves) * a.dur * 1000);
-        }
-        c.busy = now() + a.dur * 700;
-        break;
-      }
-      case 'summon': {
-        let n = 0;
-        for (const m of cr.list.values()) if (m.summoner === c.id) n++;
-        for (let i = 0; i < Math.min(a.n, 10 - n); i++) {
-          const an = Math.random() * Math.PI * 2, r = rand(40, 90);
-          const m = cr.spawn(a.kind, Math.floor((c.x + Math.cos(an) * r) / TILE), Math.floor((c.y + Math.sin(an) * r) / TILE), false);
-          m.x = c.x + Math.cos(an) * r; m.y = c.y + Math.sin(an) * r; m.hx = m.x; m.hy = m.y;
-          m.summoner = c.id; m.target = target.id; m.state = 'chase'; m.angry = true; m.xp = Math.round(m.xp * 0.3);
-          cr.fx.push({ t: 'summon', x: Math.round(m.x), y: Math.round(m.y) });
-        }
-        c.busy = now() + 600;
-        break;
-      }
-      case 'blink': {
-        const an = Math.random() * Math.PI * 2;
-        cr.fx.push({ t: 'blink', x: Math.round(c.x), y: Math.round(c.y) });
-        c.x = target.s.x + Math.cos(an) * 110; c.y = target.s.y + Math.sin(an) * 80;
-        cr.fx.push({ t: 'blink', x: Math.round(c.x), y: Math.round(c.y) });
-        c.abilityT = 0.6;
-        break;
-      }
-    }
+    const busy = cast(this.game.creeps, c, a, { target, players, dmg: b.dmg, src: b.short, fly: b.fly });
+    c.busy = now() + busy;
+    if (a.t === 'blink') c.abilityT = 0.6;
   }
 
   // a boss died: reward everyone who fought, start the respawn timer

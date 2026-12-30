@@ -134,6 +134,10 @@ export class Audio {
       case 'warn': this.tone('square', 880, 880, 0.05, 0.03); break;
       case 'thud': this.tone('sine', 110, 50, 0.25, 0.2); this.hiss(0.15, 400, 0.1, 'lowpass'); break;
       case 'bossroar': this.tone('sawtooth', 160, 70, 0.9, 0.14); this.tone('sawtooth', 240, 90, 0.8, 0.08, 0.05); this.hiss(0.7, 500, 0.18, 'lowpass'); break;
+      case 'cast': this.tone('sine', 300, 900, 0.35, 0.04); this.tone('triangle', 600, 1200, 0.3, 0.03, 0.05); break;
+      case 'zap': this.hiss(0.18, 3500, 0.18, 'highpass'); this.tone('sawtooth', 1400, 200, 0.15, 0.06); break;
+      case 'lootbeam': [1046, 1318, 1568, 2093].forEach((f, i) => this.tone('sine', f, f, 0.3, 0.06, i * 0.06)); break;
+      case 'summonfx': this.tone('sawtooth', 120, 240, 0.35, 0.06); this.hiss(0.3, 600, 0.08, 'lowpass'); break;
       case 'boom': this.tone('sine', 120, 35, 0.5, 0.35); this.hiss(0.45, 700, 0.3, 'lowpass'); break;
       case 'nova': this.tone('sine', 1760, 880, 0.4, 0.1); this.hiss(0.3, 4000, 0.1, 'highpass'); break;
       case 'meteor': this.tone('sawtooth', 900, 120, 0.9, 0.07); break;

@@ -1,5 +1,6 @@
 import { drawSkillFx } from './skillfx.js';
 import { CLASSES } from '/shared/classes.js';
+import { CHAMPS } from '/shared/spells.js';
 import { TILE, CHUNK, OBJ_BY_ID, T, MAX_STAMP_W, MAX_STAMP_H, occupiedOffsets, CREEPS } from '/shared/catalog.js';
 import { CHUNK_PX } from './chunks.js';
 import { drawObject, drawCharacter, drawCreep, objectGhost, terrainIcon, sheets } from './sprites.js';
@@ -209,7 +210,7 @@ export class Renderer {
         drawCharacter(ctx, n.look, n.x, n.y, { t: t + n.id, face: n.face || 0, moving: false });
         continue;
       }
-      if (it.creep) { const c = it.creep; drawCreep(ctx, c.kind, c.x, c.y, c.face, c.moving, t + c.id, c.hit, c.elite, c.windup, c.angry, c.frozen); continue; }
+      if (it.creep) { const c = it.creep; drawCreep(ctx, c.kind, c.x, c.y, c.face, c.moving, t + c.id, c.hit, c.elite, c.windup, c.angry, c.frozen, c.casting); continue; }
       const { def, tx, ty } = it;
       if (def.sway) {
         const base = (ty + 1) * TILE;
@@ -235,7 +236,10 @@ export class Renderer {
     if (scene.build) this.drawBuild(scene, o);
 
     // 4. lighting
+    if (scene.wfx) for (const l of scene.wfx.lights()) lights.push(l);
     this.drawLighting(scene, lights, o);
+    // spell effects glow on top of the night
+    if (scene.wfx) scene.wfx.draw(this, ctx, dt, scene);
 
     // 5. screen-space text: names, bubbles, signs
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -383,6 +387,8 @@ export class Renderer {
 
   updateParticles(dt, scene) {
     const ctx = this.ctx;
+    // keep big fights smooth: drop the oldest particles past a budget
+    if (this.particles.length > 1400) this.particles.splice(0, this.particles.length - 1400);
     const night = scene.night;
     // ambient spawns around the camera
     const o = this.origin();
@@ -642,20 +648,20 @@ export class Renderer {
 
   drawCreepPlate(c) {
     if (CREEPS[c.kind]?.worldBoss) return; // has the big bar instead
-    if (!c.elite && !c.angry && c.hp >= 100 && !CREEPS[c.kind]?.boss) return;
+    if (!c.elite && !c.angry && c.hp >= 100 && !CREEPS[c.kind]?.boss && !c.minion && !CREEPS[c.kind]?.spawner) return;
     const big = CREEPS[c.kind]?.scale || 1;
     const ctx = this.ctx;
     const s = this.worldToScreen(c.x, c.y - 38 * big);
-    const CH = ['', 'Swift ', 'Brutal ', 'Armored ', 'Vampiric ', 'Explosive '];
-    const name = `${CH[c.mod] || ''}${c.elite ? 'Golden ' : ''}${CREEPS[c.kind]?.name || c.kind}`;
+    const champ = c.mod ? CHAMPS[c.mod - 1] : null;
+    const name = `${champ ? `${champ.name} ` : ''}${CREEPS[c.kind]?.name || c.kind}${c.minion ? ' Minion' : ''}`;
     ctx.font = '800 11px Nunito, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(30,20,40,0.8)';
-    const label = `Lv ${c.level} ${name}`;
+    const label = c.minion && !c.elite ? '' : `Lv ${c.level} ${name}`;
     ctx.strokeText(label, s.x, s.y - 4);
-    ctx.fillStyle = c.elite ? '#ffd23f' : c.angry ? '#ff9a8a' : '#ffffff';
+    ctx.fillStyle = c.elite ? '#ffd23f' : c.minion ? '#8cc8ff' : c.angry ? '#ff9a8a' : '#ffffff';
     ctx.fillText(label, s.x, s.y - 4);
     ctx.fillStyle = 'rgba(30,20,40,0.85)'; ctx.fillRect(s.x - 19, s.y - 2, 38, 6);
     ctx.fillStyle = c.elite ? '#ffd23f' : '#ff5d5d'; ctx.fillRect(s.x - 18, s.y - 1, 36 * c.hp / 100, 4);
@@ -687,7 +693,6 @@ export class Renderer {
       ctx.fillStyle = '#e8fbff';
       ctx.fillRect(Math.round(o.x) - 1, Math.round(o.y) - 1, 3, 3);
     }
-    if (scene.wfx) scene.wfx.draw(this, ctx, dt);
     if (fx.skills) drawSkillFx(this, ctx, fx.skills, dt, scene);
     // bursts: ring + sparkles (gold for elites / level ups)
     for (let i = fx.bursts.length - 1; i >= 0; i--) {

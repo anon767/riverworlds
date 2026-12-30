@@ -3,6 +3,8 @@
 // state machine: wander → chase → windup (telegraph) → strike → recover,
 // with a leash back home. Adding a creature is data only.
 import { CREEPS, TILE, TERRAIN, creepLevelAt } from '../shared/catalog.js';
+import { CHAMPS, SPELLS } from '../shared/spells.js';
+import { cast, pickSpell } from './abilities.js';
 
 export const CREEP_KINDS = Object.keys(CREEPS);
 const SPAWN_MIN = 6, SPAWN_MAX = 15; // tiles from a player
@@ -15,14 +17,7 @@ const RECOVER = 0.9;
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 
-// Golden creeps roll a champion modifier.
-export const CHAMPS = [
-  { key: 'swift', name: 'Swift', speed: 1.5 },
-  { key: 'brutal', name: 'Brutal', dmg: 1.5 },
-  { key: 'armored', name: 'Armored', hp: 2 },
-  { key: 'vampiric', name: 'Vampiric', drain: 0.6 },
-  { key: 'explosive', name: 'Explosive' },
-];
+export { CHAMPS };
 
 // Is point (px, py) inside a hazard shape?
 export function inHazard(h, px, py) {
@@ -47,6 +42,8 @@ export class Creeps {
     this.nextFx = 1;
     this.fx = [];           // outgoing visual events for the game to broadcast
     this.brain = null;      // world boss AI (server/bosses.js)
+    this.pools = [];        // lingering ground effects
+    this.pendingStrikes = []; // chain lightning bounces etc.
   }
 
   // ---- telegraphs & projectiles ---------------------------------------------------
@@ -62,7 +59,7 @@ export class Creeps {
   shoot(x, y, ang, speed, kind, dmg, src, cid, opts = {}) {
     const id = this.nextFx++;
     const life = opts.life || 2.2;
-    const p = { id, kind, x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, life, dmg, src, cid, drain: opts.drain };
+    const p = { id, kind, x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, life, dmg, src, cid, drain: opts.drain, explode: opts.explode, col: opts.col };
     this.projectiles.set(id, p);
     this.fx.push({ t: 'proj', id, k: kind, x: Math.round(x), y: Math.round(y), vx: Math.round(p.vx), vy: Math.round(p.vy), life });
   }
@@ -77,8 +74,20 @@ export class Creeps {
         if (p.dead || this.playerSafe(p)) continue;
         if (inHazard(h, p.s.x, p.s.y - 10)) events.push({ type: 'strike', pid: p.id, dmg: h.dmg, cid: h.cid, src: h.src });
       }
-      this.fx.push({ t: 'boom', id: h.id, x: Math.round(h.x), y: Math.round(h.y), shape: h.shape, r: h.r, col: h.col });
+      this.fx.push({ t: 'boom', id: h.id, x: Math.round(h.x), y: Math.round(h.y), shape: h.shape, r: h.r, col: h.col, spike: h.spike });
+      if (h.dur) {
+        this.pools.push({ x: h.x, y: h.y, r: h.r, until: now + h.dur * 1000, next: now + 500, dmg: h.dmg, cid: h.cid, src: h.src });
+        this.fx.push({ t: 'pool', x: Math.round(h.x), y: Math.round(h.y), r: h.r, dur: h.dur, col: h.col });
+      }
       if (h.after) h.after();
+    }
+    for (const s of this.pendingStrikes.splice(0)) events.push({ type: 'strike', ...s });
+    for (let i = this.pools.length - 1; i >= 0; i--) {
+      const pl = this.pools[i];
+      if (now > pl.until) { this.pools.splice(i, 1); continue; }
+      if (now < pl.next) continue;
+      pl.next = now + 500;
+      for (const p of players) if (!p.dead && !this.playerSafe(p) && Math.hypot(p.s.x - pl.x, (p.s.y - 10 - pl.y) / 0.7) < pl.r) events.push({ type: 'strike', pid: p.id, dmg: pl.dmg, cid: pl.cid, src: pl.src, dot: 1 });
     }
     for (const [id, pr] of this.projectiles) {
       pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.life -= dt;
@@ -87,14 +96,20 @@ export class Creeps {
       if (!done) for (const p of players) {
         if (p.dead || this.playerSafe(p)) continue;
         if (Math.hypot(p.s.x - pr.x, p.s.y - 18 - pr.y) < 17) {
-          events.push({ type: 'strike', pid: p.id, dmg: pr.dmg, cid: pr.cid, src: pr.src });
+          if (!pr.explode) events.push({ type: 'strike', pid: p.id, dmg: pr.dmg, cid: pr.cid, src: pr.src });
           if (pr.drain) { const c = this.list.get(pr.cid); if (c) c.hp = Math.min(c.maxHp, c.hp + pr.dmg * pr.drain); }
           done = true;
           this.fx.push({ t: 'projEnd', id, x: Math.round(pr.x), y: Math.round(pr.y) });
           break;
         }
       }
-      if (done) this.projectiles.delete(id);
+      if (done) {
+        this.projectiles.delete(id);
+        if (pr.explode) {
+          for (const p of players) if (!p.dead && !this.playerSafe(p) && Math.hypot(p.s.x - pr.x, p.s.y - 14 - pr.y) < pr.explode) events.push({ type: 'strike', pid: p.id, dmg: pr.dmg, cid: pr.cid, src: pr.src });
+          this.fx.push({ t: 'boom', id: 0, x: Math.round(pr.x), y: Math.round(pr.y), shape: 'circle', r: pr.explode, col: pr.col || 'fire' });
+        }
+      }
     }
   }
 
@@ -108,10 +123,10 @@ export class Creeps {
     return moved;
   }
 
-  spawn(kind, tx, ty, night) {
+  spawn(kind, tx, ty, night, opts = {}) {
     const def = CREEPS[kind];
     const level = def.worldBoss ? def.level : Math.min(40, creepLevelAt(tx, ty) + (night ? 1 : 0));
-    const elite = !def.worldBoss && Math.random() < (night ? 0.07 : 0.04);
+    const elite = !def.worldBoss && !opts.minion && !def.noElite && (opts.elite || (!this.noRandomElite && Math.random() < (night ? 0.08 : 0.05)));
     const mod = elite ? CHAMPS[Math.floor(Math.random() * CHAMPS.length)] : null;
     const mul = def.worldBoss ? 1 : 1 + (level - 1) * 0.35;
     const id = this.nextId++;
@@ -123,7 +138,21 @@ export class Creeps {
       state: 'wander', t: 0, tx: x, ty: y, target: 0, hit: -1e9, phase: Math.random() * 10, angry: false, kx: 0, ky: 0,
     };
     c.hp = c.maxHp;
+    c.spells = [...(def.spells || []), ...(mod?.spells || [])];
+    c.scd = rand(1, 3);
+    if (opts.minion) { c.minion = true; c.maxHp = c.hp = Math.round(c.maxHp * 0.7); }
     this.list.set(id, c);
+    // champions bring a pack of minions that share a taste of their magic
+    if (elite && !def.spawner) {
+      const n = Math.floor(rand(2, 4));
+      for (let i = 0; i < n; i++) {
+        const ex = tx + Math.floor(rand(-2, 3)), ey = ty + Math.floor(rand(-2, 3));
+        if (this.world.solid(ex, ey) && !def.fly) continue;
+        const m = this.spawn(kind, ex, ey, night, { minion: true });
+        m.hx = c.hx; m.hy = c.hy; m.leader = c.id;
+        if (mod?.spells && Math.random() < 0.5) m.spells.push(mod.spells[0]);
+      }
+    }
     return c;
   }
 
@@ -168,8 +197,10 @@ export class Creeps {
       let nearest = Infinity;
       for (const p of players) nearest = Math.min(nearest, Math.hypot(c.x - p.s.x, c.y - p.s.y));
       if (def.worldBoss) { if (this.brain) this.brain(c, dt, players, events); continue; }
+      if (def.spawner) this.stepSpawner(c, def, dt, players);
       if (def.regen && Date.now() - c.hit > 3000) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * def.regen * dt);
       c.cd -= dt;
+      c.scd -= dt;
       if (nearest > DESPAWN * TILE || (def.night && !night && Math.random() < dt * 0.15) || (def.day && night && Math.random() < dt * 0.15)) {
         this.list.delete(c.id);
         continue;
@@ -208,6 +239,14 @@ export class Creeps {
         const dx = target.s.x - c.x, dy = target.s.y - 6 - c.y;
         const d = Math.hypot(dx, dy) || 1;
         faceToward(c, dx, dy);
+        const sk = pickSpell(this, c, target, d);
+        if (sk) {
+          const S = SPELLS[sk];
+          c.state = 'casting'; c.t = S.cast; c.spell = sk; c.moving = false;
+          c.scd = S.cd * rand(0.8, 1.2) / (c.elite ? 1.4 : 1);
+          this.fx.push({ t: 'cast', id: c.id, x: Math.round(c.x), y: Math.round(c.y), el: S.el, d: S.cast, n: S.name, big: c.elite ? 1 : 0 });
+          break;
+        }
         if (def.ranged) {
           const R = def.ranged;
           if (d <= R.range) {
@@ -225,7 +264,17 @@ export class Creeps {
         }
         if (d < def.reach) { c.state = 'windup'; c.t = WINDUP; c.moving = false; break; }
         if (!def.chase) { c.moving = false; if (d > def.aggro * TILE * 1.5) { c.target = 0; c.state = 'wander'; } break; }
-        c.moving = this.move(c, (dx / d) * def.chase * c.spd * dt, (dy / d) * def.chase * c.spd * dt, def);
+        const hs = c.hasteUntil > Date.now() ? 1.6 : 1;
+        c.moving = this.move(c, (dx / d) * def.chase * c.spd * hs * dt, (dy / d) * def.chase * c.spd * hs * dt, def);
+        break;
+      }
+      case 'casting': {
+        c.t -= dt;
+        if (target) faceToward(c, target.s.x - c.x, target.s.y - c.y);
+        if (c.t > 0) break;
+        const S = SPELLS[c.spell];
+        const busy = cast(this, c, S, { target, players, dmg: c.dmg * 0.75, src: `${c.elite ? 'a champion ' : 'a '}${def.name}'s ${S.name}`, fly: def.fly });
+        c.state = 'recover'; c.t = Math.max(0.35, busy / 1000);
         break;
       }
       case 'chargeWind':
@@ -292,11 +341,11 @@ export class Creeps {
   // A sword swing from player p: hits creeps in a cone in front. Returns hits.
   damage(c, dmg, now, critChance, fromX, fromY, pid, opts = {}) {
     const crit = Math.random() < critChance;
-    const amount = Math.round(dmg * (crit ? 2 : 1) * (0.9 + Math.random() * 0.2));
+    const amount = Math.round(dmg * (crit ? 2 : 1) * (0.9 + Math.random() * 0.2) * (c.shieldUntil > now ? 0.5 : 1));
     c.hp -= amount;
     c.hit = now;
     const kd = Math.hypot(c.x - fromX, c.y - fromY) || 1;
-    const big = CREEPS[c.kind].worldBoss;
+    const big = CREEPS[c.kind].worldBoss || CREEPS[c.kind].speed === 0;
     const kb = big ? 0 : (opts.knock ?? (crit ? 420 : 300)) / (CREEPS[c.kind].scale || 1);
     c.kx = ((c.x - fromX) / kd) * kb;
     c.ky = ((c.y - fromY) / kd) * kb;
@@ -310,6 +359,13 @@ export class Creeps {
     const killed = c.hp <= 0;
     if (killed) {
       this.list.delete(c.id);
+      const sp = CREEPS[c.kind].split;
+      if (sp) for (let i = 0; i < sp.n; i++) {
+        const k = this.spawn(sp.kind, Math.floor(c.x / TILE), Math.floor(c.y / TILE), false, { minion: true });
+        const an = (i / sp.n) * Math.PI * 2;
+        k.x = c.x + Math.cos(an) * 20; k.y = c.y + Math.sin(an) * 14; k.hx = k.x; k.hy = k.y; k.kx = Math.cos(an) * 260; k.ky = Math.sin(an) * 260;
+        k.target = pid || c.target; k.state = 'chase'; k.angry = true;
+      }
       if (c.mod === 'explosive') this.hazard({ shape: 'circle', x: c.x, y: c.y, r: 70, delay: 0.9, dmg: c.dmg * 1.4, cid: c.id, src: `an exploding ${CREEPS[c.kind].name}` });
     }
     return { id: c.id, x: c.x, y: c.y, amount, crit, killed, kind: c.kind, level: c.level, elite: c.elite, xp: c.xp, mod: c.mod, ref: c };
@@ -372,11 +428,34 @@ export class Creeps {
     return hits;
   }
 
+  // nests and portals keep spawning while players are near
+  stepSpawner(c, def, dt, players) {
+    const S = def.spawner;
+    const near = players.some((p) => !p.dead && Math.hypot(p.s.x - c.x, p.s.y - c.y) < 13 * TILE);
+    if (!near) return;
+    c.spT = (c.spT ?? 1) - dt;
+    if (c.spT > 0) return;
+    c.spT = S.every * rand(0.8, 1.2);
+    let n = 0;
+    for (const m of this.list.values()) if (m.summoner === c.id) n++;
+    if (n >= S.max) return;
+    const pool = S.kinds.filter((k) => !CREEPS[k].minLvl || CREEPS[k].minLvl <= c.level + 1);
+    const kind = pool[Math.floor(Math.random() * pool.length)] || 'slime';
+    const an = Math.random() * Math.PI * 2, r = rand(30, 60);
+    const m = this.spawn(kind, Math.floor(c.x / TILE), Math.floor(c.y / TILE), false, { minion: true });
+    m.x = c.x + Math.cos(an) * r; m.y = c.y + Math.sin(an) * r * 0.7; m.hx = c.x; m.hy = c.y;
+    m.summoner = c.id; m.angry = true; m.xp = Math.round(m.xp * 0.5);
+    if (S.casters && Math.random() < S.casters) { const keys = ['firebolt', 'frostbolt', 'chain', 'poisonpool', 'shadowbolt', 'lightning', 'firepool', 'icespikes']; m.spells.push(keys[Math.floor(Math.random() * keys.length)]); }
+    const tgt = players.find((p) => !p.dead && Math.hypot(p.s.x - c.x, p.s.y - c.y) < 13 * TILE && !this.playerSafe(p));
+    if (tgt) { m.target = tgt.id; m.state = 'chase'; }
+    this.fx.push({ t: 'summon', x: Math.round(m.x), y: Math.round(m.y), col: def.spawner.col || 'shadow' });
+  }
+
   snapshot(x, y, range, now) {
     const out = [];
     for (const c of this.list.values()) {
       if (Math.abs(c.x - x) > range || Math.abs(c.y - y) > range) continue;
-      const flags = (now - c.hit < 220 ? 1 : 0) | (c.state === 'windup' || c.state === 'chargeWind' || c.casting > now ? 2 : 0) | (c.elite ? 4 : 0) | (c.target ? 8 : 0) | (c.frozenUntil > now ? 16 : 0);
+      const flags = (now - c.hit < 220 ? 1 : 0) | (c.state === 'windup' || c.state === 'chargeWind' || c.state === 'casting' || c.casting > now ? 2 : 0) | (c.minion ? 32 : 0) | (c.state === 'casting' || c.casting > now ? 64 : 0) | (c.elite ? 4 : 0) | (c.target ? 8 : 0) | (c.frozenUntil > now ? 16 : 0);
       out.push([c.id, CREEP_KINDS.indexOf(c.kind), Math.round(c.x * 10) / 10, Math.round(c.y * 10) / 10, c.face, c.moving ? 1 : 0, flags, c.level, Math.round((c.hp / c.maxHp) * 1000) / 10, c.mod ? CHAMPS.findIndex((m) => m.key === c.mod) + 1 : 0]);
     }
     return out;

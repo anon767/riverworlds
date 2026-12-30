@@ -26,7 +26,10 @@ No download. Play as a guest, or make an account to keep your name and claim lan
   - **Accounts:** keep their name, can claim up to 4 plots (16×16 tiles) that only they can edit, and can place named **waystones** for fast travel.
   - **Upgrading:** guests can turn into an account in-game and keep everything.
 - **Combat & progression:** levels to 40, combos, daily bounties, login streaks, attributes (+1 point per level), and a Mount & Blade-style origin questionnaire.
-- **Monsters:** slimes, bees, bats, snakes, ghosts, worms, eyeballs and man-eater flowers, plus humanoid monsters built from LPC layers: goblin packs and fire-throwing shamans, zombies, lizardfolk, charging boarmen and minotaurs, wolfman packs, orcs, blood-draining vampires and regenerating trolls. They get tougher the further you go, and golden champions roll modifiers (Swift, Brutal, Armored, Vampiric, Explosive).
+- **Monsters:** slimes, bees, bats, snakes, ghosts, worms, eyeballs and man-eater flowers, plus humanoid monsters built from LPC layers: goblin packs and fire-throwing shamans, zombies, lizardfolk, charging boarmen and minotaurs, wolfman packs, orcs, blood-draining vampires and regenerating trolls. They get tougher the further you go.
+- **Monster magic (Diablo-style):** 27 monster spells across fire, frost, lightning, poison, shadow, blood, holy and arcane: firebolts, fireballs, meteors, burning ground, rain of fire, frost novas, ice-spike lines, blizzards, chain lightning, lightning strikes, plague pools, life drain, blood novas, raise dead, healing, frenzy, arcane wards, blinking and self-destructing slimes. Every cast shows a rune circle, spells light up the night, and attacks are telegraphed so you can dodge them.
+- **Casters and spawners:** Necromancers, Frost Witches, Orc Warlocks, Storm Wisps, Fire Eyes, Brood Mothers (spawn slimes and split when they die) and Demon Portals that pour out waves of monsters, some of them casters, until you close them.
+- **Champion packs:** golden champions roll one of 12 affixes (Fire Enchanted, Frozen, Lightning Enchanted, Venomous, Summoner, Teleporting, Blessed, Vampiric, Explosive, Armored, Brutal, Swift). They glow with an elemental aura, cast that element's spells and bring minions that can cast too. Rare loot drops with a light beam.
 - **World bosses:** nine bosses in their own lairs, from Gloop the Slime King (level 6) to Umbra, the Night Eternal (level 40). They fight in phases with telegraphed ground attacks, bullet storms, charges, leaps and summoned minions. Everyone who fights shares the loot; the first victory gives a unique legendary and a title. `K` lists them and tracks one on the map.
 - **Regions:** 32 named regions with entry banners.
 - **Loot & money:** coins, a 30-slot bag, gear with rarities and affixes (weapons, tops, bottoms, shoes, hats, charms, rings, amulets) that changes how you look, Marta's rotating shop and a wandering merchant.
@@ -58,7 +61,7 @@ No download. Play as a guest, or make an account to keep your name and claim lan
 | `M` | music on/off |
 | `Esc` | menu: change your look, volume, account |
 
-Chat commands: `/claim`, `/unclaim`, `/claims`, `/who`, `/spawn`, `/me`. Admins also get `/tp <name>`, `/rollback <name> <minutes>`, and for testing `/setlevel <n>`, `/goto <npc|boss|x y>`, `/give <item> [rarity]`.
+Chat commands: `/claim`, `/unclaim`, `/claims`, `/who`, `/spawn`, `/me`. Admins also get `/tp <name>`, `/rollback <name> <minutes>`, and for testing `/setlevel <n>`, `/goto <npc|boss|x y>`, `/give <item> [rarity]`, `/summon <creature> [elite]`, `/god`.
 
 ## Run it
 ```sh

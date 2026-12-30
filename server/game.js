@@ -7,6 +7,7 @@ import { Merchants, SHOP_WINDOW } from './merchants.js';
 import { Quests } from './quests.js';
 import { Skills } from './skills.js';
 import { Bosses } from './bosses.js';
+import { CHAMPS } from '../shared/spells.js';
 import { BOSSES } from '../shared/bosses.js';
 import { CLASSES, CLASS_LEVEL } from '../shared/classes.js';
 import { BUILD_LEVEL, QUEST_NPCS } from '../shared/quests.js';
@@ -250,6 +251,7 @@ export class Game {
   // ---- combat ---------------------------------------------------------------
   hurt(p, dmg, source) {
     if (p.dead || this.playerSafe(p)) return;
+    if (p.god) return;
     dmg = Math.max(1, Math.round(dmg * (1 - (p.der?.reduction || 0))));
     p.hp = Math.max(0, p.hp - dmg);
     p.hurtAt = Date.now();
@@ -297,6 +299,7 @@ export class Game {
       if (c) c.target = p.id;
       if (h.ref?.contrib) h.ref.contrib.set(p.id, (h.ref.contrib.get(p.id) || 0) + h.amount);
       if (h.killed && CREEPS[h.kind]?.worldBoss) { this.bosses.killed(h); continue; }
+      if (h.killed) this.creeps.fx.push({ t: 'die', x: Math.round(h.x), y: Math.round(h.y), k: h.kind, e: h.elite ? 1 : 0, m: h.mod ? CHAMPS.findIndex((x) => x.key === h.mod) + 1 : 0, big: CREEPS[h.kind]?.spawner ? 1 : 0 });
       this.broadcastNear(p, { t: 'hit', id: h.id, a: h.amount, c: h.crit ? 1 : 0, k: h.killed ? 1 : 0, x: h.x, y: h.y, by: p.id, e: h.elite ? 1 : 0 });
       if (!h.killed) continue;
       const { combo, mult } = this.progress.onKill(p, h.kind);
@@ -308,7 +311,8 @@ export class Game {
       const loot = rollLoot(h, p.der, p.prog.cls);
       p.inv.coins += loot.coins;
       this.send(p, { t: 'coins', n: loot.coins, x: h.x, y: h.y, total: p.inv.coins });
-      if (loot.item) this.giveItem(p, loot.item, h.elite ? `from a golden ${h.kind}` : `from a ${h.kind}`);
+      if (loot.item) this.giveItem(p, loot.item, h.elite ? `from a golden ${CREEPS[h.kind]?.name || h.kind}` : `from a ${CREEPS[h.kind]?.name || h.kind}`);
+      if (loot.item && loot.item.rarity >= 2) this.creeps.fx.push({ t: 'lootbeam', x: Math.round(h.x), y: Math.round(h.y), r: loot.item.rarity });
       this.bountyEvent(p, 'kill', { kind: h.kind, night, elite: h.elite, level: h.level });
       this.quests.event(p, 'kill', { kind: h.kind, night, elite: h.elite, boss: !!CREEPS[h.kind]?.boss, x: h.x, y: h.y }, this);
       if (loot.item) this.sendInv(p);
@@ -758,6 +762,17 @@ export class Game {
         for (const id of ['m1', 'm2', 'm3']) if (n > 3 && !p.prog.q.done.includes(id)) p.prog.q.done.push(id);
         this.gearChanged(p); this.sendInv(p); this.quests.evaluate(p, this); this.rosterDirty = true;
         return reply(`Level set to ${n}.`);
+      }
+      case 'god':
+        if (!p.user.admin) return reply('Admins only.', true);
+        p.god = !p.god;
+        return reply(p.god ? 'God mode on.' : 'God mode off.');
+      case 'summon': {
+        if (!p.user.admin) return reply('Admins only.', true);
+        if (!CREEPS[args[0]] || CREEPS[args[0]].worldBoss) return reply('Unknown creature.', true);
+        const c = this.creeps.spawn(args[0], tx + 3, ty, this.isNight(), { elite: args[1] === 'elite' });
+        c.x = p.s.x + 110; c.y = p.s.y; c.hx = c.x; c.hy = c.y;
+        return reply(`Summoned ${CREEPS[args[0]].name}.`);
       }
       case 'give': {
         if (!p.user.admin) return reply('Admins only.', true);
