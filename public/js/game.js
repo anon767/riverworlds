@@ -196,7 +196,7 @@ export class Game {
         break;
       case 'party':
         this.party = m.list.map((x) => x[0]);
-        this.ui.setParty(m.leader, m.list, this.myId);
+        this.ui.setParty(m.leader, m.list, this.myId, m.rules);
         break;
       case 'inv':
         this.rpg.setInv(m);
@@ -350,6 +350,13 @@ export class Game {
 
   // ---- loop ---------------------------------------------------------------------
   frame(now) {
+    if (this.input.touch) {
+      if (this.holdAttack && this.input.mouse.left && !this.build.on) this.attackAtCursor();
+      if (!this.input.mouse.left) this.holdAttack = false;
+      const it = this.interact, btn = document.getElementById('act-btn');
+      const label = it && !this.build.on && !this.ui.blocking() ? (it.kind === 'npc' ? (it.npc.kind === 'runes' ? '📖 Runes' : it.npc.kind === 'quest' ? '💬 Talk' : '🪙 Trade') : it.kind === 'way' ? '🧭 Travel' : '📜 Read') : '';
+      if (btn && btn.dataset.l !== label) { btn.dataset.l = label; btn.textContent = label; btn.hidden = !label; }
+    }
     let dt = Math.max(0, (now - this.last) / 1000);
     this.last = now;
     this.fxDt = dt;
@@ -380,6 +387,7 @@ export class Game {
     if (Math.random() < 0.02) this.world.dropFar(ctx.cx, ctx.cy, 4);
 
     const { players, creeps } = this.sampleEntities(dt);
+    this.lastCreeps = creeps;
     const mev = this.visFor(this.myId);
     mev.walkT += dt;
     players.push({ ...this.playerInfo(this.myId), x: mx, y: my, ...(() => { const an = this.animOf(mev, dt); return { ...an, face: an.spinFace ?? (mev.slashT != null && mev.slashFace != null ? mev.slashFace : this.me.face) }; })(), moving: this.me.moving && !this.dead && mev.castT == null, bubble: mev.bubble, emote: mev.emote, isMe: true, ...this.myStatus(), hp: this.st ? Math.round((this.st.hp / this.st.maxHp) * 100) : 100, dead: !!this.dead, party: false });
@@ -462,6 +470,55 @@ export class Game {
     return { burn: s.burn > 0, chill: s.chill > 0, shock: s.shock > 0, poison: s.poison > 0, curse: s.curse > 0, root: s.root > 0, silence: s.silence > 0, frozenSt: s.freeze > 0 };
   }
 
+  // ---- touch: tap = attack toward the finger (or talk/use when tapping something you can use),
+  // double-tap = attack, hold = keep swinging
+  touchTap() {
+    const m = this.input.mouse;
+    const w = this.r.screenToWorld(m.x, m.y);
+    const now = performance.now();
+    const dbl = this.lastTap && now - this.lastTap.t < 320 && Math.hypot(m.x - this.lastTap.x, m.y - this.lastTap.y) < 50;
+    this.lastTap = { t: now, x: m.x, y: m.y, wx: w.x, wy: w.y };
+    this.tapAim = { x: w.x, y: w.y, t: now };
+    const it = this.interact;
+    if (!dbl && it) {
+      const ix = it.kind === 'npc' ? it.npc.x : it.x * TILE + 16, iy = it.kind === 'npc' ? it.npc.y - 24 : it.y * TILE;
+      if (Math.hypot(w.x - ix, w.y - iy) < 48) { this.interactKey(); return; }
+    }
+    if (dbl) { this.autoTarget = null; this.autoMove = null; this.holdAttack = true; this.attackAtCursor(); return; }
+    // tapped an enemy: walk up to it and fight; tapped the ground: walk there
+    let tgt = null, bd = 44;
+    for (const c of this.lastCreeps || []) { const d = Math.hypot(c.x - w.x, c.y - 16 - w.y); if (d < bd) { bd = d; tgt = c; } }
+    if (tgt) { this.autoTarget = tgt.id; this.autoMove = null; this.holdAttack = true; }
+    else { this.autoTarget = null; this.autoMove = { x: w.x, y: w.y + 12 }; }
+  }
+
+  // is there an enemy or NPC under this screen point? (lets the joystick side still tap targets)
+  hasTapTarget(sx, sy) {
+    const w = this.r.screenToWorld(sx, sy);
+    if ((this.lastCreeps || []).some((c) => Math.hypot(c.x - w.x, c.y - 16 - w.y) < 40)) return true;
+    return this.npcs.some((n) => Math.hypot(n.x - w.x, n.y - 24 - w.y) < 40);
+  }
+
+  // touch auto-walk / auto-attack → movement buttons for this fixed step
+  autoButtons() {
+    let tx, ty, fight = false;
+    if (this.autoTarget) {
+      const c = (this.lastCreeps || []).find((x) => x.id === this.autoTarget);
+      if (!c) { this.autoTarget = null; return 0; }
+      tx = c.x; ty = c.y; fight = true;
+    } else if (this.autoMove) { tx = this.autoMove.x; ty = this.autoMove.y; } else return 0;
+    const dx = tx - this.me.x, dy = ty - this.me.y, d = Math.hypot(dx, dy);
+    if (fight && d < 44) {
+      const face = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 0);
+      this.slash(face);
+      return 0;
+    }
+    if (!fight && d < 10) { this.autoMove = null; return 0; }
+    let b = 0;
+    if (dx < -6) b |= 1; if (dx > 6) b |= 2; if (dy < -6) b |= 4; if (dy > 6) b |= 8;
+    return b;
+  }
+
   useBar(i) {
     const e = this.bar?.[i];
     if (!e) return false;
@@ -472,6 +529,15 @@ export class Game {
   }
 
   aim() {
+    if (this.input.touch) {
+      // fingers aren't a cursor: use a recent tap, else the nearest enemy, else straight ahead
+      if (this.tapAim && performance.now() - this.tapAim.t < 1500) return [this.tapAim.x, this.tapAim.y];
+      let best = null, bd = 340;
+      for (const c of this.lastCreeps || []) { const d = Math.hypot(c.x - this.me.x, c.y - this.me.y); if (d < bd) { bd = d; best = c; } }
+      if (best) return [best.x, best.y - 12];
+      const d = [[0, 1], [-1, 0], [1, 0], [0, -1]][this.me.face];
+      return [this.me.x + d[0] * 160, this.me.y - 18 + d[1] * 160];
+    }
     if (this.input.mouse && this.input.mouse.inside !== false) { const w = this.r.screenToWorld(this.input.mouse.x, this.input.mouse.y); return [w.x, w.y]; }
     const d = [[0, 1], [-1, 0], [1, 0], [0, -1]][this.me.face];
     return [this.me.x + d[0] * 160, this.me.y - 18 + d[1] * 160];
@@ -492,9 +558,7 @@ export class Game {
     if (!s) return;
     if (s.level > (this.st?.level || 1)) return this.ui.toast(`${s.name} unlocks at level ${s.level}.`, true);
     if ((this.skillCd[s.key] || 0) > performance.now()) return;
-    let ax, ay;
-    if (aimAtCursor && this.input.mouse && this.input.mouse.inside !== false) { const w = this.r.screenToWorld(this.input.mouse.x, this.input.mouse.y); ax = w.x; ay = w.y; }
-    else { const d = [[0, 1], [-1, 0], [1, 0], [0, -1]][this.me.face]; ax = this.me.x + d[0] * 160; ay = this.me.y - 18 + d[1] * 160; }
+    const [ax, ay] = this.aim();
     this.net.send({ t: 'skill', i, x: Math.round(ax), y: Math.round(ay) });
   }
 
@@ -558,7 +622,8 @@ export class Game {
   fixedStep() {
     this.seq++;
     const held = this.ui.pst && (this.ui.pst.root > 0 || this.ui.pst.freeze > 0);
-    const b = this.ui.blocking() || this.dead || held ? 0 : this.input.buttons();
+    let b = this.ui.blocking() || this.dead || held ? 0 : this.input.buttons();
+    if (b) { this.autoTarget = null; this.autoMove = null; } else if (this.input.touch && !this.ui.blocking() && !this.dead && !held && !this.build.on) b = this.autoButtons();
     this.net.input(this.seq, b);
     this.prev = copyState(this.me, this.prev);
     const wasMoving = this.me.moving;

@@ -166,6 +166,7 @@ async function boot() {
           ui.bind(game);
           ui.volume = audio.volume;
           game.start(m);
+          input.tapTarget = (x, y) => game && game.hasTapTarget(x, y);
           renderer.onOrb = () => { if (Math.random() < 0.5) audio.play('orb'); };
           if (new URLSearchParams(location.search).has('debug')) window.__game = game;
           store.del('rw.ref');
@@ -184,6 +185,7 @@ async function boot() {
   input.typing = () => ui.blocking();
   input.on('press', (code, e) => {
     if (!game) return;
+    if (ui.binding && /^Digit[1-8]$/.test(code)) { ui.bindTo(Number(code.slice(5)) - 1); return; }
     if (ui.modal) { if (code === 'Escape') ui.closeModal(); return; }
     if (code === 'Enter') { e.preventDefault(); ui.openChat(); input.keys.clear(); return; }
     if (code === 'Slash') { e.preventDefault(); ui.openChat('/'); input.keys.clear(); return; }
@@ -194,6 +196,7 @@ async function boot() {
     else if (code === 'KeyC' || code === 'KeyI') game.rpg.openChar();
     else if (code === 'KeyR') game.rpg.usePotion();
     else if (code === 'KeyK') game.ui.openBosses();
+    else if (code === 'KeyP') game.ui.openParty();
     else if (/^Digit[1-8]$/.test(code) && !e.altKey && game.useBar(Number(code.slice(5)) - 1)) { /* hotbar */ }
     else if (code === 'KeyT' || code === 'KeyV') game.ui.openTree();
     else if (code === 'KeyQ' && game.build.on) game.pick();
@@ -209,6 +212,7 @@ async function boot() {
   input.on('down', (e) => {
     audio.unlock();
     if (!game || ui.blocking()) return;
+    if (!game.build.on && e.touch) { game.touchTap(); return; }
     if (!game.build.on && e.button === 0 && !ui.pointerOverUi() && !e.touch) { game.attackAtCursor(); return; }
     if (game.build.on && e.altKey) { game.pick(); input.mouse.left = false; return; }
     game.buildPointer(true);
@@ -232,6 +236,8 @@ async function boot() {
   ui.onQuestClick = () => { const q = game && game.quests; if (q) ui.toast(q.main ? `${q.main.title}: ${q.main.text}` : q.next ? `Next: ${q.next.title} (${q.next.giver})` : 'All chapters done!'); };
   ui.onAccept = (id) => net && net.send({ t: 'accept', id });
   ui.onLeaveParty = () => net && net.send({ t: 'leaveParty' });
+  ui.onPartyRules = (r) => net && net.send({ t: 'partyRules', ...r });
+  ui.onKick = (id) => net && net.send({ t: 'kick', id });
   ui.onLogout = () => {
     const tok = store.get('rw.token');
     store.del('rw.token');
@@ -242,6 +248,8 @@ async function boot() {
   $('char-btn').onclick = () => game && game.rpg.openChar();
   $('boss-btn').onclick = () => game && game.ui.openBosses();
   $('tree-btn').onclick = () => game && game.ui.openTree();
+  $('act-btn').onclick = () => game && game.interactKey();
+  $('party-btn').onclick = () => game && game.ui.openParty();
   $('chat-btn').onclick = () => game && ui.openChat();
 
   showTitle();

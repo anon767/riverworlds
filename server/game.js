@@ -271,15 +271,15 @@ export class Game {
   }
 
   sendParty(pt) {
-    const list = [...pt.members].map((id) => { const q = this.players.get(id); return q ? [q.id, q.name, q.prog.level, Math.round((q.hp / q.maxHp) * 100)] : null; }).filter(Boolean);
-    for (const id of pt.members) { const q = this.players.get(id); if (q) this.send(q, { t: 'party', leader: pt.leader, list }); }
+    const list = [...pt.members].map((id) => { const q = this.players.get(id); return q ? [q.id, q.name, q.prog.level, Math.round((q.hp / q.maxHp) * 100), q.prog.cls || null, q.dead ? 1 : 0] : null; }).filter(Boolean);
+    for (const id of pt.members) { const q = this.players.get(id); if (q) this.send(q, { t: 'party', leader: pt.leader, list, rules: pt.rules }); }
   }
 
   joinParty(p, leader) {
     if (p.party) this.leaveParty(p);
     let pt = this.partyOf(leader);
     if (!pt) {
-      pt = { id: this.nextParty++, leader: leader.id, members: new Set([leader.id]) };
+      pt = { id: this.nextParty++, leader: leader.id, members: new Set([leader.id]), rules: { xp: 'bonus', loot: 'round', coins: 'split' }, rr: 0 };
       this.parties.set(pt.id, pt);
       leader.party = pt.id;
     }
@@ -419,15 +419,38 @@ export class Game {
       this.broadcastNear(p, { t: 'hit', id: h.id, a: h.amount, c: h.crit ? 1 : 0, k: h.killed ? 1 : 0, x: h.x, y: h.y, by: p.id, e: h.elite ? 1 : 0, ef: h.ef || 0, el: h.el || h.dot || null, dot: h.dot ? 1 : 0 });
       if (!h.killed) continue;
       const { combo, mult } = this.progress.onKill(p, h.kind);
+      const pt = this.partyOf(p);
+      const rules = pt?.rules || { xp: 'bonus', loot: 'ffa', coins: 'own' };
       const members = this.partyMembers(p).filter((q) => !q.dead && Math.hypot(q.s.x - p.s.x, q.s.y - p.s.y) < SHARE_RANGE);
       const partyBonus = 1 + 0.15 * (members.length - 1);
       const base = h.xp * (night ? 1.25 : 1) * partyBonus;
-      this.giveXp(p, base * mult, h.elite ? `Golden ${h.kind}!` : `Defeated a level ${h.level} ${h.kind}`, { x: h.x, y: h.y }, { combo, elite: h.elite ? 1 : 0 });
-      for (const q of members) if (q !== p) this.giveXp(q, base * 0.6, `Party: ${p.name} defeated a ${h.kind}`, { x: h.x, y: h.y });
+      const cname = CREEPS[h.kind]?.name || h.kind;
+      if (rules.xp === 'equal' && members.length > 1) {
+        // everyone nearby gets the same share (with the party bonus)
+        const each = (base * mult) / members.length * 1.3;
+        for (const q of members) this.giveXp(q, each, q === p ? (h.elite ? `Golden ${cname}!` : `Defeated a level ${h.level} ${cname}`) : `Party: ${p.name} defeated a ${cname}`, { x: h.x, y: h.y }, q === p ? { combo, elite: h.elite ? 1 : 0 } : {});
+      } else {
+        this.giveXp(p, base * mult, h.elite ? `Golden ${cname}!` : `Defeated a level ${h.level} ${cname}`, { x: h.x, y: h.y }, { combo, elite: h.elite ? 1 : 0 });
+        for (const q of members) if (q !== p) this.giveXp(q, base * 0.6, `Party: ${p.name} defeated a ${cname}`, { x: h.x, y: h.y });
+      }
+      // with the killer's class/luck, then hand out per the party rules
       const loot = rollLoot(h, p.der, p.prog.cls);
-      p.inv.coins += loot.coins;
-      this.send(p, { t: 'coins', n: loot.coins, x: h.x, y: h.y, total: p.inv.coins });
-      if (loot.item) this.giveItem(p, loot.item, h.elite ? `from a golden ${CREEPS[h.kind]?.name || h.kind}` : `from a ${CREEPS[h.kind]?.name || h.kind}`);
+      if (rules.coins === 'split' && members.length > 1) {
+        const each = Math.max(1, Math.round(loot.coins / members.length * 1.1));
+        for (const q of members) { q.inv.coins += each; this.send(q, { t: 'coins', n: each, x: h.x, y: h.y, total: q.inv.coins }); }
+      } else {
+        p.inv.coins += loot.coins;
+        this.send(p, { t: 'coins', n: loot.coins, x: h.x, y: h.y, total: p.inv.coins });
+      }
+      let to = p;
+      if (loot.item && members.length > 1) {
+        if (rules.loot === 'round') { pt.rr = ((pt.rr || 0) + 1) % members.length; to = members[pt.rr]; }
+        else if (rules.loot === 'random') to = members[Math.floor(Math.random() * members.length)];
+      }
+      if (loot.item) {
+        this.giveItem(to, loot.item, h.elite ? `from a golden ${cname}` : `from a ${cname}`);
+        if (to !== p) { this.sendInv(to); for (const q of members) if (q !== to) this.send(q, { t: 'sys', m: `🎁 ${to.name} received ${loot.item.name} (${rules.loot === 'round' ? 'round robin' : 'random'}).` }); }
+      }
       if (loot.item && loot.item.rarity >= 2) this.creeps.fx.push({ t: 'lootbeam', x: Math.round(h.x), y: Math.round(h.y), r: loot.item.rarity });
       if (h.elite && Math.random() < 0.1) this.dropRune(p, h.level + 2, h);
       this.bountyEvent(p, 'kill', { kind: h.kind, night, elite: h.elite, level: h.level });
@@ -479,7 +502,9 @@ export class Game {
         const last = (p.pvpKills ||= new Map()).get(q.id) || 0;
         if (now - last > 5 * 60000) {
           p.pvpKills.set(q.id, now);
-          this.giveXp(p, 30 + q.prog.level * 12, `Won a duel against ${q.name}`, { x: q.s.x, y: q.s.y });
+          const xp = 30 + q.prog.level * 12;
+          this.giveXp(p, xp, `Won a duel against ${q.name}`, { x: q.s.x, y: q.s.y });
+          for (const m of this.partyMembers(p)) if (m !== p && !m.dead && Math.hypot(m.s.x - p.s.x, m.s.y - p.s.y) < SHARE_RANGE) this.giveXp(m, xp * 0.5, `Party: ${p.name} won a duel`);
         }
       }
     }
@@ -718,6 +743,21 @@ export class Game {
         return this.joinParty(p, from);
       }
       case 'leaveParty': return this.leaveParty(p);
+      case 'partyRules': {
+        const pt = this.partyOf(p);
+        if (!pt || pt.leader !== p.id) return this.send(p, { t: 'toast', m: 'Only the party leader can change the rules.', bad: true });
+        const R = { xp: ['bonus', 'equal'], loot: ['ffa', 'round', 'random'], coins: ['own', 'split'] };
+        for (const k of Object.keys(R)) if (R[k].includes(msg[k])) pt.rules[k] = msg[k];
+        this.sendParty(pt);
+        for (const id of pt.members) { const q = this.players.get(id); if (q && q !== p) this.send(q, { t: 'toast', m: `${p.name} changed the party rules.` }); }
+        return;
+      }
+      case 'kick': {
+        const pt = this.partyOf(p), q = this.players.get(msg.id);
+        if (!pt || pt.leader !== p.id || !q || q.party !== pt.id || q === p) return;
+        this.send(q, { t: 'toast', m: `${p.name} removed you from the party.`, bad: true });
+        return this.leaveParty(q);
+      }
       case 'skill': return this.skills.use(p, msg.i | 0, msg.x, msg.y);
       case 'rune': return this.skills.useRune(p, String(msg.k || ''), msg.x, msg.y);
       case 'learnNode': {

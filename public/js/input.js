@@ -45,7 +45,8 @@ export class Input {
     const R = 50;
     canvas.addEventListener('touchstart', (e) => {
       for (const t of e.changedTouches) {
-        if (!this.stick && t.clientX < innerWidth * 0.45 && !this.buildTouch) {
+        // the left side is a floating joystick, unless you touch something you can tap (enemy, NPC)
+        if (!this.stick && t.clientX < innerWidth * 0.45 && !this.buildTouch && !(this.tapTarget && this.tapTarget(t.clientX, t.clientY))) {
           this.stick = { id: t.identifier, ox: t.clientX, oy: t.clientY, dx: 0, dy: 0 };
           el.style.left = `${t.clientX}px`; el.style.top = `${t.clientY}px`;
           el.classList.add('on');

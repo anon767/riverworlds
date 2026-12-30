@@ -388,3 +388,49 @@ body.has-guest-cta #guest-cta { top: calc(max(12px, env(safe-area-inset-top)) + 
 @media (max-width: 620px) { #skillbar { gap: 4px; } #skillbar .skill { width: 40px; height: 40px; border-width: 2px; } #skillbar .skill .ico { font-size: 18px; line-height: 36px; } }
 
 .tnode.gated { opacity: .45; filter: grayscale(.6); }
+
+/* ---- touch controls ---- */
+* { -webkit-tap-highlight-color: transparent; }
+button { touch-action: manipulation; }
+#act-btn { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 150px); z-index: 6; font: 800 18px var(--ui); padding: 14px 18px; border: 3px solid var(--outline); border-radius: 16px; background: var(--gold); box-shadow: 0 4px 0 rgba(62,39,49,.55); pointer-events: auto; animation: pulse .8s infinite alternate; }
+body.touch #skillbar { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 70px); }
+body.touch #skillbar .skill { width: 50px; height: 50px; }
+body.touch #skillbar .skill .ico { font-size: 24px; line-height: 44px; }
+body.touch #skillbar kbd { display: none; }
+body.touch .side-btns button { min-width: 46px; min-height: 46px; }
+@media (max-width: 520px) { body.touch #skillbar { gap: 3px; } body.touch #skillbar .skill { width: 40px; height: 40px; } body.touch #skillbar .skill .ico { font-size: 20px; line-height: 36px; } }
+#skillbar.binding .skill { animation: pulse .5s infinite alternate; box-shadow: 0 0 0 3px var(--gold); }
+
+/* ---- party ---- */
+#party { cursor: pointer; pointer-events: auto; }
+#party .phead { font: 700 13px var(--pixel); margin-bottom: 2px; }
+#party .pm.dead { opacity: .5; }
+.plist { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.prow { display: flex; align-items: center; gap: 8px; border: 2px solid #e2d2b0; border-radius: 8px; padding: 4px 8px; background: #fbf3e2; }
+.prow b { flex: 1; } .prow span { font-size: 12px; color: #8a7a68; font-weight: 700; }
+.prow button { padding: 4px 10px; }
+.prules { display: flex; flex-direction: column; gap: 6px; }
+.prule { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; font-weight: 800; font-size: 13px; }
+.prule select { font: 700 13px var(--ui); padding: 5px; border: 2px solid var(--outline); border-radius: 8px; background: #fffdf6; }
+.loc.pvp { color: #c4303a !important; }
+
+/* ---- skill tree v2: tabs + real paths ---- */
+.treecard { width: min(760px, 100%) !important; }
+.ttabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 8px; }
+.ttab { font: 800 12px var(--ui); padding: 6px 10px; border: 2px solid #d8c8a8; border-radius: 999px; background: #f6ecd6; }
+.ttab.on { background: var(--c); border-color: var(--outline); color: #2a1a20; box-shadow: 0 3px 0 rgba(62,39,49,.45); }
+.tarea { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(64px, auto); gap: 22px 14px; padding: 6px 4px 10px; border-radius: 14px; background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--c) 18%, transparent), transparent 70%); }
+.tpath { grid-row: 1; text-align: center; font: 700 13px var(--pixel); color: #8a7a68; align-self: end; }
+.tpath.wheelhint { grid-row: 6; grid-column: 1 / 4; font: 700 12px var(--ui); color: #6a5a4a; }
+.tlines { position: absolute; inset: 0; pointer-events: none; overflow: visible; z-index: 0; }
+.tlines path { fill: none; stroke-width: 4; stroke-linecap: round; }
+.tlines path.off { stroke: #d8c8a8; }
+.tlines path.next { stroke: var(--c); opacity: .65; stroke-dasharray: 6 6; }
+.tlines path.on { stroke: var(--c); filter: drop-shadow(0 0 3px var(--c)); }
+.tarea .tnode { position: relative; z-index: 1; align-self: center; }
+.tarea .tnode::after { display: none; }
+.tnode .kind { position: absolute; right: 6px; top: 3px; font: 800 8px var(--ui); font-style: normal; color: #9a8a78; text-transform: uppercase; letter-spacing: .08em; }
+.tnode.rune { border-radius: 10px; } .tnode.passive { border-radius: 26px; }
+@media (max-width: 520px) { .tarea { gap: 18px 6px; } .tarea .tnode { grid-template-columns: 1fr; text-align: center; padding: 4px; min-height: 58px; } .tarea .tnode .ico { grid-row: auto; } .tarea .tnode b { font-size: 10.5px; } .tnode .kind { display: none; } }
+
+.stick:not(.on) { opacity: 0; }

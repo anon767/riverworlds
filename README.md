@@ -31,7 +31,7 @@ No download. Play as a guest, or make an account to keep your name and claim lan
 - **Casters and spawners:** Necromancers, Frost Witches, Orc Warlocks, Storm Wisps, Fire Eyes, Brood Mothers (spawn slimes and split when they die) and Demon Portals that pour out waves of monsters, some of them casters, until you close them.
 - **Elements:** 🔥 Fire melts ❄️ Frost, ❄️ Frost grounds ⚡ Lightning, ⚡ Lightning purifies ☠️ Poison, ☠️ Poison smothers 🔥 Fire, and 🌑 Shadow and ✨ Holy counter each other. Hitting the element you counter does ×1.5 (WEAK!), and hitting the same element does ×0.5 (RESIST). Every monster, champion and boss has an element shown on its nameplate, weapons can roll an element, and gear can roll elemental resistances.
 - **Status effects** on monsters and players: burning, chilled, frozen, shocked (takes more damage), poisoned (stacks), cursed (deals less damage), held (can't move), muted (can't cast), feared (runs away) and blinded (misses).
-- **Skill tree (`T`):** 1 point per level. Six element columns mix 20 rune skills (single target, piercing, chain, nova, line, orb, area over time, strikes, drain, detonate, smite, % health) with ranked passives (masteries, longer burns, extra lightning jumps, more poison stacks, Shatter, Pyroclasm, Soul Harvest, Divine Shield and more). A class column ranks up your class skills. Ysolde the Runesmith in Riverhub can reset the tree; Runes of Insight from champions and bosses give extra points.
+- **Skill tree (`T`):** 1 point per level. Tabs for your class and every element; each element is a real tree: a root skill splits into two paths (e.g. 🔥 Embers and Wildfire) that meet again at a capstone. The six elements mix 20 rune skills (single target, piercing, chain, nova, line, orb, area over time, strikes, drain, detonate, smite, % health) with ranked passives (masteries, longer burns, extra lightning jumps, more poison stacks, Shatter, Pyroclasm, Soul Harvest, Divine Shield and more). A class column ranks up your class skills. Ysolde the Runesmith in Riverhub can reset the tree; Runes of Insight from champions and bosses give extra points.
 - **Class mastery:** everyone can learn the first two tiers of every element; after choosing a class you can master its elements (Knight: holy, fire, lightning; Ranger: poison, frost, shadow; Mage: fire, frost, lightning, poison, shadow). Each class column has signature skills (Knight: Flaming Sword, Holy Bulwark; Ranger: Venom Blades, Shadow Step; Mage: Arcane Missiles, Frost Armor), class passives and two auras (Devotion, Holy Fire, Venom Mist, Shadow Veil, Static, Frost).
 - **Hotbar:** 8 slots on keys `1`–`8`. Drag skills from the tree, move them between slots, right-click to clear.
 - **Champion packs:** golden champions roll one of 12 affixes (Fire Enchanted, Frozen, Lightning Enchanted, Venomous, Summoner, Teleporting, Blessed, Vampiric, Explosive, Armored, Brutal, Swift). They glow with an elemental aura, cast that element's spells and bring minions that can cast too. Rare loot drops with a light beam.
@@ -42,6 +42,8 @@ No download. Play as a guest, or make an account to keep your name and claim lan
 - **Tutorial:** building unlocks at level 3. At level 3 your XP is stored until Elder Rowan's quest is done: claim a plot and build something on it.
 - **Classes at level 10:** Knight, Ranger or Mage, chosen at their trainer. Each has a passive, four skills (keys `1`–`4`, aimed at the cursor; the last is an ultimate at level 30) with their own effects, class quests and class-only gear.
 - **Parties & PvP:** invite friends (bonus XP for playing together, invite links pay a referral bonus), and duels outside safe zones from level 5.
+- **Parties (`P` / 👥):** invite players online or share an invite link. The leader sets the rules: XP (bonus share or equal split), item drops (round robin, random, or whoever lands the kill) and coins (split or keep). Party members can't hurt each other; outside Riverhub and claimed land, other players (level 5+) can, and the HUD shows ⚔ PvP when you're in such an area. Duel wins share XP with your party.
+- **Mobile:** a floating joystick on the left; tap an enemy to walk up and fight it, tap the ground to walk, double-tap to swing, hold to keep swinging; a big Talk/Use button appears next to NPCs; skills aim at the nearest enemy; tap a learned skill, then a hotbar slot, to bind it.
 - **Social:** chat appears as speech bubbles above heads, plus emotes (keys `5`–`8`, or `1`–`8` before you pick a class), a player list and a minimap.
 - **Atmosphere:**
   - **Day and night:** a 24-minute day/night cycle with torch and campfire light, lit windows and fireflies.
@@ -57,6 +59,7 @@ No download. Play as a guest, or make an account to keep your name and claim lan
 | `F` / click | swing your sword |
 | `1`–`8` | hotbar (drag skills onto it from the skill tree; `Alt`+number for emotes) |
 | `T` | skill tree |
+| `P` | party & invites |
 | `K` | world bosses |
 | `C` / `I` | character sheet & bag |
 | `R` | drink a potion |

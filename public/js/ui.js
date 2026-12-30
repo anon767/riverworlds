@@ -5,7 +5,7 @@ import { mountCreator, portrait } from './creator.js';
 import { CLASSES, CLASS_LEVEL } from '/shared/classes.js';
 import { zoneAt } from '/shared/bosses.js';
 import { RUNES, EL_ICON, EL_NAME, WHEEL_TEXT, STATUS } from '/shared/elements.js';
-import { BRANCHES, classNodes, ALL_NODES, AFFINITY, OPEN_TIERS } from '/shared/tree.js';
+import { BRANCHES, classNodes, ALL_NODES, AFFINITY, OPEN_TIERS, PATHS, prereqMissing } from '/shared/tree.js';
 import { ELEMENTS } from '/shared/spells.js';
 export const RUNE_ICONS = { flamebolt: '🔥', flamenova: '💥', inferno: '🌋', iceshard: '🔹', glacial: '🧊', frozenorb: '❄️', chainlight: '⚡', thunder: '⛈️', staticfield: '🌀', venomdart: '🎯', plaguecloud: '☁️', toxicburst: '🧪', shadowbolt: '🌑', souldrain: '🩸', smite: '✨', consecrate: '🕯️', entangle: '🌿', hex: '🔇', terror: '😱', blindinglight: '🌞', flamingsword: '🗡️', bulwark: '🛡️', venomblades: '🐍', shadowstep: '👣', arcanemissiles: '✴️', frostarmor: '🧊' };
 const SHAPE_NAME = { imbue: 'Weapon buff', shield: 'Defensive buff', step: 'Teleport', missiles: 'Homing bolts', bolt: 'Single target', pierce: 'Piercing line', chain: 'Chain', nova: 'Area around you', ground: 'Area over time', storm: 'Area strikes', line: 'Line', orb: 'Moving orb', beam: 'Drain', detonate: 'Detonate', smite: 'Targeted strike', field: '% health area' };
@@ -145,21 +145,85 @@ export class UI {
 
   downBy(name) { $('down-by').textContent = `by ${name}`; }
 
-  setParty(leader, list, myId) {
+  setParty(leader, list, myId, rules) {
+    this.partyState = { leader, list, myId, rules };
     const box = $('party');
     box.textContent = '';
-    if (!list.length) { box.hidden = true; return; }
-    box.append(el('div', '', '⚔ Party'));
-    for (const [id, name, level, hp] of list) {
-      const r = el('div', 'pm');
-      r.append(el('b', '', `${id === leader ? '★ ' : ''}${name}`), el('span', '', `Lv ${level}`));
+    if (!list.length) { box.hidden = true; if (this.modal === 'party') this.openParty(); return; }
+    const head = el('div', 'phead', `👥 Party (${list.length}/5)`);
+    box.append(head);
+    for (const [id, name, level, hp, cls, dead] of list) {
+      const r = el('div', `pm${dead ? ' dead' : ''}`);
+      r.append(el('b', '', `${id === leader ? '👑 ' : ''}${cls ? `${CLASSES[cls].icon} ` : ''}${name}`), el('span', '', `Lv ${level}`));
       const ph = el('div', 'ph'); const i = el('i'); i.style.width = `${hp}%`; ph.append(i); r.append(ph);
       box.append(r);
     }
-    const lv = el('button', '', 'Leave party');
-    lv.onclick = () => this.onLeaveParty && this.onLeaveParty();
-    box.append(lv);
+    box.onclick = () => this.openParty();
+    box.title = 'Party settings';
     box.hidden = false;
+    if (this.modal === 'party') this.openParty();
+  }
+
+  // party screen: members, loot/XP rules (leader), invites
+  openParty() {
+    const g = this.game;
+    if (!g) return;
+    const st = this.partyState || { list: [] };
+    const out = [el('h2', '', '👥 Party')];
+    const inParty = st.list.length > 0, lead = st.leader === st.myId;
+    if (inParty) {
+      const ml = el('div', 'plist');
+      for (const [id, name, level, hp, cls, dead] of st.list) {
+        const r = el('div', 'prow');
+        r.append(el('b', '', `${id === st.leader ? '👑 ' : ''}${cls ? `${CLASSES[cls].icon} ` : ''}${name}${id === st.myId ? ' (you)' : ''}`), el('span', '', `Lv ${level} · ${dead ? 'knocked out' : `${hp}% HP`}`));
+        if (lead && id !== st.myId) { const k = el('button', 'ghost', 'Kick'); k.onclick = () => this.onKick && this.onKick(id); r.append(k); }
+        ml.append(r);
+      }
+      out.push(ml);
+      const R = st.rules || {};
+      const opts = [
+        ['xp', 'Experience', [['bonus', 'Killer gets full XP, party gets 60%'], ['equal', 'Split equally (+30%)']]],
+        ['loot', 'Item drops', [['round', 'Round robin'], ['random', 'Random member'], ['ffa', 'Whoever lands the kill']]],
+        ['coins', 'Coins', [['split', 'Split between everyone nearby'], ['own', 'Keep your own']]],
+      ];
+      const rules = el('div', 'prules');
+      for (const [k, label, choices] of opts) {
+        const row = el('label', 'prule');
+        row.append(el('span', '', label));
+        const sel = el('select');
+        for (const [v, t] of choices) { const o = el('option', '', t); o.value = v; if (R[k] === v) o.selected = true; sel.append(o); }
+        sel.disabled = !lead;
+        sel.onchange = () => this.onPartyRules && this.onPartyRules({ ...R, [k]: sel.value });
+        row.append(sel);
+        rules.append(row);
+      }
+      out.push(el('p', 'sub', lead ? 'You lead the party: set the rules.' : 'Only the leader can change the rules.'), rules);
+      out.push(el('p', 'tip', 'Sharing only counts for members within 30 tiles. Party members can never hurt each other; outside Riverhub and claimed land, other players (level 5+) can.'));
+    } else out.push(el('p', 'sub', 'Play together: bonus XP for every member nearby, shared coins and fair loot.'));
+    // invite players online
+    const others = [...(this.roster?.values() || [])].filter((r) => r.id !== g.myId && !st.list.some((m) => m[0] === r.id));
+    if (others.length) {
+      const il = el('div', 'plist');
+      for (const r of others.slice(0, 12)) {
+        const row = el('div', 'prow');
+        row.append(el('b', '', `${r.cls ? `${CLASSES[r.cls].icon} ` : ''}${r.name}`), el('span', '', `Lv ${r.level || 1}`));
+        const b = el('button', 'primary', 'Invite'); b.onclick = () => { this.onInvite && this.onInvite(r.id); b.disabled = true; b.textContent = 'Invited'; };
+        row.append(b);
+        il.append(row);
+      }
+      out.push(el('h3', '', 'Online now'), il);
+    }
+    if (!g.guest) {
+      const link = `${location.origin}/?ref=${encodeURIComponent(g.myName)}`;
+      const box = el('div', 'invite-link');
+      const inp = el('input'); inp.value = link; inp.readOnly = true;
+      const cp = el('button', 'primary', 'Copy');
+      cp.onclick = () => { inp.select(); (navigator.clipboard?.writeText(link) || Promise.reject()).then(() => { cp.textContent = 'Copied!'; }).catch(() => document.execCommand('copy')); };
+      box.append(inp, cp);
+      out.push(el('h3', '', 'Invite a friend'), el('p', 'tip', 'They start with a boost and join your party; you get +400 XP when they reach level 5.'), box);
+    }
+    if (inParty) { const lv = el('button', 'ghost', 'Leave party'); lv.onclick = () => { this.onLeaveParty && this.onLeaveParty(); this.closeModal(); }; out.push(lv); }
+    this.openModal('party', out);
   }
 
   inviteToast(from, name) {
@@ -228,7 +292,7 @@ export class UI {
       const locked = E?.level && E.level > level;
       if (locked) { b.classList.add('locked'); b.append(el('small', 'lv', `Lv ${E.level}`)); }
       b.title = E ? `${E.name} — ${E.text}\n(drag to move · right-click to clear)` : 'Empty: drag a skill here from the skill tree (T)';
-      b.onclick = () => (E ? this.onBar && this.onBar(i) : this.openTree());
+      b.onclick = () => (this.binding ? this.bindTo(i) : E ? this.onBar && this.onBar(i) : this.openTree());
       b.oncontextmenu = (ev) => { ev.preventDefault(); if (e) { const nb = [...bar]; nb[i] = null; this.onSetBar && this.onSetBar(nb); } };
       b.draggable = !!E;
       b.ondragstart = (ev) => { ev.dataTransfer.setData('text/plain', JSON.stringify({ e, from: i })); };
@@ -250,55 +314,120 @@ export class UI {
     el0.hidden = false;
   }
 
+  startBinding(entry, name) {
+    this.closeModal();
+    this.binding = entry;
+    $('skillbar').classList.add('binding');
+    this.toast(`Tap a hotbar slot${this.game?.input?.touch ? '' : ' (or press 1–8)'} to place ${name}.`);
+    clearTimeout(this.bindT);
+    this.bindT = setTimeout(() => this.stopBinding(), 8000);
+  }
+
+  stopBinding() { this.binding = null; $('skillbar').classList.remove('binding'); }
+
+  bindTo(i) {
+    const nb = [...(this.bar || [])];
+    const prev = nb.indexOf(this.binding);
+    if (prev >= 0) nb[prev] = nb[i];
+    nb[i] = this.binding;
+    this.stopBinding();
+    if (this.onSetBar) this.onSetBar(nb);
+  }
+
   // ---- skill tree -------------------------------------------------------------------------
-  openTree(shop = false) {
+  openTree(shop = false, tab = null) {
     const g = this.game;
     if (!g) return;
     const tree = g.tree || {}, sp = g.sp || 0, lvl = this.level || 1;
+    if (tab) this.treeTab = tab;
+    const tabs = [...(g.cls ? ['class'] : []), ...Object.keys(BRANCHES)];
+    if (!tabs.includes(this.treeTab)) this.treeTab = tabs[0];
+    const cur = this.treeTab;
     const wrap = el('div', 'skilltree');
     const head = el('div', 'treehead');
-    head.append(el('div', 'sp', `${sp} skill point${sp === 1 ? '' : 's'}`), el('div', 'tip', `You get 1 point per level. Click to learn, drag skills onto your hotbar (keys 1–8). Everyone can learn the first ${OPEN_TIERS} tiers of each element; ${g.cls ? `as a ${CLASSES[g.cls].name} you can master the ★ elements.` : 'choose a class at level 10 to master its elements.'}`));
-    const wheel = el('div', 'wheel');
-    for (const t of WHEEL_TEXT) wheel.append(el('span', '', t));
-    head.append(wheel);
+    head.append(el('div', 'sp', `${sp} skill point${sp === 1 ? '' : 's'}`), el('div', 'tip', `1 point per level. Tap a glowing skill to learn it; tap a learned skill to put it on your hotbar. Everyone can learn the first ${OPEN_TIERS} rows of every element; ${g.cls ? `as a ${CLASSES[g.cls].name} you can master the ★ elements.` : 'pick a class at level 10 to master its elements.'}`));
     if (shop) {
       const cost = 25 * lvl;
       const rb = el('button', 'ghost', `Reset tree (${cost} 🪙)`);
-      rb.onclick = () => { if (rb.dataset.sure) this.onResetTree && this.onResetTree(); else { rb.dataset.sure = 1; rb.textContent = 'Really reset? Click again'; } };
-      head.append(el('div', 'tip', 'Ysolde: “Runes remember what you teach them. I can make them forget, for a price.”'), rb);
+      rb.onclick = () => { if (rb.dataset.sure) this.onResetTree && this.onResetTree(); else { rb.dataset.sure = 1; rb.textContent = 'Really reset? Tap again'; } };
+      head.append(rb);
     }
     wrap.append(head);
-    const cols = el('div', 'treecols');
-    const column = (title, color, nodes, isClass) => {
-      const c = el('div', 'tcol');
-      const h = el('h3', '', title); h.style.color = color;
-      c.append(h);
-      nodes.forEach((n) => {
-        const r = tree[n.id] || 0;
-        const prevOk = !n.prev || (tree[n.prev] || 0) > 0;
-        const gated = !isClass && n.tier > OPEN_TIERS && !(AFFINITY[g.cls] || []).includes(n.br);
-        const avail = sp > 0 && r < n.max && lvl >= n.level && prevOk && !gated;
-        const node = el('button', `tnode ${n.kind}${r ? ' has' : ''}${avail ? ' avail' : ''}${lvl < n.level ? ' locked' : ''}`);
-        node.style.setProperty('--c', color);
-        const icon = n.kind === 'rune' ? RUNE_ICONS[n.rune] : n.kind === 'class' ? SKILL_ICONS[CLASSES[g.cls]?.skills[n.skill]?.key] : n.icon;
-        if (gated && !r) node.classList.add('gated');
-        node.append(el('span', 'ico', icon || '✦'), el('b', '', n.name), el('small', '', gated && !r ? (g.cls ? '🔒 other classes' : '🔒 needs a class') : n.kind === 'class' ? `Rank ${r}/${n.max}` : n.max > 1 ? `${r}/${n.max}` : r ? 'Learned' : `Lv ${n.level}`));
-        node.title = `${n.name}${n.kind === 'rune' ? ` (${SHAPE_NAME[RUNES[n.rune].shape]}, ${RUNES[n.rune].cd}s)` : ''}\n${n.text}\nNeeds level ${n.level}${n.prev ? ` and ${ALL_NODES[n.prev].name}` : ''}.`;
-        node.onclick = () => this.onLearnNode && this.onLearnNode(n.id);
-        // active skills can be dragged to the hotbar
-        const entry = n.kind === 'rune' && r ? `r:${n.rune}` : n.kind === 'class' && lvl >= n.level ? `c:${n.skill}` : null;
-        if (entry) { node.draggable = true; node.ondragstart = (ev) => ev.dataTransfer.setData('text/plain', JSON.stringify({ e: entry })); node.classList.add('drag'); }
-        c.append(node);
-      });
-      return c;
+    // tabs
+    const tb = el('div', 'ttabs');
+    for (const k of tabs) {
+      const color = k === 'class' ? CLASSES[g.cls].color : ELEMENTS[k].color;
+      const nodes = k === 'class' ? classNodes(g.cls) : BRANCHES[k];
+      const learned = nodes.reduce((a, n) => a + (tree[n.id] || 0), 0);
+      const t = el('button', `ttab${k === cur ? ' on' : ''}`, `${k === 'class' ? `${CLASSES[g.cls].icon} ${CLASSES[g.cls].name}` : `${EL_ICON[k]} ${EL_NAME[k]}`}${k !== 'class' && (AFFINITY[g.cls] || []).includes(k) ? ' ★' : ''}${learned ? ` · ${learned}` : ''}`);
+      t.style.setProperty('--c', color);
+      t.onclick = () => this.openTree(shop, k);
+      tb.append(t);
+    }
+    wrap.append(tb);
+    // the tree itself
+    const isClass = cur === 'class';
+    const color = isClass ? CLASSES[g.cls].color : ELEMENTS[cur].color;
+    const nodes = isClass ? classNodes(g.cls) : BRANCHES[cur].map((n) => ({ ...n, br: cur }));
+    const area = el('div', 'tarea');
+    area.style.setProperty('--c', color);
+    const labels = isClass ? ['Class skills', 'Auras', 'Signature'] : [PATHS[cur][0], 'Root & capstone', PATHS[cur][1]];
+    labels.forEach((l, c) => { const d = el('div', 'tpath', l); d.style.gridColumn = `${c + 1}`; area.append(d); });
+    if (!isClass) { const w = el('div', 'tpath wheelhint', WHEEL_TEXT.find((t) => t.startsWith(EL_ICON[cur])) || WHEEL_TEXT[4]); area.append(w); }
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.classList.add('tlines');
+    area.append(svg);
+    const byId = {};
+    for (const n of nodes) {
+      const r = tree[n.id] || 0;
+      const missing = prereqMissing(tree, n);
+      const gated = !isClass && n.row > OPEN_TIERS && !(AFFINITY[g.cls] || []).includes(cur);
+      const avail = sp > 0 && r < n.max && lvl >= n.level && !missing && !gated;
+      const entry = n.kind === 'rune' && r ? `r:${n.rune}` : n.kind === 'class' && lvl >= n.level ? `c:${n.skill}` : null;
+      const node = el('button', `tnode ${n.kind}${r ? ' has' : ''}${avail ? ' avail' : ''}${lvl < n.level || missing ? ' locked' : ''}${gated && !r ? ' gated' : ''}`);
+      node.style.gridRow = `${n.row + 1}`; node.style.gridColumn = `${n.col + 1}`;
+      const icon = n.kind === 'rune' ? RUNE_ICONS[n.rune] : n.kind === 'class' ? SKILL_ICONS[CLASSES[g.cls]?.skills[n.skill]?.key] : n.icon;
+      const status = gated && !r ? (g.cls ? '🔒 other classes' : '🔒 needs a class') : n.max > 1 ? `${n.kind === 'class' ? 'Rank ' : ''}${r}/${n.max}` : r ? 'Learned' : `Lv ${n.level}`;
+      node.append(el('span', 'ico', icon || '✦'), el('b', '', n.name), el('small', '', status));
+      if (n.kind === 'passive') node.append(el('i', 'kind', 'passive'));
+      node.title = `${n.name}${n.kind === 'rune' ? ` (${SHAPE_NAME[RUNES[n.rune].shape]}, ${RUNES[n.rune].cd}s)` : ''}\n${n.text}\nNeeds level ${n.level}.${missing ? `\n${missing}` : ''}`;
+      node.onclick = () => {
+        if (entry && (r >= n.max || !avail)) { this.startBinding(entry, n.name); return; }
+        if (!avail) { this.toast(gated ? `${n.name}: your class can't go this deep here.` : missing || (lvl < n.level ? `${n.name} needs level ${n.level}.` : sp < 1 ? 'No skill points left.' : 'Maxed.'), true); return; }
+        if (this.onLearnNode) this.onLearnNode(n.id);
+      };
+      if (entry) { node.draggable = true; node.ondragstart = (ev) => ev.dataTransfer.setData('text/plain', JSON.stringify({ e: entry })); node.classList.add('drag'); }
+      area.append(node);
+      byId[n.id] = { node, r };
+    }
+    wrap.append(area);
+    // connector lines between prerequisites, drawn once the grid has laid out
+    const draw = () => {
+      if (!area.isConnected) return;
+      // layout offsets (not screen rects): unaffected by the dialog's open animation
+      svg.setAttribute('width', area.clientWidth); svg.setAttribute('height', area.clientHeight);
+      svg.textContent = '';
+      for (const n of nodes) for (const pid of [...(n.req || []), ...(n.any || [])]) {
+        const a = byId[pid], b = byId[n.id];
+        if (!a || !b) continue;
+        const A = a.node, B = b.node;
+        const x1 = A.offsetLeft + A.offsetWidth / 2, y1 = A.offsetTop + A.offsetHeight, x2 = B.offsetLeft + B.offsetWidth / 2, y2 = B.offsetTop;
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        const my = (y1 + y2) / 2;
+        path.setAttribute('d', `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`);
+        path.setAttribute('class', a.r ? (b.r ? 'on' : 'next') : 'off');
+        if (n.any?.includes(pid)) path.setAttribute('stroke-dasharray', a.r ? '' : '5 5');
+        svg.append(path);
+      }
     };
-    if (g.cls) { const C = CLASSES[g.cls]; cols.append(column(`${C.icon} ${C.name}`, C.color, classNodes(g.cls), true)); }
-    for (const [br, list] of Object.entries(BRANCHES)) cols.append(column(`${EL_ICON[br]} ${EL_NAME[br]}${(AFFINITY[g.cls] || []).includes(br) ? ' ★' : ''}`, ELEMENTS[br].color, list.map((n, i) => ({ ...n, br, prev: i ? list[i - 1].id : null }))));
-    wrap.append(cols);
     this.openModal('tree', [el('h2', '', shop ? '📖 Ysolde the Runesmith' : '📖 Skill tree'), wrap]);
     $('modal-root').querySelector('.card').classList.add('wide', 'treecard');
+    requestAnimationFrame(() => requestAnimationFrame(draw));
+    setTimeout(draw, 400);
+    if (window.ResizeObserver) new ResizeObserver(draw).observe(area);
     this.treeShop = shop;
   }
+
 
   setStatus(st) {
     const box = $('status');
@@ -466,7 +595,14 @@ export class UI {
     if (owner === 'protected') { loc.textContent = 'Riverhub'; loc.classList.add('hub'); } else if (owner) {
       loc.textContent = owner === g.myName ? 'Your land' : `${owner}'s land`;
       loc.classList.add(owner === g.myName ? 'mine' : 'theirs');
-    } else loc.textContent = zoneAt(tx, ty);
+    } else {
+      const pvp = (this.level || 1) >= 5;
+      loc.textContent = pvp ? `${zoneAt(tx, ty)} · ⚔ PvP` : zoneAt(tx, ty);
+      if (pvp) loc.classList.add('pvp');
+    }
+    const pvpNow = !owner && (this.level || 1) >= 5;
+    if (this.pvpNow !== undefined && pvpNow !== this.pvpNow) this.toast(pvpNow ? '⚔ PvP area: players outside your party can attack you here.' : '🕊 Safe ground: no player fights here.', pvpNow);
+    this.pvpNow = pvpNow;
     const zone = owner === 'protected' ? 'Riverhub' : zoneAt(tx, ty);
     if (zone !== this.zone) {
       const first = this.zone == null;
@@ -587,6 +723,8 @@ export class UI {
   }
 
   setRoster(roster, myId) {
+    this.roster = roster;
+    if (this.modal === 'party') this.openParty();
     $('online-count').textContent = roster.size;
     const me = roster.get(myId);
     if (me) {
@@ -777,7 +915,10 @@ export class UI {
     const musRow = el('label', 'vol', 'Lo-fi music ');
     musRow.append(mus);
     const help = el('div', 'help');
-    help.innerHTML = '<b>WASD</b> walk · <b>Shift</b> run · <b>B</b> build · <b>E</b> use · <b>Enter</b> chat · <b>1–8</b> emotes · <b>F</b> swing sword · <b>Q</b> pick · <b>Ctrl+Z</b> undo · <b>M</b> music · <b>wheel</b> zoom<br>Commands: <code>/claim</code> <code>/unclaim</code> <code>/who</code> <code>/spawn</code> <code>/me</code>';
+    help.innerHTML = (g.input?.touch
+      ? '<b>Left side</b> move (joystick) · <b>tap</b> an enemy to walk up and fight · <b>tap</b> the ground to walk · <b>double-tap</b> to swing · <b>hold</b> to keep swinging · <b>Talk</b> button near NPCs · hotbar buttons cast skills<br>'
+      : '<b>WASD</b> walk · <b>Shift</b> run · <b>Click/F</b> attack · <b>1–8</b> hotbar · <b>Alt+1–8</b> emotes · <b>E</b> talk/use · <b>C</b> character · <b>T</b> skill tree · <b>K</b> bosses · <b>R</b> potion · <b>B</b> build · <b>Enter</b> chat · <b>M</b> music · <b>wheel</b> zoom<br>')
+      + 'Commands: <code>/claim</code> <code>/unclaim</code> <code>/invite name</code> <code>/p message</code> <code>/who</code> <code>/top</code> <code>/spawn</code>';
     const out = [el('h2', '', 'Riverworlds'), el('p', 'sub', 'Your look'), grid, volRow, musRow, help];
     if (!g.guest) {
       const link = `${location.origin}/?ref=${encodeURIComponent(g.myName)}`;

@@ -508,9 +508,12 @@ test('element wheel: counters, resistances, statuses, and every rune skill works
   p.prog.sp = 999;
   const { BRANCHES } = await import('../shared/tree.js');
   // without a class, only the first two tiers of each element are open
-  g.onMessage(conn, { t: 'learnNode', id: 'kindling' });
   g.onMessage(conn, { t: 'learnNode', id: 'flamenova' });
-  assert.ok(!p.prog.tree.flamenova, 'tier 3 needs a class with fire affinity');
+  assert.ok(p.prog.tree.flamenova, 'row 2 is open to everyone');
+  g.onMessage(conn, { t: 'learnNode', id: 'inferno' });
+  assert.ok(!p.prog.tree.inferno, 'row 3 needs a class with fire affinity');
+  g.onMessage(conn, { t: 'learnNode', id: 'pyroclasm' });
+  assert.ok(!p.prog.tree.pyroclasm, 'capstone needs one of its paths');
   p.prog.cls = 'mage';
   const { CLASS_PASSIVES } = await import('../shared/tree.js');
   for (const list of [...Object.values(BRANCHES), CLASS_PASSIVES.mage]) for (const n of list) for (let r = 0; r < n.max; r++) g.onMessage(conn, { t: 'learnNode', id: n.id });
@@ -632,5 +635,31 @@ test('signature skills: Flaming Sword sets your swings on fire, Shadow Step guar
   const msgs0 = p.msgs.length;
   g.onSlash(p, 2);
   assert.ok(p.msgs.slice(msgs0).some((m) => m.t === 'hit' && m.c === 1), 'guaranteed crit');
+  app.stop();
+});
+
+test('party rules: equal XP split, shared coins, round-robin loot, leader-only settings, kick', () => {
+  const { app, g, join, wild } = harness();
+  const a = join('Lead', { account: true }), b = join('Mate', { account: true });
+  for (const p of [a, b]) { p.prog.q.done.push('m1', 'm2', 'm3'); p.prog.level = 8; g.recompute(p); }
+  wild(a); wild(b); b.s.x = a.s.x + 30;
+  g.invite(a, b);
+  g.onMessage({ ws: b.ws, player: b }, { t: 'accept', id: a.id });
+  const pt = g.partyOf(a);
+  g.onMessage({ ws: b.ws, player: b }, { t: 'partyRules', xp: 'equal' });
+  assert.equal(pt.rules.xp, 'bonus', 'non-leader cannot change rules');
+  g.onMessage({ ws: a.ws, player: a }, { t: 'partyRules', xp: 'equal', loot: 'round', coins: 'split' });
+  assert.deepEqual(pt.rules, { xp: 'equal', loot: 'round', coins: 'split' });
+  const xa = a.prog.xpTotal, xb = b.prog.xpTotal, ca = a.inv.coins, cb = b.inv.coins;
+  const c = g.creeps.spawn('slime', 0, 0, false, { minion: true });
+  c.x = a.s.x + 20; c.y = a.s.y; c.hp = 1; c.xp = 100; c.elite = false;
+  a.der.lootBonus = 1; // force an item drop
+  const bagB = b.inv.bag.length, bagA = a.inv.bag.length;
+  a.slashAt = 0; g.onSlash(a, 2);
+  assert.equal(a.prog.xpTotal - xa, b.prog.xpTotal - xb, 'equal XP');
+  assert.ok(a.inv.coins > ca && b.inv.coins > cb, 'coins split');
+  assert.equal(a.inv.bag.length + b.inv.bag.length, bagA + bagB + 1, 'one item, handed out');
+  g.onMessage({ ws: a.ws, player: a }, { t: 'kick', id: b.id });
+  assert.equal(b.party, 0, 'kicked');
   app.stop();
 });
