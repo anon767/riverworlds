@@ -37,6 +37,12 @@ export const BASES = {
   brass_saber: { slot: 'weapon', name: 'Brass Saber', ward: 'sword', metal: 'brass', dmg: 13, speed: 1.15, crit: 4, req: 12, value: 260, weight: 2 },
   silver_sword: { slot: 'weapon', name: 'Silver Sword', ward: 'sword', metal: 'silver', dmg: 19, speed: 1.05, crit: 5, req: 15, value: 420, weight: 1.5 },
   gold_sword: { slot: 'weapon', name: 'Golden Sword', ward: 'sword', metal: 'gold', dmg: 22, speed: 0.95, coin: 15, req: 18, value: 700, weight: 1 },
+  // late-game blades (level 20–40)
+  runed_sword: { slot: 'weapon', name: 'Runed Steel Sword', ward: 'sword', metal: 'steel', dmg: 26, speed: 1.05, crit: 3, req: 21, value: 900, weight: 1.2 },
+  sunforged_sword: { slot: 'weapon', name: 'Sunforged Sword', ward: 'sword', metal: 'gold', dmg: 31, speed: 1, str: 2, req: 26, value: 1400, weight: 1 },
+  starsteel_blade: { slot: 'weapon', name: 'Starsteel Blade', ward: 'sword', metal: 'ceramic', dmg: 35, speed: 1.15, crit: 5, req: 31, value: 2100, weight: 0.9 },
+  moonsilver_sword: { slot: 'weapon', name: 'Moonsilver Sword', ward: 'sword', metal: 'silver', dmg: 40, speed: 1.05, crit: 6, req: 35, value: 2900, weight: 0.8 },
+  kingsblade: { slot: 'weapon', name: 'Kingsblade', ward: 'sword', metal: 'gold', dmg: 46, speed: 1, str: 3, coin: 10, req: 38, value: 3800, weight: 0.6 },
   // tops
   shirt: { slot: 'torso', name: 'Linen Shirt', ward: 'longsleeve', cloth: true, def: 1, req: 1, value: 6, weight: 6 },
   tshirt: { slot: 'torso', name: 'T-shirt', ward: 'tshirt', cloth: true, def: 1, req: 1, value: 6, weight: 5 },
@@ -56,15 +62,34 @@ export const BASES = {
   robe_star: { slot: 'torso', name: 'Starwoven Robe', ward: 'cardigan', cloth: true, cls: 'mage', def: 6, hp: 20, skill: 16, req: 16, value: 440, weight: 1.5 },
   wizard_hat: { slot: 'hat', name: 'Wizard Hat', ward: 'wizard', cls: 'mage', skill: 10, req: 10, value: 140, weight: 3 },
   archmage_hat: { slot: 'hat', name: 'Archmage Hat', ward: 'wizard', cls: 'mage', skill: 18, luk: 2, req: 18, value: 500, weight: 1 },
+  silk_tunic: { slot: 'torso', name: 'Silk Tunic', ward: 'tshirt', cloth: true, def: 6, hp: 25, agi: 1, req: 18, value: 500, weight: 2 },
+  enchanted_coat: { slot: 'torso', name: 'Enchanted Coat', ward: 'cardigan', cloth: true, def: 10, hp: 45, luk: 2, req: 28, value: 1300, weight: 1.5 },
+  wyrmscale_vest: { slot: 'torso', name: 'Wyrmscale Vest', ward: 'sleeveless', cloth: true, def: 14, hp: 70, vit: 2, req: 36, value: 2600, weight: 1 },
+  plate_silver: { slot: 'torso', name: 'Moonsilver Plate', ward: 'plate', metal: 'silver', cls: 'knight', def: 26, hp: 75, vit: 2, req: 27, value: 1600, weight: 1 },
+  plate_ceramic: { slot: 'torso', name: 'Starforged Plate', ward: 'plate', metal: 'ceramic', cls: 'knight', def: 34, hp: 110, str: 3, req: 35, value: 3200, weight: 0.6 },
+  helm_silver: { slot: 'hat', name: 'Moonsilver Barbuta', ward: 'helm', metal: 'silver', cls: 'knight', def: 11, hp: 35, vit: 2, req: 27, value: 1200, weight: 1 },
+  leather_wyrm: { slot: 'torso', name: 'Wyrmhide Leather', ward: 'leather', cls: 'ranger', def: 16, agi: 3, crit: 7, req: 27, value: 1600, weight: 1 },
+  leather_night: { slot: 'torso', name: 'Nightstalker Leather', ward: 'leather', cls: 'ranger', def: 22, agi: 4, crit: 10, req: 35, value: 3200, weight: 0.6 },
+  hood_wyrm: { slot: 'hat', name: 'Wyrmhide Hood', ward: 'hood', cloth: true, cls: 'ranger', def: 7, crit: 9, agi: 2, req: 28, value: 1200, weight: 1 },
+  robe_astral: { slot: 'torso', name: 'Astral Robe', ward: 'cardigan', cloth: true, cls: 'mage', def: 10, hp: 35, skill: 26, req: 27, value: 1600, weight: 1 },
+  robe_void: { slot: 'torso', name: 'Robe of the Void', ward: 'cardigan', cloth: true, cls: 'mage', def: 14, hp: 50, skill: 36, req: 35, value: 3200, weight: 0.6 },
+  astral_hat: { slot: 'hat', name: 'Astral Hat', ward: 'wizard', cls: 'mage', skill: 28, luk: 3, req: 28, value: 1200, weight: 1 },
   // bottoms
   pants: { slot: 'legs', name: 'Pants', ward: 'pants', cloth: true, def: 1, req: 1, value: 5, weight: 6 },
   cuffed: { slot: 'legs', name: 'Cuffed Trousers', ward: 'cuffed', cloth: true, def: 2, req: 2, value: 15, weight: 4 },
   pantaloons: { slot: 'legs', name: 'Pantaloons', ward: 'pantaloons', cloth: true, def: 2, agi: 1, req: 4, value: 30, weight: 3 },
   skirt: { slot: 'legs', name: 'Skirt', ward: 'skirt', cloth: true, def: 1, luk: 1, req: 2, value: 15, weight: 4 },
+  runed_trousers: { slot: 'legs', name: 'Runed Trousers', ward: 'cuffed', cloth: true, def: 6, vit: 1, req: 18, value: 450, weight: 2 },
+  royal_pantaloons: { slot: 'legs', name: 'Royal Pantaloons', ward: 'pantaloons', cloth: true, def: 10, agi: 2, hp: 20, req: 30, value: 1300, weight: 1.2 },
   // shoes
   shoes: { slot: 'feet', name: 'Shoes', ward: 'shoes', cloth: true, def: 1, req: 1, value: 5, weight: 6 },
   boots: { slot: 'feet', name: 'Boots', ward: 'boots', cloth: true, def: 2, vit: 1, req: 3, value: 25, weight: 4 },
+  swift_boots: { slot: 'feet', name: 'Swiftstep Boots', ward: 'boots', cloth: true, def: 5, agi: 2, req: 18, value: 450, weight: 2 },
+  wyrmhide_boots: { slot: 'feet', name: 'Wyrmhide Boots', ward: 'boots', cloth: true, def: 9, vit: 2, agi: 1, req: 30, value: 1300, weight: 1.2 },
   // charms, rings, amulets (no visual)
+  starfall_charm: { slot: 'charm', name: 'Starfall Shard', icon: 'ember', gem: '#9fe6ff', dmgPct: 14, crit: 4, req: 26, value: 1500, weight: 1 },
+  diamond_ring: { slot: 'ring', name: 'Diamond Ring', icon: 'ring', gem: '#e8fbff', crit: 6, luk: 3, req: 20, value: 900, weight: 1 },
+  dragon_amulet: { slot: 'amulet', name: 'Dragon Amulet', icon: 'amulet', gem: '#ff7a3c', hp: 80, str: 3, dmgPct: 8, req: 30, value: 2200, weight: 0.8 },
   clover: { slot: 'charm', name: 'Four-leaf Clover', icon: 'clover', luk: 2, req: 1, value: 25, weight: 3 },
   rabbit_foot: { slot: 'charm', name: "Rabbit's Foot", icon: 'foot', crit: 4, req: 4, value: 60, weight: 2 },
   owl_feather: { slot: 'charm', name: 'Owl Feather', icon: 'feather', xp: 8, req: 3, value: 70, weight: 2 },
@@ -76,6 +101,16 @@ export const BASES = {
   bone_amulet: { slot: 'amulet', name: 'Bone Amulet', icon: 'amulet', gem: '#efe6d0', vit: 2, req: 2, value: 35, weight: 3 },
   crystal_pendant: { slot: 'amulet', name: 'Crystal Pendant', icon: 'amulet', gem: '#7fe7ff', regen: 30, hp: 10, req: 5, value: 110, weight: 2 },
   golden_locket: { slot: 'amulet', name: 'Golden Locket', icon: 'amulet', gem: '#ffd23f', xp: 10, coin: 10, req: 10, value: 260, weight: 1 },
+  // boss uniques: never random, only from their boss (always legendary)
+  royal_jelly: { slot: 'charm', name: 'Royal Jelly', icon: 'ember', gem: '#7cff8a', unique: 'gloop', regen: 40, hp: 30, vit: 2, req: 6, value: 700, weight: 0 },
+  queens_stinger: { slot: 'ring', name: 'Queen\u2019s Stinger', icon: 'ring', gem: '#ffd23f', unique: 'vespa', crit: 8, agi: 3, req: 10, value: 1100, weight: 0 },
+  warchief_cleaver: { slot: 'weapon', name: 'Warchief\u2019s Cleaver', ward: 'sword', metal: 'brass', unique: 'grubnak', dmg: 20, speed: 0.95, str: 3, req: 14, value: 1600, weight: 0 },
+  labyrinth_heart: { slot: 'amulet', name: 'Heart of the Labyrinth', icon: 'amulet', gem: '#ff4f5f', unique: 'asterion', hp: 60, def: 6, str: 3, req: 20, value: 2600, weight: 0 },
+  phylactery: { slot: 'charm', name: 'Mordrek\u2019s Phylactery', icon: 'ember', gem: '#b48cff', unique: 'mordrek', skill: 25, xp: 12, req: 25, value: 3600, weight: 0 },
+  bellringers_edge: { slot: 'weapon', name: 'Bellringer\u2019s Edge', ward: 'sword', metal: 'gold', unique: 'bellwraith', dmg: 32, crit: 8, xp: 15, req: 30, value: 6000, weight: 0 },
+  thornheart: { slot: 'charm', name: 'Thornheart', icon: 'ember', gem: '#4fd08a', unique: 'thornmother', dmgPct: 18, regen: 50, hp: 60, req: 34, value: 8000, weight: 0 },
+  kragg_knuckle: { slot: 'ring', name: 'Kragg\u2019s Frozen Knuckle', icon: 'ring', gem: '#7fe7ff', unique: 'kragg', str: 6, hp: 100, def: 8, req: 37, value: 10000, weight: 0 },
+  nightfall: { slot: 'weapon', name: 'Nightfall', ward: 'sword', metal: 'ceramic', unique: 'umbra', dmg: 52, crit: 10, skill: 20, speed: 1.1, req: 40, value: 20000, weight: 0 },
   // consumables
   potion: { slot: 'use', name: 'Health Potion', icon: 'potion', gem: '#ff5d6c', heal: 0.5, req: 1, value: 15, weight: 0, stack: true },
   tonic: { slot: 'use', name: 'XP Tonic', icon: 'potion', gem: '#9fe6ff', buff: 'xp', req: 1, value: 60, weight: 0, stack: true },
@@ -103,7 +138,7 @@ export function makeItem(baseKey, { rarity = 0, ilvl = 1, rand = Math.random, co
   for (let i = 0; i < R.affixes && pool.length; i++) {
     const [k, amt, name] = pool.splice(Math.floor(rand() * pool.length), 1)[0];
     stats[k] = Math.round((stats[k] || 0) + amt * (1 + Math.floor(ilvl / 6)));
-    if (!prefix) prefix = name;
+    if (!prefix && !b.unique) prefix = name;
   }
   const item = {
     uid: uid || `${Date.now().toString(36)}${Math.floor(rand() * 1e9).toString(36)}`,
@@ -123,7 +158,7 @@ export function itemValue(it) {
 
 // Weighted random base suitable for a level
 export function randomBase(level, rand = Math.random, filter = () => true, cls = null) {
-  const list = Object.entries(BASES).filter(([k, b]) => b.req <= level + 2 && b.slot !== 'use' && (!b.cls || b.cls === cls) && filter(k, b));
+  const list = Object.entries(BASES).filter(([k, b]) => b.req <= level + 2 && b.slot !== 'use' && !b.unique && (!b.cls || b.cls === cls) && filter(k, b));
   const total = list.reduce((s, [, b]) => s + b.weight, 0);
   let r = rand() * total;
   for (const [k, b] of list) { r -= b.weight; if (r <= 0) return k; }

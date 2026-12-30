@@ -1,6 +1,7 @@
-// Classes: picked at level 10 from a trainer. Each brings a passive, three
-// skills (unlocking at 10 / 15 / 22) and exclusive gear nobody else can wear.
+// Classes: picked at level 10 from a trainer. Each brings a passive, four
+// skills (unlocking at 10 / 15 / 22 / 30) and exclusive gear nobody else can wear.
 export const CLASS_LEVEL = 10;
+// skills unlock at 10 / 15 / 22 / 30 (the ultimate)
 
 export const CLASSES = {
   knight: {
@@ -12,6 +13,7 @@ export const CLASSES = {
       { key: 'whirlwind', name: 'Whirlwind', level: 10, cd: 6, mult: 1.7, radius: 72, text: 'Spin your blade, hitting everything around you.' },
       { key: 'rally', name: 'Rally', level: 15, cd: 20, heal: 0.35, guard: 0.4, dur: 6, radius: 160, text: 'Heal yourself and nearby party members by 35% and block 40% damage for 6 s.' },
       { key: 'quake', name: 'Earthquake', level: 22, cd: 24, mult: 2.6, radius: 120, stun: 1.8, text: 'Slam the ground: big damage around you and stuns creeps.' },
+      { key: 'judgement', name: 'Judgement', level: 30, cd: 32, mult: 5.5, len: 230, arc: 1.2, stun: 2.5, text: 'A blade of golden light cleaves a huge wedge in front of you.' },
     ],
   },
   ranger: {
@@ -23,6 +25,7 @@ export const CLASSES = {
       { key: 'volley', name: 'Arrow Volley', level: 10, cd: 5, mult: 1.1, arrows: 5, range: 260, spread: 0.5, text: 'Fire a fan of five arrows toward your cursor.' },
       { key: 'mark', name: 'Hunter’s Mark', level: 15, cd: 20, dur: 8, crit: 0.5, text: 'For 8 s, +50% crit chance and +30% speed.' },
       { key: 'rain', name: 'Rain of Arrows', level: 22, cd: 22, mult: 1.3, radius: 100, waves: 4, range: 300, text: 'Arrows pour down on the target area four times.' },
+      { key: 'storm', name: 'Arrow Storm', level: 30, cd: 30, mult: 1.6, arrows: 24, range: 300, text: 'Spin and loose 24 arrows in every direction, twice.' },
     ],
   },
   mage: {
@@ -34,6 +37,7 @@ export const CLASSES = {
       { key: 'fireball', name: 'Fireball', level: 10, cd: 3.5, mult: 2.0, radius: 60, range: 300, text: 'Hurl a fireball that explodes where it lands.' },
       { key: 'nova', name: 'Frost Nova', level: 15, cd: 14, mult: 1.0, radius: 110, freeze: 3, text: 'Ice bursts out around you, freezing creeps for 3 s.' },
       { key: 'meteor', name: 'Meteor', level: 22, cd: 26, mult: 4.2, radius: 110, delay: 0.9, range: 320, text: 'Call down a meteor on the target area.' },
+      { key: 'blizzard', name: 'Blizzard', level: 30, cd: 34, mult: 1.4, radius: 130, waves: 6, freeze: 1.2, range: 320, text: 'A blizzard batters the target area six times, freezing everything inside.' },
     ],
   },
 };

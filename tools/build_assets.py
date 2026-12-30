@@ -224,6 +224,11 @@ WARDROBE = [
     ('body', 'body', 'Body', 'body/body.json'),
     ('head', 'human', 'Human', 'head/heads/human/heads_human_male.json'),
     ('head', 'human_f', 'Human (soft)', 'head/heads/human/heads_human_female.json'),
+    # monster heads (creeps only)
+    *[('head', k, n, f'head/heads/{f}') for k, n, f in [
+        ('goblin', 'Goblin', 'fantasy/heads_goblin.json'), ('orc', 'Orc', 'fantasy/heads_orc_male.json'), ('troll', 'Troll', 'fantasy/heads_troll.json'),
+        ('wolf', 'Wolf', 'beast/heads_wolf_male.json'), ('minotaur', 'Minotaur', 'beast/heads_minotaur.json'), ('boar', 'Boar', 'beast/heads_boarman.json'),
+        ('lizard', 'Lizard', 'reptile/heads_lizard_male.json'), ('zombie', 'Zombie', 'undead/heads_zombie.json'), ('vampire', 'Vampire', 'undead/heads_vampire.json')]],
     *[('hair', k, n, f'hair/{f}') for k, n, f in [
         ('plain', 'Plain', 'short/hair_plain.json'), ('bangs', 'Bangs', 'short/hair_bangs.json'), ('messy', 'Messy', 'short/hair_messy1.json'),
         ('parted', 'Parted', 'short/hair_parted.json'), ('pixie', 'Pixie', 'short/hair_pixie.json'), ('bedhead', 'Bedhead', 'short/hair_bedhead.json'),
@@ -246,7 +251,8 @@ WARDROBE = [
     ('hat', 'hood', 'Hood', 'headwear/coverings/hoods/hat_hood_cloth.json'),
     ('hat', 'wizard', 'Wizard hat', 'headwear/hats/magic/hat_magic_wizard.json'),
 ]
-BODY_TYPES = ['male', 'female']
+BODY_TYPES = ['male', 'female', 'muscular']
+PLAYER_BODY_TYPES = ['male', 'female']
 wardrobe = {}
 for slot, key, name, rel in WARDROBE:
     d = defn(rel)
@@ -260,8 +266,10 @@ for slot, key, name, rel in WARDROBE:
     for bt in BODY_TYPES:
         p = l1.get(bt)
         if not p:
-            ok = False
-            break
+            if bt in PLAYER_BODY_TYPES:
+                ok = False
+                break
+            continue
         dst_dir = os.path.join(OUT, 'char', slot, key, bt)
         os.makedirs(dst_dir, exist_ok=True)
         for a in ANIMS:
@@ -326,7 +334,7 @@ def write_js(name, obj, comment):
 
 write_js('objects.gen.js', objs, 'placeable objects (rects in public/assets/lpc/objects.png)')
 write_js('terrain.gen.js', layout, 'terrain blocks in public/assets/lpc/terrain.png')
-write_js('wardrobe.gen.js', {'items': wardrobe, 'palettes': palettes, 'bodyTypes': BODY_TYPES}, 'character layers + palettes')
+write_js('wardrobe.gen.js', {'items': wardrobe, 'palettes': palettes, 'bodyTypes': PLAYER_BODY_TYPES, 'monsterBodyTypes': BODY_TYPES}, 'character layers + palettes')
 
 # --------------------------------------------------------------------------
 # Credits

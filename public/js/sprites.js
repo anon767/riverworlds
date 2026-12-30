@@ -233,10 +233,15 @@ function drawClassic(ctx, img, x, y, st) {
 export function drawCreep(ctx, kind, x, y, face, moving, t, hit, elite = false, windup = false, angry = false, frozen = false) {
   const def = CREEPS[kind];
   if (def && def.humanoid) {
+    const sc = (def.scale || 1) * (elite ? 1.15 : 1);
     ctx.fillStyle = 'rgba(20,20,30,0.25)';
-    ctx.beginPath(); ctx.ellipse(x, y, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.filter = hit ? 'brightness(2.4)' : frozen ? 'grayscale(1) sepia(1) hue-rotate(160deg) saturate(3) brightness(1.2)' : elite ? 'sepia(1) saturate(3.5) hue-rotate(-5deg) brightness(1.15)' : 'none';
-    drawCharacter(ctx, def.humanoid, x, y, { anim: windup ? 'slash' : null, t: windup ? (t % 0.45) : t, face, moving });
+    ctx.beginPath(); ctx.ellipse(x, y, 11 * sc, 4 * sc, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.filter = hit ? 'brightness(2.4)' : frozen ? 'grayscale(1) sepia(1) hue-rotate(160deg) saturate(3) brightness(1.2)' : elite ? 'sepia(1) saturate(3.5) hue-rotate(-5deg) brightness(1.15)' : (def.filter || 'none');
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(sc, sc);
+    const anim = windup ? (def.cast || def.ranged ? 'spellcast' : 'slash') : null;
+    drawCharacter(ctx, def.humanoid, 0, 0, { anim, t: windup ? (t % 0.45) : t, face, moving });
+    ctx.restore();
     ctx.filter = 'none';
     return;
   }
@@ -246,10 +251,10 @@ export function drawCreep(ctx, kind, x, y, face, moving, t, hit, elite = false, 
   const row = def.dormantRow ? (angry || windup ? 1 + (FACE_ROW[face] % 3) : 0) : FACE_ROW[face];
   const lift = def.fly ? 14 + Math.sin(t * 3) * 3 : def.hop && moving ? Math.abs(Math.sin(t * 6)) * 6 : 0;
   ctx.fillStyle = 'rgba(20,20,30,0.25)';
-  ctx.beginPath(); ctx.ellipse(x, y, def.fw * 0.3, 4, 0, 0, Math.PI * 2); ctx.fill();
-  const sc = elite ? 1.3 : 1;
+  const sc = (def.scale || 1) * (elite ? 1.3 : 1);
+  ctx.beginPath(); ctx.ellipse(x, y, def.fw * 0.3 * sc, 4 * sc, 0, 0, Math.PI * 2); ctx.fill();
   const shake = windup ? (Math.random() - 0.5) * 3 : 0;
-  ctx.filter = hit ? 'brightness(2.4)' : frozen ? 'grayscale(1) sepia(1) hue-rotate(160deg) saturate(3) brightness(1.2)' : windup ? 'brightness(1.3) saturate(1.6) hue-rotate(-20deg)' : elite ? 'sepia(1) saturate(3.5) hue-rotate(-5deg) brightness(1.15)' : 'none';
+  ctx.filter = hit ? 'brightness(2.4)' : frozen ? 'grayscale(1) sepia(1) hue-rotate(160deg) saturate(3) brightness(1.2)' : windup ? 'brightness(1.3) saturate(1.6) hue-rotate(-20deg)' : elite ? 'sepia(1) saturate(3.5) hue-rotate(-5deg) brightness(1.15)' : (def.filter || 'none');
   const w = def.fw * sc, h = def.fh * sc;
   ctx.drawImage(img, frame * def.fw, row * def.fh, def.fw, def.fh, Math.round(x - w / 2 + shake), Math.round(y - h + 4 - lift), w, h);
   ctx.filter = 'none';

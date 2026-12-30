@@ -14,6 +14,7 @@ export const QUEST_NPCS = {
   fen: { name: 'Old Fen', x: 4, y: 20, look: { bt: 'male', skin: 'taupe', head: 'human', hair: 'messy', hairColor: 'gray', torso: 'sleeveless', torsoColor: 'navy', legs: 'cuffed', legsColor: 'tan', feet: 'shoes', feetColor: 'brown', weapon: null } },
   ilsa: { name: 'Ranger Ilsa', x: -31, y: 2, look: { bt: 'female', skin: 'amber', head: 'human_f', hair: 'pixie', hairColor: 'ginger', torso: 'leather', torsoColor: 'brown', legs: 'pants', legsColor: 'forest', feet: 'boots', feetColor: 'walnut', weapon: 'sword', weaponMetal: 'iron' } },
   moss: { name: 'Moss the Herbalist', x: 31, y: 3, look: { bt: 'female', skin: 'brown', head: 'human_f', hair: 'afro', hairColor: 'dark_brown', torso: 'cardigan', torsoColor: 'green', legs: 'skirt', legsColor: 'maroon', feet: 'shoes', feetColor: 'tan', weapon: null } },
+  seren: { name: 'Seren the Starwatcher', x: -6, y: -24, look: { bt: 'female', skin: 'olive', head: 'human_f', hair: 'long', hairColor: 'platinum', hat: 'wizard', torso: 'cardigan', torsoColor: 'navy', legs: 'skirt', legsColor: 'purple', feet: 'shoes', feetColor: 'black', weapon: null } },
   bran: { name: 'Watchman Bran', x: 2, y: -27, look: { bt: 'male', skin: 'olive', head: 'human', hair: 'plain', hairColor: 'black', torso: 'plate', torsoColor: 'iron', legs: 'pantaloons', legsColor: 'navy', feet: 'boots', feetColor: 'black', weapon: 'sword', weaponMetal: 'steel' } },
 };
 
@@ -23,6 +24,10 @@ export const QUEST_ITEMS = {
   reed: 'Whispering reed',
   sap: 'Moonsap',
   ember: 'Lantern ember',
+  seed: 'Thornseed',
+  frost: 'Frost shard',
+  fang: 'Vampire fang',
+  dusk: 'Dusk crystal',
 };
 
 export const MAIN = [
@@ -154,6 +159,70 @@ export const SIDE = [
   { id: 's_bran', giver: 'bran', level: 16, title: 'Gold Fever', intro: ['Golden creatures make the guards nervous. Hunt one down.'], steps: [{ t: 'kill', elite: true, n: 1, text: 'Defeat a golden creature' }, { t: 'talk', npc: 'bran', text: 'Report to Watchman Bran' }], done: 'Nicely done.', reward: { xp: 700, coins: 260 }, repeat: true, scale: true },
   { id: 's_rowan', giver: 'rowan', level: 3, title: 'Helping Hands', intro: ['Riverhub always needs builders. Make the valley a little nicer.'], steps: [{ t: 'build', n: 12, text: 'Place 12 objects anywhere' }, { t: 'talk', npc: 'rowan', text: 'Return to Elder Rowan' }], done: 'Lovely work.', reward: { xp: 150, coins: 60 }, repeat: true, scale: true },
 ];
+
+// ---- World bosses woven into the story (inserted before each quest's final report)
+const bossStep = (id, step) => { const q = MAIN.find((m) => m.id === id); q.steps.splice(q.steps.length - 1, 0, step); };
+bossStep('m5', { t: 'kill', kind: 'gloop', n: 1, text: 'Defeat Gloop, the Slime King, in Gloopwater Bog' });
+bossStep('m7', { t: 'kill', kind: 'vespa', n: 1, text: 'Defeat Queen Vespa on Honeycomb Heath' });
+bossStep('m9', { t: 'kill', kind: 'grubnak', n: 1, text: 'Defeat Grubnak the Warchief at his warcamp' });
+bossStep('m13', { t: 'kill', kind: 'asterion', n: 1, text: 'Defeat Asterion in the Broken Labyrinth' });
+{ const q = MAIN.find((m) => m.id === 'm14'); const i = q.steps.findIndex((x) => x.kind === 'pumpking'); q.steps[i] = { t: 'kill', kind: 'mordrek', n: 1, text: 'Defeat Mordrek the Lich in the Bone Orchard' }; }
+bossStep('m15', { t: 'kill', kind: 'bellwraith', n: 1, text: 'Defeat the Bellwraith in the Drowned Hollow' });
+MAIN.find((m) => m.id === 'm15').reward = { xp: 12000, coins: 5000, item: { base: 'gold_sword', rarity: 4 }, title: 'Bellringer' };
+
+// ---- Chapters 9–11: after the bell rings (levels 30–40)
+MAIN.push(
+  {
+    id: 'm16', chapter: 9, title: 'Something Stirs', giver: 'seren', level: 30,
+    intro: ['You rang the bell. Good. But listen to the stars, Bellringer: the toll woke more than joy.', 'In the south-west the gardens are growing thorns as tall as houses. Bring me thornseeds from the man-eaters so I can read them.'],
+    steps: [{ t: 'collect', item: 'seed', n: 6, from: ['flower', 'thornmother'], chance: 0.6, text: 'Collect 6 thornseeds from man-eaters' }, { t: 'kill', kind: 'troll', n: 3, text: 'Defeat 3 trolls' }, { t: 'talk', npc: 'seren', text: 'Return to Seren' }],
+    done: 'The seeds speak of a mother of thorns, angry at being woken. She must be stopped before her garden reaches Riverhub.',
+    reward: { xp: 16000, coins: 3000, item: { base: 'starfall_charm', rarity: 3 } },
+  },
+  {
+    id: 'm17', chapter: 9, title: 'The Thorn Gardens', giver: 'seren', level: 32,
+    intro: ['The Thornmother sits in her garden and does not move. She does not need to.', 'Bring friends, watch the ground, and cut her down.'],
+    steps: [{ t: 'level', n: 33, text: 'Reach level 33' }, { t: 'kill', kind: 'thornmother', n: 1, text: 'Defeat the Thornmother in the Thorn Gardens' }, { t: 'talk', npc: 'seren', text: 'Return to Seren' }],
+    done: 'The thorns are withering. But the stars still flicker in the north. Something cold is laughing.',
+    reward: { xp: 22000, coins: 5000, item: { base: 'dragon_amulet', rarity: 3 } },
+  },
+  {
+    id: 'm18', chapter: 10, title: 'Winter\u2019s Fang', giver: 'bran', level: 34,
+    intro: ['Seren told me. Frost in the north, in summer! Wolfmen and trolls coming down from Frostbarrow.', 'Bring me frost shards from them. I want to know what we are facing.'],
+    steps: [{ t: 'collect', item: 'frost', n: 8, from: ['wolfman', 'troll', 'orc', 'kragg'], chance: 0.4, text: 'Collect 8 frost shards' }, { t: 'kill', kind: 'wolfman', n: 12, text: 'Defeat 12 wolfmen' }, { t: 'talk', npc: 'bran', text: 'Report to Watchman Bran' }],
+    done: 'These shards hum with the same magic as the bell. Kragg, the troll king of Frostbarrow, wants the bell silenced. Forever.',
+    reward: { xp: 26000, coins: 6000, item: { base: 'moonsilver_sword', rarity: 3 } },
+  },
+  {
+    id: 'm19', chapter: 10, title: 'The Frostking', giver: 'bran', level: 35,
+    intro: ['Kragg is bigger than a house and twice as angry. Don\u2019t stand where he lands.'],
+    steps: [{ t: 'level', n: 36, text: 'Reach level 36' }, { t: 'kill', kind: 'kragg', n: 1, text: 'Defeat Kragg the Frostking in Frostbarrow' }, { t: 'talk', npc: 'bran', text: 'Report to Watchman Bran' }],
+    done: 'You beat KRAGG? The north is thawing already. But Seren has gone pale. She says the real enemy has woken.',
+    reward: { xp: 32000, coins: 8000, item: { classGear: 'torso', rarity: 4 } },
+  },
+  {
+    id: 'm20', chapter: 11, title: 'The Night Eternal', giver: 'seren', level: 37,
+    intro: ['A hundred years ago someone drowned the bell. Not the river. Someone.', 'Umbra. The vampire who wants a night that never ends. Kragg, the Thornmother, the Bellwraith: all of them were his doing.', 'Hunt his children and bring me their fangs, and dusk crystals from the creatures of the night. I will forge you a light he cannot hide from.'],
+    steps: [{ t: 'collect', item: 'fang', n: 6, from: ['vampire'], chance: 0.55, text: 'Collect 6 vampire fangs' }, { t: 'collect', item: 'dusk', n: 6, from: ['bat', 'eyeball', 'ghost', 'skeleton', 'zombie', 'wolfman'], chance: 0.3, text: 'Collect 6 dusk crystals' }, { t: 'kill', elite: true, n: 5, text: 'Defeat 5 golden creatures' }, { t: 'talk', npc: 'seren', text: 'Return to Seren' }],
+    done: 'It\u2019s done: the Dawnlight. Carry it into Gloomhollow, and end this.',
+    reward: { xp: 40000, coins: 10000, item: { classGear: 'hat', rarity: 4 } },
+  },
+  {
+    id: 'm21', chapter: 11, title: 'Dawnbringer', giver: 'seren', level: 38,
+    intro: ['Gloomhollow, far to the north-east. Umbra waits there in the dark.', 'Every friend you\u2019ve made, every plot you\u2019ve built, every bell toll: it all comes down to this. Reach your full strength, then bring the dawn.'],
+    steps: [{ t: 'level', n: 40, text: 'Reach level 40' }, { t: 'kill', kind: 'umbra', n: 1, text: 'Defeat Umbra, the Night Eternal, in Gloomhollow' }, { t: 'talk', npc: 'rowan', text: 'Return to Elder Rowan in Riverhub' }],
+    done: 'The sun is rising over the valley, and for the first time in a hundred years it stays. You did this, Dawnbringer. Riverhub is yours, forever.',
+    reward: { xp: 0, coins: 25000, item: { base: 'kingsblade', rarity: 4 }, title: 'Dawnbringer' },
+  },
+);
+
+// Late-game repeatables
+SIDE.push(
+  { id: 's_seren', giver: 'seren', level: 30, title: 'Starlit Hunt', intro: ['The stars point to a golden beast. Hunt it.'], steps: [{ t: 'kill', elite: true, n: 2, text: 'Defeat 2 golden creatures' }, { t: 'kill', kind: 'orc', n: 6, text: 'Defeat 6 orcs' }, { t: 'talk', npc: 'seren', text: 'Return to Seren' }], done: 'The stars are pleased.', reward: { xp: 1400, coins: 500 }, repeat: true, scale: true },
+  { id: 's_bounty', giver: 'bran', level: 6, title: 'Boss Bounty', intro: ['The board has a bounty on any world boss. Pick one, bring proof.'], steps: [{ t: 'kill', worldBoss: true, n: 1, text: 'Defeat any world boss' }, { t: 'talk', npc: 'bran', text: 'Claim the bounty from Bran' }], done: 'Here\u2019s the bounty. The valley owes you.', reward: { xp: 900, coins: 600, item: { base: 'potion' } }, repeat: true, scale: true },
+  { id: 's_ilsa2', giver: 'ilsa', level: 14, title: 'Pack Hunt', intro: ['Wolfmen hunt in packs. So do we.'], steps: [{ t: 'kill', kind: 'wolfman', n: 8, text: 'Defeat 8 wolfmen (night)' }, { t: 'talk', npc: 'ilsa', text: 'Report to Ranger Ilsa' }], done: 'Clean work.', reward: { xp: 700, coins: 260 }, repeat: true, scale: true },
+  { id: 's_fen2', giver: 'fen', level: 10, title: 'Goblin Trouble', intro: ['Goblins are raiding the fishing huts! Drive them off.'], steps: [{ t: 'kill', kind: 'goblin', n: 10, text: 'Defeat 10 goblins' }, { t: 'kill', kind: 'shaman', n: 2, text: 'Defeat 2 goblin shamans' }, { t: 'talk', npc: 'fen', text: 'Return to Old Fen' }], done: 'Those little green thieves! Thank you.', reward: { xp: 500, coins: 220 }, repeat: true, scale: true },
+);
 
 // Class quests: only offered to that class, reward class-exclusive gear.
 SIDE.push(

@@ -1,11 +1,13 @@
 import { TICK_RATE, BTN_MASK, makeState, stepPlayer } from '../shared/sim.js';
 import { MAX_LEVEL, CREEPS, CHUNK, TILE, OBJ_BY_ID, sanitizeLook, maxHpFor, swordDamage, xpForLevel, unlockLevel, claimsFor, UNLOCKS, OBJ } from '../shared/catalog.js';
 import { Progress } from './progress.js';
-import { derive, originResult, ATTR_KEYS, BASES, makeItem } from '../shared/items.js';
+import { derive, originResult, ATTR_KEYS, BASES, makeItem, randomBase } from '../shared/items.js';
 import { loadInv, starterKit, addItem, takeFromBag, equip, unequip, sellPrice, lookFromGear, rollLoot, shopStock } from './inventory.js';
 import { Merchants, SHOP_WINDOW } from './merchants.js';
 import { Quests } from './quests.js';
 import { Skills } from './skills.js';
+import { Bosses } from './bosses.js';
+import { BOSSES } from '../shared/bosses.js';
 import { CLASSES, CLASS_LEVEL } from '../shared/classes.js';
 import { BUILD_LEVEL, QUEST_NPCS } from '../shared/quests.js';
 import { SPAWN_PROTECT } from './world.js';
@@ -57,6 +59,7 @@ export class Game {
     this.merchants = new Merchants(world, (tx, ty) => this.isSafe(tx, ty), (m) => this.system(m));
     this.quests = new Quests(world);
     this.skills = new Skills(this);
+    this.bosses = new Bosses(this);
   }
 
   dayHour() {
@@ -87,7 +90,7 @@ export class Game {
   }
 
   sendInv(p) {
-    this.send(p, { t: 'inv', coins: p.inv.coins, bag: p.inv.bag, eq: p.inv.eq, attrs: p.prog.attrs, points: p.prog.points || 0, der: p.der, origin: !!p.prog.origin, cls: p.prog.cls || null, level: p.prog.level });
+    this.send(p, { t: 'inv', coins: p.inv.coins, bag: p.inv.bag, eq: p.inv.eq, attrs: p.prog.attrs, points: p.prog.points || 0, der: p.der, origin: !!p.prog.origin, cls: p.prog.cls || null, level: p.prog.level, bossKills: p.prog.bossKills || {} });
   }
 
   gearChanged(p) { this.recompute(p); this.sendInv(p); this.stats(p); }
@@ -292,6 +295,8 @@ export class Game {
     for (const h of hits) {
       const c = this.creeps.list.get(h.id);
       if (c) c.target = p.id;
+      if (h.ref?.contrib) h.ref.contrib.set(p.id, (h.ref.contrib.get(p.id) || 0) + h.amount);
+      if (h.killed && CREEPS[h.kind]?.worldBoss) { this.bosses.killed(h); continue; }
       this.broadcastNear(p, { t: 'hit', id: h.id, a: h.amount, c: h.crit ? 1 : 0, k: h.killed ? 1 : 0, x: h.x, y: h.y, by: p.id, e: h.elite ? 1 : 0 });
       if (!h.killed) continue;
       const { combo, mult } = this.progress.onKill(p, h.kind);
@@ -309,6 +314,29 @@ export class Game {
       if (loot.item) this.sendInv(p);
       if (combo > 1) this.bountyEvent(p, 'combo', { combo });
     }
+  }
+
+  // Rewards for one fighter when a world boss dies.
+  bossReward(p, k, h) {
+    const b = BOSSES[k];
+    const pr = p.prog;
+    pr.bossKills ||= {};
+    const first = !pr.bossKills[k];
+    pr.bossKills[k] = (pr.bossKills[k] || 0) + 1;
+    this.giveXp(p, b.xp * (first ? 1.5 : 1), `${first ? 'First victory over' : 'Defeated'} ${b.name}!`, { x: h.x, y: h.y });
+    const coins = Math.round(b.coins * (0.8 + Math.random() * 0.4) * (1 + (p.der?.coinBonus || 0)));
+    p.inv.coins += coins;
+    this.send(p, { t: 'coins', n: coins, x: h.x, y: h.y, total: p.inv.coins });
+    // a guaranteed epic, and the boss's unique legendary (always on the first kill)
+    const base = randomBase(b.level, Math.random, undefined, pr.cls);
+    this.giveItem(p, makeItem(base, { rarity: 3, ilvl: b.level }), `from ${b.short}`);
+    const ub = Object.entries(BASES).find(([, x]) => x.unique === k)?.[0];
+    if (ub && (first || Math.random() < 0.25)) this.giveItem(p, makeItem(ub, { rarity: 4, ilvl: b.level }), `from ${b.short}`);
+    if (first && b.title) { pr.title = b.title; this.rosterDirty = true; }
+    this.send(p, { t: 'bossDone', name: b.name, first, title: first ? b.title : null, final: !!b.final });
+    this.bountyEvent(p, 'kill', { kind: k, night: this.isNight(), elite: true, level: b.level, boss: true });
+    this.quests.event(p, 'kill', { kind: k, night: this.isNight(), elite: true, boss: true, worldBoss: true, x: h.x, y: h.y }, this);
+    this.sendInv(p);
   }
 
   pvpSlash(p, dmg, now) {
@@ -411,6 +439,7 @@ export class Game {
     this.stats(p);
     this.sendInv(p);
     this.send(p, { t: 'npcs', list: this.npcList() });
+    this.send(p, { t: 'bosses', list: this.bosses.list() });
     this.quests.evaluate(p, this);
     if (!prog.origin) this.send(p, { t: 'needOrigin' });
     this.sendBounties(p);
@@ -739,7 +768,7 @@ export class Game {
       }
       case 'goto': {
         if (!p.user.admin) return reply('Admins only.', true);
-        const pos = this.quests.npcPos[args[0]] || this.world.findOpen(parseInt(args[0], 10) || 0, parseInt(args[1], 10) || 0);
+        const pos = this.quests.npcPos[args[0]] || (this.bosses.state[args[0]] && { x: this.bosses.state[args[0]].lair.x + 200, y: this.bosses.state[args[0]].lair.y }) || this.world.findOpen(parseInt(args[0], 10) || 0, parseInt(args[1], 10) || 0);
         p.s.x = pos.x; p.s.y = pos.y + 20;
         this.send(p, { t: 'teleport', x: p.s.x, y: p.s.y });
         return reply('Whoosh.');
@@ -910,9 +939,18 @@ export class Game {
     for (const ev of this.creeps.step(dt, [...this.players.values()], this.isNight())) {
       const p = this.players.get(ev.pid);
       const c = this.creeps.list.get(ev.cid);
-      if (p) this.hurt(p, ev.dmg, { name: c ? `a level ${c.level} ${c.kind}` : 'a creature' });
+      if (p) this.hurt(p, ev.dmg, { name: ev.src || (c ? `a level ${c.level} ${CREEPS[c.kind]?.name || c.kind}` : 'a creature') });
     }
     this.skills.step();
+    if (this.tick % 30 === 0) this.bosses.step();
+    if (this.tick % (30 * 30) === 0) this.broadcastAll({ t: 'bosses', list: this.bosses.list() });
+    if (this.creeps.fx.length) {
+      const list = this.creeps.fx; this.creeps.fx = [];
+      for (const f of list) {
+        const m = JSON.stringify(f);
+        for (const p of this.players.values()) if (Math.abs(p.s.x - f.x) < 1100 && Math.abs(p.s.y - f.y) < 800) this.send(p, m);
+      }
+    }
     this.merchants.step(now);
     if (this.merchants.dirty) { this.merchants.dirty = false; this.broadcastAll({ t: 'npcs', list: this.npcList() }); }
     for (const p of this.players.values()) {

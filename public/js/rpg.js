@@ -65,7 +65,7 @@ function drawTrinket(g, b, it) {
     g.fillStyle = '#e8d8c0'; g.beginPath(); g.ellipse(0, 2, 8, 12, 0.3, 0, Math.PI * 2); g.fill(); g.stroke();
     g.fillStyle = '#c8a878'; g.fillRect(-4, -14, 8, 6);
   } else {
-    g.fillStyle = '#ff7a3c'; g.beginPath(); g.moveTo(0, -13); g.lineTo(10, 8); g.lineTo(-10, 8); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = b.gem || '#ff7a3c'; g.beginPath(); g.moveTo(0, -13); g.lineTo(10, 8); g.lineTo(-10, 8); g.closePath(); g.fill(); g.stroke();
     g.fillStyle = '#ffe27a'; g.beginPath(); g.moveTo(0, -4); g.lineTo(5, 6); g.lineTo(-5, 6); g.closePath(); g.fill();
   }
   g.restore();

@@ -10,5 +10,5 @@ git clone -q --depth 1 --filter=blob:none --sparse https://github.com/LiberatedP
 cd gen && git sparse-checkout set --no-cone '/sheet_definitions/' '/palette_definitions/' '/CREDITS.csv' \
   '/spritesheets/body/bodies/' '/spritesheets/head/heads/human/male/' '/spritesheets/head/heads/human/female/' \
   '/spritesheets/hair/' '/spritesheets/torso/clothes/' '/spritesheets/torso/armour/' '/spritesheets/legs/' '/spritesheets/feet/' \
-  '/spritesheets/weapon/sword/arming/' '/spritesheets/hat/magic/wizard/base/adult/' '/spritesheets/hat/cloth/hood/adult/' '/spritesheets/hat/helmet/barbuta/'
+  '/spritesheets/weapon/sword/arming/' '/spritesheets/hat/magic/wizard/base/adult/' '/spritesheets/hat/cloth/hood/adult/' '/spritesheets/hat/helmet/barbuta/' '/spritesheets/head/heads/goblin/' '/spritesheets/head/heads/orc/male/' '/spritesheets/head/heads/wolf/male/' '/spritesheets/head/heads/minotaur/male/' '/spritesheets/head/heads/lizard/male/' '/spritesheets/head/heads/troll/' '/spritesheets/head/heads/zombie/' '/spritesheets/head/heads/vampire/' '/spritesheets/head/heads/boarman/'
 echo "sources ready in $D — now: python3 tools/build_assets.py $D"

@@ -101,6 +101,34 @@ export class Skills {
         fx({ ax: tx, ay: ty, r: s.radius, d: s.delay });
         this.pending.push({ at: t + s.delay * 1000, pid: p.id, fn: (q) => g.creepHits(q, g.creeps.area(tx, ty, s.radius, dmg, now(), crit, { stun: 1 })) });
         break;
+      case 'judgement': {
+        const ang = Math.atan2(dy, dx);
+        fx({ ang, len: s.len, arc: s.arc });
+        const hits = [];
+        for (const c of [...g.creeps.list.values()]) {
+          const rx = c.x - ox, ry = c.y - 8 - oy, d = Math.hypot(rx, ry);
+          if (d > s.len) continue;
+          if (d > 16 && Math.acos(Math.max(-1, Math.min(1, (rx * Math.cos(ang) + ry * Math.sin(ang)) / d))) > s.arc / 2) continue;
+          hits.push(g.creeps.damage(c, dmg, t, crit, ox, oy, p.id, { stun: s.stun }));
+        }
+        g.creepHits(p, hits);
+        break;
+      }
+      case 'storm': {
+        const shots = [];
+        for (let w = 0; w < 2; w++) for (let i = 0; i < s.arrows; i++) {
+          const a = (i / s.arrows) * Math.PI * 2 + w * (Math.PI / s.arrows);
+          const ux = Math.cos(a), uy = Math.sin(a);
+          if (w === 0) { const hit = g.creeps.ray(ox, oy, ux, uy, s.range, dmg, t, crit); shots.push([Math.round(ux * 1000) / 1000, Math.round(uy * 1000) / 1000, hit ? Math.round(hit.dist) : s.range]); if (hit) g.creepHits(p, [hit]); }
+          else this.pending.push({ at: t + 350, pid: p.id, fn: (q) => { const hit = g.creeps.ray(q.s.x, q.s.y - 18, ux, uy, s.range, dmg, now(), crit); if (hit) g.creepHits(q, [hit]); } });
+        }
+        fx({ shots, twice: 1 });
+        break;
+      }
+      case 'blizzard':
+        fx({ ax: tx, ay: ty, r: s.radius, n: s.waves });
+        for (let i = 0; i < s.waves; i++) this.pending.push({ at: t + 300 + i * 380, pid: p.id, fn: (q) => g.creepHits(q, g.creeps.area(tx, ty, s.radius, dmg, now(), crit, { freeze: s.freeze })) });
+        break;
       case 'rain':
         fx({ ax: tx, ay: ty, r: s.radius, n: s.waves });
         for (let i = 0; i < s.waves; i++) this.pending.push({ at: t + 250 + i * 320, pid: p.id, fn: (q) => g.creepHits(q, g.creeps.area(tx, ty, s.radius, dmg, now(), crit)) });

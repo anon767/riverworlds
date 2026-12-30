@@ -1,8 +1,9 @@
-import { TILE, CHUNK, OBJECTS, OBJ_BY_ID, TERRAIN, CATEGORIES, unlockLevel } from '/shared/catalog.js';
+import { TILE, CHUNK, OBJECTS, OBJ_BY_ID, TERRAIN, CATEGORIES, unlockLevel, creepLevelAt } from '/shared/catalog.js';
 import { ClientWorld } from './chunks.js';
 import { objectIcon, terrainIcon } from './sprites.js';
 import { mountCreator, portrait } from './creator.js';
 import { CLASSES, CLASS_LEVEL } from '/shared/classes.js';
+import { zoneAt } from '/shared/bosses.js';
 import { SKILL_ICONS } from './skillfx.js';
 
 const $ = (id) => document.getElementById(id);
@@ -98,10 +99,11 @@ export class UI {
   levelUp(level, unlocks) {
     const el2 = $('levelup');
     el2.textContent = '';
-    el2.append(el('div', 't', `LEVEL ${level}!`));
+    const isLevel = typeof level === 'number';
+    el2.append(el('div', 't', isLevel ? `LEVEL ${level}!` : level));
     if (unlocks.length) {
       const u = el('div', 'u');
-      u.append(el('em', '', 'Unlocked'));
+      if (isLevel) u.append(el('em', '', 'Unlocked'));
       for (const x of unlocks) u.append(el('span', '', x));
       el2.append(u);
     }
@@ -343,7 +345,68 @@ export class UI {
     if (owner === 'protected') { loc.textContent = 'Riverhub'; loc.classList.add('hub'); } else if (owner) {
       loc.textContent = owner === g.myName ? 'Your land' : `${owner}'s land`;
       loc.classList.add(owner === g.myName ? 'mine' : 'theirs');
-    } else loc.textContent = 'Wilderness';
+    } else loc.textContent = zoneAt(tx, ty);
+    const zone = owner === 'protected' ? 'Riverhub' : zoneAt(tx, ty);
+    if (zone !== this.zone) {
+      const first = this.zone == null;
+      this.zone = zone;
+      if (!first) this.zoneBanner(zone, owner === 'protected' ? 'Safe haven' : `Creatures level ${creepLevelAt(tx, ty)}–${creepLevelAt(tx, ty) + 1}`);
+    }
+  }
+
+  openBosses() {
+    const g = this.game;
+    if (!g) return;
+    const rows = el('div', 'bosslist');
+    const me = g.me;
+    for (const b of g.bossList) {
+      const r = el('div', `brow${b.alive ? ' alive' : ''}`);
+      const dist = Math.round(Math.hypot(b.x * TILE - me.x, b.y * TILE - me.y) / TILE);
+      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+      const dir = dirs[Math.round(((Math.atan2(b.x * TILE - me.x, -(b.y * TILE - me.y)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+      const kills = g.bossKills?.[b.key] || 0;
+      const info = el('div', 'bi');
+      info.append(el('b', '', b.name), el('small', '', `Lv ${b.level} · ${b.zone} · ${dist}m ${dir}${kills ? ` · defeated ×${kills}` : ''}`));
+      r.append(el('span', 'bico', b.alive ? '☠️' : '💤'), info, el('span', 'bst', b.alive ? 'Awake' : b.respawnIn ? `${Math.ceil(b.respawnIn / 60)} min` : 'Sleeping'));
+      const tr = el('button', g.trackBoss === b.key ? 'primary' : '', g.trackBoss === b.key ? 'Tracking' : 'Track');
+      tr.onclick = () => { g.trackBoss = g.trackBoss === b.key ? null : b.key; this.openBosses(); };
+      r.append(tr);
+      rows.append(r);
+    }
+    this.openModal('bosses', [el('h2', '', 'World bosses'), el('p', 'tip', 'Bosses wake when someone comes near their lair. Everyone who fights shares the loot, and the first victory gives a unique legendary and a title.'), rows]);
+  }
+
+  zoneBanner(name, sub) {
+    const b = $('zone');
+    b.textContent = '';
+    b.append(el('div', 'zn', name), el('div', 'zs', sub));
+    b.hidden = false;
+    b.style.animation = 'none'; void b.offsetWidth; b.style.animation = '';
+    clearTimeout(this.zoneT);
+    this.zoneT = setTimeout(() => { b.hidden = true; }, 3200);
+  }
+
+  // big health bar while a world boss is close
+  setBoss(c, info) {
+    const bar = $('bossbar');
+    if (!c) { bar.hidden = true; this.bossId = null; return; }
+    if (this.bossId !== c.id) {
+      this.bossId = c.id;
+      bar.textContent = '';
+      bar.append(el('div', 'bn', `${info.name}`), el('div', 'bl', `Level ${info.level} world boss`));
+      const hp = el('div', 'bhp'); const i = el('i'); const tx = el('span'); hp.append(i, tx); bar.append(hp);
+      bar.append(el('div', 'bshout'));
+      bar.hidden = false;
+    }
+    bar.querySelector('.bhp i').style.width = `${c.hp}%`;
+    bar.querySelector('.bhp span').textContent = `${c.hp.toFixed(1)}%`;
+  }
+
+  bossShout(name, text) {
+    const s = document.querySelector('#bossbar .bshout');
+    const t = this.toast(`${name}: “${text}”`, true);
+    if (s) { s.textContent = `“${text}”`; s.classList.remove('show'); void s.offsetWidth; s.classList.add('show'); }
+    void t;
   }
 
   drawMinimap(world, x, y) {
@@ -382,6 +445,14 @@ export class UI {
         px = Math.max(2, Math.min(R * 2 - 3, px)); py = Math.max(2, Math.min(R * 2 - 3, py));
         g.fillStyle = blink ? (m.main ? '#ffd23f' : '#9fe6ff') : '#3e2731';
         g.fillRect(px - 2, py - 2, 5, 5);
+      }
+      for (const b of this.game.bossList || []) {
+        let px = Math.round(b.x) - tx0, py = Math.round(b.y) - ty0;
+        const off = px < 0 || py < 0 || px >= R * 2 || py >= R * 2;
+        if (off) continue;
+        g.fillStyle = '#3e2731'; g.fillRect(px - 3, py - 3, 7, 7);
+        g.fillStyle = b.alive ? '#ff4f5f' : '#9a8a8a'; g.fillRect(px - 2, py - 2, 5, 5);
+        g.fillStyle = '#fff'; g.fillRect(px - 1, py - 1, 1, 1); g.fillRect(px + 1, py - 1, 1, 1);
       }
       for (const n of this.game.npcs) {
         if (n.kind !== 'wanderer') continue;

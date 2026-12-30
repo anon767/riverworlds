@@ -190,7 +190,8 @@ async function boot() {
     else if (code === 'KeyF') game.slash();
     else if (code === 'KeyC' || code === 'KeyI') game.rpg.openChar();
     else if (code === 'KeyR') game.rpg.usePotion();
-    else if ((code === 'Digit1' || code === 'Digit2' || code === 'Digit3') && game.cls && !e.altKey) game.useSkill(Number(code.slice(5)) - 1);
+    else if (code === 'KeyK') game.ui.openBosses();
+    else if (/^Digit[1-4]$/.test(code) && game.cls && !e.altKey) game.useSkill(Number(code.slice(5)) - 1);
     else if (code === 'KeyQ' && game.build.on) game.pick();
     else if (code === 'KeyX' && game.build.on) game.setTool(game.build.tool === 'erase' ? 'paint' : 'erase');
     else if (code === 'KeyZ' && (e.ctrlKey || e.metaKey)) game.undo();
@@ -231,6 +232,7 @@ async function boot() {
   };
   $('build-btn').onclick = () => game && game.toggleBuild();
   $('char-btn').onclick = () => game && game.rpg.openChar();
+  $('boss-btn').onclick = () => game && game.ui.openBosses();
   $('chat-btn').onclick = () => game && ui.openChat();
 
   showTitle();

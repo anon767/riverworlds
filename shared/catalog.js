@@ -1,3 +1,4 @@
+import { BOSSES } from './bosses.js';
 // Everything that can exist in the world. Shared by server (validation,
 // collision) and client (rendering, build palette, character creator).
 import OBJECT_DATA from './objects.gen.js';
@@ -89,6 +90,7 @@ export function sanitizeLook(raw, ctx = {}) {
     const v = raw[slot];
     if (v === null && !SLOTS[slot].required) { L[slot] = null; continue; }
     const it = WARDROBE_ITEMS[v];
+    if (slot === 'head' && v !== 'human' && v !== 'human_f') continue;
     if (it && it.slot === slot && allowed(it, ctx)) L[slot] = v;
   }
   L.hairColor = pal('hair', raw.hairColor, L.hairColor);
@@ -134,11 +136,33 @@ export const CREEPS = {
   flower: { name: 'Man-eater', sheet: 'man_eater_flower', fw: 60, fh: 76, frames: 3, speed: 0, chase: 0, ai: 'root', where: ['meadow', 'grass'], density: 0.1, hp: 55, dmg: 16, xp: 34, aggro: 2.6, reach: 46, dormantRow: true },
   eyeball: { name: 'Eyeball', sheet: 'eyeball', fw: 32, fh: 38, frames: 3, speed: 45, chase: 80, ai: 'flutter', fly: true, where: ['grass', 'dirt', 'mud', 'sand'], density: 0.35, night: true, hp: 22, dmg: 8, xp: 16, aggro: 5, reach: 26 },
   skeleton: { name: 'Skeleton', humanoid: { bt: 'skeleton', weapon: 'sword', weaponMetal: 'iron' }, fw: 64, fh: 64, frames: 9, speed: 40, chase: 78, ai: 'wander', where: ['grass', 'dirt', 'mud', 'sand', 'meadow'], density: 0.4, night: true, hp: 60, dmg: 14, xp: 42, aggro: 6.5, reach: 34 },
+  // ---- humanoid monsters (LPC character layers). minLvl: only spawn where creeps are at least that level.
+  goblin: { name: 'Goblin', humanoid: { bt: 'male', skin: 'green', head: 'goblin', torso: 'sleeveless', torsoColor: 'brown', legs: 'pants', legsColor: 'leather', weapon: 'sword', weaponMetal: 'copper' }, scale: 0.85, speed: 55, chase: 100, ai: 'wander', where: ['grass', 'dirt', 'meadow'], density: 0.16, pack: [2, 4], minLvl: 3, hp: 34, dmg: 9, xp: 22, aggro: 6, reach: 30 },
+  shaman: { name: 'Goblin Shaman', humanoid: { bt: 'male', skin: 'bright_green', head: 'goblin', hat: 'wizard', torso: 'cardigan', torsoColor: 'red', legs: 'pants', legsColor: 'brown' }, scale: 0.85, speed: 40, chase: 70, ai: 'wander', ranged: { kind: 'firebolt', range: 190, cd: 2.6, speed: 230 }, where: ['grass', 'dirt'], density: 0.12, minLvl: 4, hp: 30, dmg: 12, xp: 34, aggro: 7, reach: 190 },
+  zombie: { name: 'Zombie', humanoid: { bt: 'male', skin: 'zombie_green', head: 'zombie', torso: 'tshirt', torsoColor: 'gray', legs: 'cuffed', legsColor: 'navy' }, speed: 22, chase: 42, ai: 'wander', where: ['grass', 'dirt', 'mud', 'meadow'], density: 0.45, night: true, pack: [1, 3], minLvl: 2, hp: 70, dmg: 13, xp: 30, aggro: 7, reach: 30 },
+  lizard: { name: 'Lizardfolk', humanoid: { bt: 'male', skin: 'green', head: 'lizard', torso: 'leather', torsoColor: 'brown', legs: 'pantaloons', legsColor: 'teal', feet: 'boots', feetColor: 'brown', weapon: 'sword', weaponMetal: 'bronze' }, speed: 45, chase: 88, ai: 'wander', where: ['mud', 'sand'], density: 0.3, minLvl: 6, hp: 80, dmg: 15, xp: 50, aggro: 5.5, reach: 34 },
+  boar: { name: 'Boarman', humanoid: { bt: 'muscular', skin: 'fur_brown', head: 'boar', legs: 'pants', legsColor: 'leather' }, speed: 42, chase: 80, ai: 'wander', charge: { speed: 330, range: 170, cd: 5 }, where: ['grass', 'dirt', 'meadow'], density: 0.2, day: true, minLvl: 5, hp: 95, dmg: 18, xp: 55, aggro: 6, reach: 32 },
+  wolfman: { name: 'Wolfman', humanoid: { bt: 'muscular', skin: 'fur_grey', head: 'wolf', legs: 'cuffed', legsColor: 'navy' }, speed: 60, chase: 125, ai: 'wander', where: ['grass', 'dirt', 'meadow'], density: 0.26, night: true, pack: [1, 3], minLvl: 7, hp: 90, dmg: 17, xp: 60, aggro: 8, reach: 32 },
+  orc: { name: 'Orc', humanoid: { bt: 'muscular', skin: 'dark_green', head: 'orc', legs: 'pantaloons', legsColor: 'brown', feet: 'boots', feetColor: 'black', weapon: 'sword', weaponMetal: 'iron' }, scale: 1.1, speed: 40, chase: 82, ai: 'wander', where: ['grass', 'dirt', 'mud', 'sand'], density: 0.3, pack: [1, 3], minLvl: 9, hp: 150, dmg: 24, xp: 85, aggro: 7, reach: 36 },
+  vampire: { name: 'Vampire', humanoid: { bt: 'male', skin: 'lavender', head: 'vampire', hair: 'plain', hairColor: 'black', torso: 'longsleeve', torsoColor: 'maroon', legs: 'pants', legsColor: 'black', feet: 'shoes', feetColor: 'black' }, speed: 50, chase: 90, ai: 'wander', ranged: { kind: 'blood', range: 210, cd: 2.2, speed: 260, drain: true }, where: ['grass', 'dirt', 'mud', 'meadow'], density: 0.14, night: true, minLvl: 12, hp: 120, dmg: 20, xp: 95, aggro: 8, reach: 210 },
+  minotaur: { name: 'Minotaur', humanoid: { bt: 'muscular', skin: 'fur_brown', head: 'minotaur', legs: 'pantaloons', legsColor: 'maroon', weapon: 'sword', weaponMetal: 'steel' }, scale: 1.35, speed: 38, chase: 76, ai: 'wander', charge: { speed: 380, range: 220, cd: 6 }, where: ['dirt', 'grass', 'sand'], density: 0.08, minLvl: 13, hp: 320, dmg: 34, xp: 220, aggro: 7, reach: 42 },
+  troll: { name: 'Troll', humanoid: { bt: 'muscular', skin: 'olive', head: 'troll', legs: 'pants', legsColor: 'brown' }, scale: 1.5, speed: 26, chase: 54, ai: 'wander', regen: 0.03, where: ['mud', 'dirt', 'grass'], density: 0.07, minLvl: 16, hp: 520, dmg: 40, xp: 320, aggro: 6, reach: 46 },
   pumpking: { name: 'Pumpkin King', sheet: 'pumpking', fw: 46, fh: 46, frames: 3, speed: 34, chase: 66, ai: 'wander', hop: true, where: ['grass', 'dirt', 'mud', 'meadow'], density: 0.035, night: true, hp: 220, dmg: 24, xp: 180, aggro: 7, reach: 38, boss: true },
 };
 
+// World bosses are creeps too (rendering, snapshots, damage); their brains live in server/bosses.js.
+for (const [k, b] of Object.entries(BOSSES)) {
+  const L = b.look;
+  CREEPS[k] = {
+    name: b.short, worldBoss: true, noSpawn: true, boss: true, level: b.level,
+    ...(L.humanoid ? { humanoid: L.humanoid, fw: 64, fh: 64, frames: 9 } : { sheet: L.sheet, fw: L.fw, fh: L.fh, frames: L.frames, hop: L.hop, fly: L.fly, dormantRow: L.dormant }),
+    scale: L.scale, filter: L.filter, cast: L.cast, speed: b.speed, chase: b.speed, ai: 'wander', where: [], density: 0,
+    hp: b.hp, dmg: b.dmg, xp: b.xp, aggro: 10, reach: 30 + 12 * L.scale,
+  };
+}
+
 // ---- progression ---------------------------------------------------------------
-export const MAX_LEVEL = 30;
+export const MAX_LEVEL = 40;
 export const xpForLevel = (L) => Math.round(40 * Math.pow(L, 1.55)); // xp needed to go from L to L+1
 export const maxHpFor = (L) => 100 + (L - 1) * 12;
 export const swordDamage = (L) => 10 + (L - 1) * 2.5;

@@ -641,10 +641,13 @@ export class Renderer {
   }
 
   drawCreepPlate(c) {
+    if (CREEPS[c.kind]?.worldBoss) return; // has the big bar instead
     if (!c.elite && !c.angry && c.hp >= 100 && !CREEPS[c.kind]?.boss) return;
+    const big = CREEPS[c.kind]?.scale || 1;
     const ctx = this.ctx;
-    const s = this.worldToScreen(c.x, c.y - 38);
-    const name = `${c.elite ? 'Golden ' : ''}${CREEPS[c.kind]?.name || c.kind}`;
+    const s = this.worldToScreen(c.x, c.y - 38 * big);
+    const CH = ['', 'Swift ', 'Brutal ', 'Armored ', 'Vampiric ', 'Explosive '];
+    const name = `${CH[c.mod] || ''}${c.elite ? 'Golden ' : ''}${CREEPS[c.kind]?.name || c.kind}`;
     ctx.font = '800 11px Nunito, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
@@ -684,6 +687,7 @@ export class Renderer {
       ctx.fillStyle = '#e8fbff';
       ctx.fillRect(Math.round(o.x) - 1, Math.round(o.y) - 1, 3, 3);
     }
+    if (scene.wfx) scene.wfx.draw(this, ctx, dt);
     if (fx.skills) drawSkillFx(this, ctx, fx.skills, dt, scene);
     // bursts: ring + sparkles (gold for elites / level ups)
     for (let i = fx.bursts.length - 1; i >= 0; i--) {

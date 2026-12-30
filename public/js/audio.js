@@ -128,6 +128,12 @@ export class Audio {
       case 'mark': this.tone('triangle', 880, 1760, 0.25, 0.1); this.tone('triangle', 1320, 2640, 0.2, 0.06, 0.08); break;
       case 'rain': for (let i = 0; i < 8; i++) this.hiss(0.05, 2600, 0.06, 'highpass', 1, 0.25 + i * 0.12); break;
       case 'fireball': this.hiss(0.3, 900, 0.14, 'lowpass'); this.tone('sawtooth', 300, 120, 0.3, 0.06); break;
+      case 'judgement': this.tone('sawtooth', 220, 880, 0.3, 0.08); [523, 784, 1046].forEach((f, i) => this.tone('triangle', f, f, 0.4, 0.1, 0.05 + i * 0.05)); this.hiss(0.4, 2000, 0.12); break;
+      case 'storm': for (let i = 0; i < 12; i++) this.hiss(0.05, 3200, 0.07, 'highpass', 1, i * 0.04); break;
+      case 'blizzard': for (let i = 0; i < 6; i++) { this.hiss(0.3, 5000, 0.08, 'highpass', 1, 0.3 + i * 0.38); this.tone('sine', 1760, 1320, 0.2, 0.04, 0.3 + i * 0.38); } break;
+      case 'warn': this.tone('square', 880, 880, 0.05, 0.03); break;
+      case 'thud': this.tone('sine', 110, 50, 0.25, 0.2); this.hiss(0.15, 400, 0.1, 'lowpass'); break;
+      case 'bossroar': this.tone('sawtooth', 160, 70, 0.9, 0.14); this.tone('sawtooth', 240, 90, 0.8, 0.08, 0.05); this.hiss(0.7, 500, 0.18, 'lowpass'); break;
       case 'boom': this.tone('sine', 120, 35, 0.5, 0.35); this.hiss(0.45, 700, 0.3, 'lowpass'); break;
       case 'nova': this.tone('sine', 1760, 880, 0.4, 0.1); this.hiss(0.3, 4000, 0.1, 'highpass'); break;
       case 'meteor': this.tone('sawtooth', 900, 120, 0.9, 0.07); break;

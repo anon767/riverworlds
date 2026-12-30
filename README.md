@@ -25,13 +25,16 @@ No download. Play as a guest, or make an account to keep your name and claim lan
   - **Guests:** explore, chat and build in the wilderness.
   - **Accounts:** keep their name, can claim up to 4 plots (16×16 tiles) that only they can edit, and can place named **waystones** for fast travel.
   - **Upgrading:** guests can turn into an account in-game and keep everything.
-- **Combat & progression:** creeps (slimes, bees, bats, snakes, ghosts, worms, eyeballs, man-eater flowers, skeletons and the Pumpkin King boss) that get tougher the further you go from Riverhub. Levels to 30, combos, daily bounties, login streaks, attributes, and a Mount & Blade-style origin questionnaire.
+- **Combat & progression:** levels to 40, combos, daily bounties, login streaks, attributes (+1 point per level), and a Mount & Blade-style origin questionnaire.
+- **Monsters:** slimes, bees, bats, snakes, ghosts, worms, eyeballs and man-eater flowers, plus humanoid monsters built from LPC layers: goblin packs and fire-throwing shamans, zombies, lizardfolk, charging boarmen and minotaurs, wolfman packs, orcs, blood-draining vampires and regenerating trolls. They get tougher the further you go, and golden champions roll modifiers (Swift, Brutal, Armored, Vampiric, Explosive).
+- **World bosses:** nine bosses in their own lairs, from Gloop the Slime King (level 6) to Umbra, the Night Eternal (level 40). They fight in phases with telegraphed ground attacks, bullet storms, charges, leaps and summoned minions. Everyone who fights shares the loot; the first victory gives a unique legendary and a title. `K` lists them and tracks one on the map.
+- **Regions:** 32 named regions with entry banners.
 - **Loot & money:** coins, a 30-slot bag, gear with rarities and affixes (weapons, tops, bottoms, shoes, hats, charms, rings, amulets) that changes how you look, Marta's rotating shop and a wandering merchant.
-- **Story & quests:** *The Drowned Bell*, an eight-chapter main story from level 1 to 30 told by five quest givers, with side quests, quest items, map markers and a quest tracker. NPCs babble in their own voices.
+- **Story & quests:** *The Drowned Bell*, an eleven-chapter main story from level 1 to 40 told by six quest givers, with boss fights along the way, with side quests, quest items, map markers and a quest tracker. NPCs babble in their own voices.
 - **Tutorial:** building unlocks at level 3. At level 3 your XP is stored until Elder Rowan's quest is done: claim a plot and build something on it.
-- **Classes at level 10:** Knight, Ranger or Mage, chosen at their trainer. Each has a passive, three skills (keys `1`–`3`, aimed at the cursor) with their own effects, class quests and class-only gear.
+- **Classes at level 10:** Knight, Ranger or Mage, chosen at their trainer. Each has a passive, four skills (keys `1`–`4`, aimed at the cursor; the last is an ultimate at level 30) with their own effects, class quests and class-only gear.
 - **Parties & PvP:** invite friends (bonus XP for playing together, invite links pay a referral bonus), and duels outside safe zones from level 5.
-- **Social:** chat appears as speech bubbles above heads, plus emotes (keys `4`–`8`, or `1`–`8` before you pick a class), a player list and a minimap.
+- **Social:** chat appears as speech bubbles above heads, plus emotes (keys `5`–`8`, or `1`–`8` before you pick a class), a player list and a minimap.
 - **Atmosphere:**
   - **Day and night:** a 24-minute day/night cycle with torch and campfire light, lit windows and fireflies.
   - **Weather:** rain showers in the afternoon and before dawn, the same for everyone.
@@ -44,7 +47,8 @@ No download. Play as a guest, or make an account to keep your name and claim lan
 |---|---|
 | `WASD` / arrows | walk (`Shift` to run) |
 | `F` / click | swing your sword |
-| `1` `2` `3` | class skills (emotes until you have a class; `Alt`+number for emotes) |
+| `1`–`4` | class skills (emotes until you have a class; `Alt`+number for emotes) |
+| `K` | world bosses |
 | `C` / `I` | character sheet & bag |
 | `R` | drink a potion |
 | `B` | build mode: click/drag to place, right-click to remove, `Q`/Alt-click to pick, `[` `]` brush, `Ctrl+Z` undo |
@@ -54,7 +58,7 @@ No download. Play as a guest, or make an account to keep your name and claim lan
 | `M` | music on/off |
 | `Esc` | menu: change your look, volume, account |
 
-Chat commands: `/claim`, `/unclaim`, `/claims`, `/who`, `/spawn`, `/me`. Admins also get `/tp <name>` and `/rollback <name> <minutes>`.
+Chat commands: `/claim`, `/unclaim`, `/claims`, `/who`, `/spawn`, `/me`. Admins also get `/tp <name>`, `/rollback <name> <minutes>`, and for testing `/setlevel <n>`, `/goto <npc|boss|x y>`, `/give <item> [rarity]`.
 
 ## Run it
 ```sh

@@ -4,6 +4,7 @@ import { MAIN, SIDE, ALL_QUESTS, QUEST_NPCS, QUEST_ITEMS } from '../shared/quest
 import { CHUNK, TILE } from '../shared/catalog.js';
 import { makeItem, classGear } from '../shared/items.js';
 import { CLASSES, CLASS_LEVEL } from '../shared/classes.js';
+import { BOSSES } from '../shared/bosses.js';
 
 const MAX_SIDE = 3;
 
@@ -13,6 +14,8 @@ export class Quests {
     // resolve NPC spots and visit targets to walkable tiles once
     this.npcPos = {};
     for (const [k, n] of Object.entries(QUEST_NPCS)) this.npcPos[k] = world.findOpen(n.x, n.y);
+    this.lairPos = {};
+    for (const [k, b] of Object.entries(BOSSES)) { const p = world.findOpen(b.lair[0], b.lair[1]); this.lairPos[k] = { x: p.x / TILE, y: p.y / TILE, label: b.name }; }
     this.visitPos = {};
     for (const q of MAIN) for (const [i, s] of q.steps.entries()) if (s.t === 'visit') {
       const p = world.findOpen(s.x, s.y);
@@ -140,7 +143,7 @@ export class Quests {
       if (!s) continue;
       let inc = 0;
       if (type === 'kill' && s.t === 'kill') {
-        if ((!s.kind || s.kind === data.kind) && (!s.night || data.night) && (!s.elite || data.elite) && (!s.boss || data.boss)) inc = 1;
+        if ((!s.kind || s.kind === data.kind) && (!s.night || data.night) && (!s.elite || data.elite) && (!s.boss || data.boss) && (!s.worldBoss || data.worldBoss)) inc = 1;
       } else if (type === 'kill' && s.t === 'collect' && s.from.includes(data.kind) && Math.random() < s.chance) {
         const q = this.state(p);
         q.items[s.item] = (q.items[s.item] || 0) + 1;
@@ -191,6 +194,7 @@ export class Quests {
     const s = def.steps[a.step];
     if (!s) return null;
     if (s.t === 'talk') { const n = this.npcPos[s.npc]; return { x: n.x / TILE, y: n.y / TILE, label: QUEST_NPCS[s.npc].name }; }
+    if (s.t === 'kill' && this.lairPos[s.kind]) return this.lairPos[s.kind];
     if (s.t === 'visit') { const v = this.visitPos[`${def.id}:${a.step}`]; return v && { x: v.x, y: v.y, label: v.label }; }
     if (s.t === 'claim') {
       // suggest the nearest free plot outside Riverhub

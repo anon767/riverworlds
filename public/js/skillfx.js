@@ -3,7 +3,7 @@
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
 
-export const SKILL_ICONS = { whirlwind: '🌀', rally: '📯', quake: '💥', volley: '🏹', mark: '🎯', rain: '🌧️', fireball: '🔥', nova: '❄️', meteor: '☄️' };
+export const SKILL_ICONS = { whirlwind: '🌀', rally: '📯', quake: '💥', judgement: '⚔️', volley: '🏹', mark: '🎯', rain: '🌧️', storm: '🌪️', fireball: '🔥', nova: '❄️', meteor: '☄️', blizzard: '🌨️' };
 
 function glow(r, ctx, color, x, y, size, alpha = 1) {
   ctx.globalCompositeOperation = 'lighter';
@@ -181,6 +181,51 @@ function draw(r, ctx, e, scene) {
       for (let j = 0; j < 4; j++) { ctx.rotate(TAU / 4); ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(30, 0); ctx.stroke(); }
       ctx.restore();
       if (Math.random() < 0.3) r.particles.push({ kind: 'spark', x: e.x + rand(-12, 12), y: e.y + rand(-6, 20), vx: 0, vy: -50, life: 0.5, max: 0.5, color: '#ff7a7a' });
+      return true;
+    }
+    case 'judgement': {
+      const D = 0.8;
+      if (t > D) return false;
+      if (!e.init) { e.init = true; r.shake(8); for (let j = 0; j < 30; j++) { const a = e.ang + (Math.random() - 0.5) * e.arc, d = Math.random() * e.len; r.particles.push({ kind: 'spark', x: e.x + Math.cos(a) * d, y: e.y + Math.sin(a) * d, vx: 0, vy: -60, life: 0.7, max: 0.8, color: '#ffe680' }); } }
+      const k = Math.min(1, t / 0.18), fade = 1 - Math.max(0, (t - 0.18) / (D - 0.18));
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, e.len * k);
+      g.addColorStop(0, `rgba(255,255,220,${0.9 * fade})`); g.addColorStop(1, `rgba(255,200,60,${0.1 * fade})`);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.arc(e.x, e.y, e.len * k, e.ang - e.arc / 2, e.ang + e.arc / 2); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      return true;
+    }
+    case 'storm': {
+      const SPEED = 760;
+      let alive = false;
+      for (const wave of [0, 0.35]) {
+        const tt = t - wave;
+        if (tt < 0) { alive = true; continue; }
+        for (const [ux, uy, len] of e.shots) {
+          const d = Math.min(e.shots[0] && wave ? 300 : len, tt * SPEED);
+          if (tt * SPEED > len + 60) continue;
+          alive = true;
+          const a = wave ? Math.PI / e.shots.length : 0;
+          const vx = ux * Math.cos(a) - uy * Math.sin(a), vy = ux * Math.sin(a) + uy * Math.cos(a);
+          arrow(ctx, e.x + vx * d, e.y + vy * d, vx, vy);
+        }
+      }
+      if (t < 0.6) glow(r, ctx, '#9fffa0', e.x, e.y, 120, 0.5 * (1 - t / 0.6));
+      return alive && t < 1.5;
+    }
+    case 'blizzard': {
+      const D = 0.3 + e.n * 0.38 + 0.4;
+      if (t > D) return false;
+      targetRing(ctx, e.ax, e.ay + 10, e.r, t, 'rgba(160,230,255,0.95)');
+      glow(r, ctx, '#bff4ff', e.ax, e.ay, e.r * 2.2, 0.35);
+      for (let j = 0; j < 6; j++) {
+        const a = Math.random() * TAU, d = Math.sqrt(Math.random()) * e.r;
+        r.particles.push({ kind: 'spark', x: e.ax + Math.cos(a) * d + 40, y: e.ay + Math.sin(a) * d * 0.6 - 90, vx: -60, vy: 150, life: 0.6, max: 0.6, color: Math.random() < 0.5 ? '#ffffff' : '#bff4ff' });
+      }
+      const wave = Math.floor((t - 0.3) / 0.38);
+      if (wave >= 0 && wave !== e.lastWave && wave < e.n) { e.lastWave = wave; r.shake(3); sparks(r, e.ax, e.ay + 10, 14, '#e8fdff', 160, 10); }
       return true;
     }
     case 'volley': {

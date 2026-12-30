@@ -14,7 +14,7 @@ Layers from the [Universal LPC Spritesheet Character Generator](https://github.c
 
 **Licences:** CC-BY 3.0, CC-BY 4.0, CC-BY-SA 3.0, CC0, GPL 2.0, GPL 3.0, OGA-BY 3.0
 
-**Artists:** Ahmad3366, Benjamin K. Smith (BenCreating), Bluecarrot16, Durrani, Eliza Wyatt (ElizaWy), ElizaWy, ElizaWy; walk and down by JaidynReiman, Evert, JaidynReiman, Joe White, Johannes Sjölund (wulax), Manuel Riecke (MrBeast), Matthew Krohn (makrohn), Michael Whitlock (bigbeargames), MuffinElZangano, Napsio, Napsio (Vitruvian Studio), Nila122, Page, Pierre Vigier (pvigier), Stephen Challener (Redshrike), TheraHedwig, Tuomo Untinen (reemax), bluecarrot16
+**Artists:** Ahmad3366, AntumDeluge, Benjamin K. Smith (BenCreating), Bluecarrot16, Daniel Eddeland (daneeklu), Durrani, Eliza Wyatt (ElizaWy), ElizaWy, ElizaWy; walk and down by JaidynReiman, Evert, JaidynReiman, Joe White, Johannes Sjölund (wulax), Manuel Riecke (MrBeast), Matthew Krohn (makrohn), Michael Whitlock (bigbeargames), MuffinElZangano, Napsio, Napsio (Vitruvian Studio), Nila122, Page, Pierre Vigier (pvigier), Sander Frenken (castelonia), Stephen Challener (Redshrike), TheraHedwig, Tuomo Untinen (reemax), William.Thompsonj, William.Thomsponj, Zi Ye, bluecarrot16, dalonedrau
 
 **Sources:**
 
@@ -26,9 +26,13 @@ Layers from the [Universal LPC Spritesheet Character Generator](https://github.c
 - https://github.com/jrconway3/Universal-LPC-spritesheet/commit/46ddcf05a0e43e7aa6ffd47d350eef0eb529ac24
 - https://gitlab.com/vagabondgame/lpc-characters
 - https://opengameart.org/content/
+- https://opengameart.org/content/drakes-and-lizardfolk
+- https://opengameart.org/content/four-characters-my-lpc-entries
 - https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
 - https://opengameart.org/content/lpc-7-womens-shirts
+- https://opengameart.org/content/lpc-barbarian-sprite-base
 - https://opengameart.org/content/lpc-be-seated
+- https://opengameart.org/content/lpc-boarman
 - https://opengameart.org/content/lpc-character-bases
 - https://opengameart.org/content/lpc-clothes-and-hair
 - https://opengameart.org/content/lpc-clothing-updates
@@ -40,21 +44,36 @@ Layers from the [Universal LPC Spritesheet Character Generator](https://github.c
 - https://opengameart.org/content/lpc-expanded-simple-shirts
 - https://opengameart.org/content/lpc-expanded-sit-run-jump-more
 - https://opengameart.org/content/lpc-expanded-socks-shoes
+- https://opengameart.org/content/lpc-faun-and-minotaur
+- https://opengameart.org/content/lpc-folk
+- https://opengameart.org/content/lpc-goblin
 - https://opengameart.org/content/lpc-hair
 - https://opengameart.org/content/lpc-helmets
 - https://opengameart.org/content/lpc-items-and-game-effects
 - https://opengameart.org/content/lpc-jump-expanded
 - https://opengameart.org/content/lpc-ladies
+- https://opengameart.org/content/lpc-lizard-headgear
 - https://opengameart.org/content/lpc-male-jumping-animation-by-durrani
+- https://opengameart.org/content/lpc-male-sheets
 - https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+- https://opengameart.org/content/lpc-muscular-hurt-animation
+- https://opengameart.org/content/lpc-muscular-swing-animation
 - https://opengameart.org/content/lpc-pirates
 - https://opengameart.org/content/lpc-pointed-hats
 - https://opengameart.org/content/lpc-revised-character-basics
 - https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle
 - https://opengameart.org/content/lpc-runcycle-for-male-muscular-and-pregnant-character-bases-with-modular-heads
 - https://opengameart.org/content/lpc-skeleton
+- https://opengameart.org/content/lpc-style-farm-animals
+- https://opengameart.org/content/lpc-wild-boar
+- https://opengameart.org/content/lpc-wolf-animation
+- https://opengameart.org/content/lpc-wolfman
+- https://opengameart.org/content/lpc-zombie
 - https://opengameart.org/content/more-lpc-clothes-and-hair
+- https://opengameart.org/content/musclemanogreminotaur
 - https://opengameart.org/content/ponytail-and-plain-hairstyles
+- https://opengameart.org/content/sinbad-the-ogre
+- https://opengameart.org/content/trolls-0
 
 ## Fonts
 

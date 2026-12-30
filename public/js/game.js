@@ -2,6 +2,8 @@ import { DT, TICK_RATE, stepPlayer, makeState, copyState } from '/shared/sim.js'
 import { TILE, CHUNK, OBJ_BY_ID, TERRAIN, DEFAULT_LOOK, CREEPS, occupiedOffsets, isWaterTerrain, terrainWalkable, T } from '/shared/catalog.js';
 import { CREEP_KIND_LIST } from './creepkinds.js';
 import { RPG } from './rpg.js';
+import { WorldFx } from './worldfx.js';
+import { BOSSES } from '/shared/bosses.js';
 import { CLASSES, skillsFor } from '/shared/classes.js';
 import { RARITIES } from '/shared/items.js';
 import { ClientWorld } from './chunks.js';
@@ -33,6 +35,8 @@ export class Game {
     this.running = false;
     this.fx = { floaters: [], orbs: [], bursts: [], skills: [] };
     this.skillCd = {};
+    this.wfx = new WorldFx();
+    this.bossList = [];
     this.cls = null;
     this.npcs = [];
     this.rpg = new RPG(ui, (m) => net.send(m));
@@ -189,6 +193,7 @@ export class Game {
         break;
       case 'inv':
         this.rpg.setInv(m);
+        this.bossKills = m.bossKills;
         if (m.cls !== this.cls || m.level !== this.skillLevel) { this.cls = m.cls; this.skillLevel = m.level; this.ui.setSkills(m.cls, m.level); }
         break;
       case 'npcs': this.npcs = m.list; this.applyNpcMarks(); break;
@@ -236,12 +241,25 @@ export class Game {
       case 'bought': this.audio.play('coin'); this.ui.toast(`Bought ${m.item.name} for ${m.price} 🪙`); break;
       case 'sold': this.audio.play('coin'); this.ui.toast(`Sold ${m.name} for ${m.coins} 🪙`); break;
       case 'used': this.audio.play(m.base === 'potion' ? 'bounty' : 'levelup'); break;
+      case 'tele': case 'boom': case 'proj': case 'projEnd': case 'summon': case 'blink': case 'dash': case 'leap':
+        this.wfx.on(m, this.myRender, this.r);
+        if (m.t === 'tele' && m.col !== 'warn' && Math.hypot(m.x - this.me.x, m.y - this.me.y) < 500) this.audio.play('warn');
+        if (m.t === 'boom' && m.col !== 'warn' && Math.hypot(m.x - this.me.x, m.y - this.me.y) < 500) this.audio.play('thud');
+        break;
+      case 'bosses': this.bossList = m.list; if (this.ui.modal === 'bosses') this.ui.openBosses(); break;
+      case 'bossShout': this.ui.bossShout(m.name, m.m); this.audio.play(m.phase ? 'quake' : 'bossroar'); break;
+      case 'bossDone':
+        this.ui.levelUp(m.final ? '☀️ DAWN! ☀️' : '🏆 VICTORY!', [m.name + ' defeated', ...(m.first ? ['First victory bonus!'] : []), ...(m.title ? [`Title: ${m.title}`] : [])]);
+        this.audio.play('levelup');
+        for (let i = 0; i < 4; i++) this.fx.bursts.push({ x: this.me.x + (i - 1.5) * 30, y: this.me.y - 30 - i * 8, t: -i * 0.15, max: 1.4, gold: true });
+        break;
       case 'skillCd': this.skillCd[m.k] = performance.now() + m.cd; break;
       case 'fx': {
         const e = { ...m, t: 0, me: m.id === this.myId };
         this.fx.skills.push(e);
         const v = this.visFor(m.id);
-        if (m.k === 'whirlwind') { v.spinT = 0; }
+        if (m.k === 'whirlwind' || m.k === 'storm') { v.spinT = 0; }
+        else if (m.k === 'judgement') { v.slashT = 0; v.slashFace = m.f; }
         else if (m.k === 'quake') { v.slashT = 0; v.slashFace = 0; }
         else if (m.k !== 'guard') { v.castT = 0; v.castFace = m.f; }
         const near = Math.hypot(m.x - this.me.x, m.y - this.me.y) < 700;
@@ -349,6 +367,11 @@ export class Game {
       npcs: this.npcs,
     };
     this.interact = interact;
+    scene.wfx = this.wfx;
+    // boss health bar for the nearest world boss in sight
+    let boss = null, bd = 760;
+    for (const c of creeps) if (BOSSES[c.kind]) { const d = Math.hypot(c.x - this.me.x, c.y - this.me.y); if (d < bd) { bd = d; boss = c; } }
+    this.ui.setBoss(boss, boss && { name: BOSSES[boss.kind].name, level: BOSSES[boss.kind].level });
     this.r.draw(scene, this.fxDt ?? dt);
 
     this.audio.listener(this.world, mx, my, day.night, this.me.moving);
@@ -391,10 +414,12 @@ export class Game {
   // objective markers (tiles) for the renderer and minimap
   markers() {
     const q = this.quests;
-    if (!q) return [];
     const out = [];
+    if (!q) return out;
     if (q.main?.marker) out.push({ ...q.main.marker, main: true });
     else if (q.next?.marker) out.push({ ...q.next.marker, main: true });
+    const tb = this.trackBoss && this.bossList.find((b) => b.key === this.trackBoss);
+    if (tb) out.push({ x: tb.x, y: tb.y, label: `☠ ${tb.short}` });
     for (const s of q.side) if (s.marker) out.push(s.marker);
     return out;
   }
@@ -456,7 +481,7 @@ export class Game {
     for (const [id, ca] of a.creeps || []) {
       const cb = b && b.creeps ? b.creeps.get(id) : null;
       const src = cb && t > 0.5 ? cb : ca;
-      creeps.push({ id, kind: CREEP_KIND_LIST[ca[1]], x: lerp(ca, cb, 2), y: lerp(ca, cb, 3), face: src[4], moving: !!src[5], hit: !!(src[6] & 1), windup: !!(src[6] & 2), elite: !!(src[6] & 4), angry: !!(src[6] & 8), frozen: !!(src[6] & 16), level: src[7], hp: src[8] });
+      creeps.push({ id, kind: CREEP_KIND_LIST[ca[1]], x: lerp(ca, cb, 2), y: lerp(ca, cb, 3), face: src[4], moving: !!src[5], hit: !!(src[6] & 1), windup: !!(src[6] & 2), elite: !!(src[6] & 4), angry: !!(src[6] & 8), frozen: !!(src[6] & 16), level: src[7], hp: src[8], mod: src[9] || 0 });
     }
     return { players, creeps };
   }

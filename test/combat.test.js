@@ -288,7 +288,7 @@ test('main story is a complete chain from level 1 to the cap', async () => {
     for (const s of q.steps) if (s.npc) assert.ok(QUEST_NPCS[s.npc], `${q.id} talk npc`);
     assert.ok(q.steps.at(-1).t === 'talk', `${q.id} ends by reporting back`);
   }
-  assert.equal(MAIN.at(-1).steps[0].n, 30, 'finale at max level');
+  assert.equal(MAIN.at(-1).steps[0].n, 40, 'finale at max level');
   assert.ok(Object.keys(ALL_QUESTS).length > MAIN.length, 'side quests exist');
 });
 
@@ -357,5 +357,61 @@ test('mage: fireball lands after its flight time and frost nova freezes', async 
   d.x = p.s.x + 40; d.y = p.s.y; d.hp = d.maxHp = 1000; d.elite = false;
   g.onMessage(conn, { t: 'skill', i: 1, x: p.s.x, y: p.s.y });
   assert.ok(d.frozenUntil > Date.now(), 'frozen');
+  app.stop();
+});
+
+test('world boss: spawns at its lair, telegraphs, phases, shared credit, unique + title, respawn timer', async () => {
+  const { BOSSES } = await import('../shared/bosses.js');
+  const { app, g, join } = harness();
+  const a = join('Raider', { account: true }), b = join('Healer', { account: true });
+  for (const p of [a, b]) { p.prog.level = 8; p.prog.q.done.push('m1', 'm2', 'm3'); g.recompute(p); }
+  const lair = g.bosses.state.gloop.lair;
+  a.s = makeState(lair.x + 60, lair.y); b.s = makeState(lair.x - 60, lair.y);
+  g.bosses.step();
+  const cid = g.bosses.state.gloop.cid;
+  assert.ok(cid, 'boss spawned');
+  const boss = g.creeps.list.get(cid);
+  assert.equal(boss.level, BOSSES.gloop.level);
+  // fight: tick the AI and hit it from both players until it dies
+  let teles = 0, shouts = 0;
+  for (let i = 0; i < 30 * 120 && g.creeps.list.has(cid); i++) {
+    g.creeps.step(1 / 30, [a, b], false);
+    for (const f of g.creeps.fx.splice(0)) if (f.t === 'tele') teles++;
+    a.hp = a.maxHp; b.hp = b.maxHp; a.dead = b.dead = false;
+    if (i % 10 === 0) {
+      for (const p of [a, b]) g.creepHits(p, g.creeps.area(boss.x, boss.y, 30, 400, Date.now(), 0, { pid: p.id }));
+    }
+  }
+  shouts = a.msgs.filter((m) => m.t === 'bossShout').length;
+  assert.ok(!g.creeps.list.has(cid), 'boss died');
+  assert.ok(teles > 0, 'used telegraphed attacks');
+  assert.ok(shouts >= 2, 'intro + phase shouts');
+  for (const p of [a, b]) {
+    assert.ok(p.msgs.some((m) => m.t === 'bossDone' && m.first), `${p.name} got credit`);
+    assert.ok(p.inv.bag.some((it) => it.base === 'royal_jelly' && it.rarity === 4), `${p.name} got the unique`);
+    assert.equal(p.prog.title, 'Slimeslayer');
+  }
+  assert.ok(g.bosses.state.gloop.respawnAt > Date.now() + 60000, 'respawn timer started');
+  g.bosses.step();
+  assert.equal(g.bosses.state.gloop.cid, 0, 'not back yet');
+  app.stop();
+});
+
+test('ranged and charging monsters use dodgeable projectiles and telegraphs', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Target', { account: true });
+  p.prog.q.done.push('m1', 'm2', 'm3');
+  wild(p);
+  const sh = g.creeps.spawn('shaman', 0, 0, false);
+  sh.x = p.s.x + 120; sh.y = p.s.y; sh.hx = sh.x; sh.hy = sh.y; sh.cd = 0;
+  let proj = 0;
+  for (let i = 0; i < 60; i++) { g.creeps.step(1 / 30, [p], false); for (const f of g.creeps.fx.splice(0)) if (f.t === 'proj') proj++; }
+  assert.ok(proj > 0, 'shaman fired');
+  g.creeps.list.delete(sh.id);
+  const mino = g.creeps.spawn('minotaur', 0, 0, false);
+  mino.x = p.s.x + 150; mino.y = p.s.y; mino.hx = mino.x; mino.hy = mino.y; mino.cd = 0;
+  let line = 0;
+  for (let i = 0; i < 30; i++) { g.creeps.step(1 / 30, [p], false); for (const f of g.creeps.fx.splice(0)) if (f.t === 'tele' && f.shape === 'line') line++; }
+  assert.ok(line > 0, 'minotaur telegraphed a charge');
   app.stop();
 });
