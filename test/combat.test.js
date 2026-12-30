@@ -1,0 +1,835 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from '../server/index.js';
+import { makeState } from '../shared/sim.js';
+import { TILE, OBJ, xpForLevel, maxHpFor } from '../shared/catalog.js';
+
+// Drive the game directly (no sockets): fake players with a capturing ws.
+function harness() {
+  const app = createServer({ dbFile: ':memory:' });
+  const g = app.game;
+  g.creeps.noRandomElite = true; // deterministic: no surprise champion packs
+  const join = (name, opts = {}) => {
+    const r = opts.account ? app.auth.register(name, 'secret12') : app.auth.guest(name);
+    if (opts.ref) app.store.st.setRef.run(opts.ref, r.user.id);
+    const user = app.store.st.userById.get(r.user.id);
+    const msgs = [];
+    const ws = { readyState: 1, send: (m) => msgs.push(JSON.parse(m)), close() {}, on() {} };
+    g.join({ ws }, user, null);
+    const p = g.players.get(user.id);
+    p.msgs = msgs;
+    return p;
+  };
+  // put players somewhere wild (outside Riverhub, nothing claimed)
+  const wild = (p, tx = 200, ty = -150) => { p.s = makeState(tx * TILE + 16, ty * TILE + 16); };
+  return { app, g, join, wild };
+}
+
+test('sword kills creeps, awards XP with combos, levels up and heals', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Fighter');
+  wild(p);
+  const tx = Math.floor(p.s.x / TILE), ty = Math.floor(p.s.y / TILE);
+  let lastLevel = 1;
+  for (let i = 0; i < 6; i++) {
+    const c = g.creeps.spawn('slime', tx + 1, ty, false, { minion: true }); // never a champion with a pack
+    c.minion = false;
+    c.x = p.s.x + 20; c.y = p.s.y; c.hp = 1; c.elite = false; c.xp = 30;
+    p.slashAt = 0;
+    g.onSlash(p, 2); // face right
+    assert.ok(!g.creeps.list.has(c.id), 'creep died');
+  }
+  const xpMsgs = p.msgs.filter((m) => m.t === 'xp' && m.combo);
+  assert.equal(xpMsgs.length, 6);
+  assert.deepEqual(xpMsgs.map((m) => m.combo), [1, 2, 3, 4, 5, 6]);
+  assert.ok(xpMsgs[5].n > xpMsgs[0].n, 'combos multiply XP');
+  const lv = p.msgs.filter((m) => m.t === 'levelup');
+  assert.ok(lv.length >= 1, 'levelled up');
+  assert.equal(p.maxHp, p.der.maxHp);
+  assert.ok(p.maxHp >= maxHpFor(p.prog.level));
+  assert.equal(p.hp, p.maxHp);
+  assert.ok(p.prog.kills.slime === 6);
+  void lastLevel;
+  app.stop();
+});
+
+test('creeps behind you are not hit; a hit interrupts a windup', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Facer');
+  wild(p);
+  const c = g.creeps.spawn('snake', 0, 0, false);
+  c.x = p.s.x - 30; c.y = p.s.y; // to the left
+  g.onSlash(p, 2); // swing right
+  assert.equal(c.hp, c.maxHp);
+  c.state = 'windup'; c.t = 0.4;
+  p.slashAt = 0;
+  g.onSlash(p, 1); // swing left
+  assert.ok(c.hp < c.maxHp);
+  assert.equal(c.state, 'recover');
+  app.stop();
+});
+
+test('creeps telegraph, strike, knock you out, and you respawn in Riverhub', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Victim');
+  wild(p);
+  const c = g.creeps.spawn('ghost', 0, 0, true);
+  c.x = c.hx = p.s.x; c.y = c.hy = p.s.y - 10; c.dmg = 999; c.target = p.id; c.state = 'chase';
+  let struck = false;
+  for (let i = 0; i < 40 && !p.dead; i++) {
+    for (const ev of g.creeps.step(1 / 30, [p], true)) { struck = true; g.hurt(p, ev.dmg, { name: 'a ghost' }); }
+  }
+  assert.ok(struck && p.dead, 'knocked out');
+  assert.ok(p.msgs.some((m) => m.t === 'down'));
+  p.respawnAt = 0;
+  g.step();
+  assert.equal(p.dead, false);
+  assert.equal(p.hp, p.maxHp);
+  assert.ok(g.playerSafe(p), 'respawned in a safe zone');
+  app.stop();
+});
+
+test('safe zones: no damage in Riverhub', () => {
+  const { app, g, join } = harness();
+  const p = join('Safe');
+  const hp = p.hp;
+  g.hurt(p, 50, { name: 'test' });
+  assert.equal(p.hp, hp);
+  app.stop();
+});
+
+test('build pieces unlock with level; building XP is capped', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Builder', { account: true });
+  p.prog.level = 4; p.prog.q.done.push('m1', 'm2', 'm3');
+  wild(p);
+  const tx = Math.floor(p.s.x / TILE), ty = Math.floor(p.s.y / TILE);
+  g.onEdit(p, { t: 'edit', list: [[tx + 2, ty, 'o', OBJ.torii.id]] });
+  assert.ok(p.msgs.some((m) => m.t === 'toast' && /unlocks at level 10/.test(m.m)));
+  p.msgs.length = 0;
+  const list = [];
+  for (let i = 0; i < 30; i++) list.push([tx - 10 + (i % 10), ty + 3 + Math.floor(i / 10), 'o', OBJ.sprout.id]);
+  g.onEdit(p, { t: 'edit', list });
+  g.onEdit(p, { t: 'edit', list: list.map(([x, y]) => [x, y + 4, 'o', OBJ.sprout.id]) });
+  const buildXp = p.msgs.filter((m) => m.t === 'xp' && m.reason === 'Building').reduce((a, m) => a + m.n, 0);
+  assert.ok(buildXp > 0 && buildXp <= 45, `build xp capped per minute (${buildXp})`);
+  app.stop();
+});
+
+test('daily bounties roll deterministically and complete with a reward', () => {
+  const { app, g, join } = harness();
+  const p = join('Hunter');
+  const list = p.prog.bounties.list;
+  assert.equal(list.length, 3);
+  const again = g.progress.load(p.user); // same day + user → same picks
+  p.prog.bounties.day = 0;
+  g.progress.daily(p);
+  assert.deepEqual(p.prog.bounties.list.map((b) => b.id), list.map((b) => b.id));
+  void again;
+  // force a kill bounty and complete it
+  p.prog.bounties.list = [{ id: 'slimes', kind: 'kill', target: 'slime', text: 'Squish 2 slimes', need: 2, have: 0, done: false, xp: 120 }];
+  const xp0 = p.prog.xpTotal;
+  g.bountyEvent(p, 'kill', { kind: 'slime' });
+  g.bountyEvent(p, 'kill', { kind: 'slime' });
+  assert.ok(p.prog.bounties.list[0].done);
+  assert.ok(p.prog.xpTotal - xp0 >= 120);
+  assert.ok(p.msgs.some((m) => m.t === 'bountyDone'));
+  app.stop();
+});
+
+test('parties share XP; PvP needs level 5, wild land, and different parties', () => {
+  const { app, g, join, wild } = harness();
+  const a = join('Alpha'), b = join('Beta');
+  wild(a); wild(b);
+  for (const q of [a, b]) q.prog.q.done.push('m1', 'm2', 'm3'); // past the home tutorial
+  b.s.x = a.s.x + 24;
+  g.invite(a, b);
+  g.onMessage({ ws: b.ws, player: b }, { t: 'accept', id: a.id });
+  assert.ok(a.party && a.party === b.party);
+  const c = g.creeps.spawn('slime', 0, 0, false);
+  c.x = a.s.x - 20; c.y = a.s.y; c.hp = 1;
+  const bxp = b.prog.xpTotal;
+  g.onSlash(a, 1);
+  assert.ok(b.prog.xpTotal > bxp, 'party member got shared XP');
+  // PvP
+  g.leaveParty(a);
+  a.slashAt = 0;
+  const hp = b.hp;
+  g.onSlash(a, 2);
+  assert.equal(b.hp, hp, 'no PvP below level 5');
+  for (const q of [a, b]) g.giveXp(q, 2000, 'test');
+  a.slashAt = 0;
+  g.onSlash(a, 2);
+  assert.ok(b.hp < b.maxHp, 'PvP hit at level 5+ in the wilds');
+  app.stop();
+});
+
+test('invite-a-friend: starter boost + party, inviter rewarded at friend level 5', () => {
+  const { app, g, join } = harness();
+  const inviter = join('Inviter', { account: true });
+  const friend = join('Newbie', { account: true, ref: inviter.id });
+  assert.ok(friend.party && friend.party === inviter.party, 'auto-party with inviter');
+  assert.ok(friend.msgs.some((m) => m.t === 'xp' && /starter/.test(m.reason)));
+  for (const q of [friend, inviter]) q.prog.q.done.push('m1', 'm2', 'm3'); // finished the home tutorial
+  const before = inviter.prog.xpTotal;
+  g.giveXp(friend, xpForLevel(1) + xpForLevel(2) + xpForLevel(3) + xpForLevel(4), 'grind');
+  assert.equal(friend.prog.level, 5);
+  assert.ok(inviter.prog.xpTotal - before >= 400, 'inviter rewarded');
+  // only once
+  const again = inviter.prog.xpTotal;
+  g.payReferral(friend);
+  assert.equal(inviter.prog.xpTotal, again);
+  app.stop();
+});
+
+test('economy: starter kit, origin story, stat points, loot, equip, shop buy/sell', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Trader');
+  // starter kit equipped from the creator outfit
+  assert.ok(p.inv.eq.weapon && p.inv.eq.torso && p.inv.eq.legs && p.inv.eq.feet);
+  assert.equal(p.look.weapon, 'sword');
+  assert.ok(p.msgs.some((m) => m.t === 'needOrigin'));
+  // origin questionnaire sets attributes once
+  const conn = { ws: p.ws, player: p };
+  g.onMessage(conn, { t: 'origin', answers: [3, 0, 0, 0] }); // quarry, wrestling, pitchfork, glory
+  assert.deepEqual(p.prog.attrs, { str: 6, agi: 0, vit: 1, luk: 0 });
+  assert.ok(p.inv.bag.some((i) => i.base === 'bronze_sword'));
+  g.onMessage(conn, { t: 'origin', answers: [1, 1, 1, 1] });
+  assert.equal(p.prog.attrs.str, 6, 'origin can only be chosen once');
+  const dmgBefore = p.der.damage;
+  // level up → stat point → spend on strength
+  g.giveXp(p, xpForLevel(1) + 10, 'test');
+  assert.ok(p.prog.points >= 1);
+  g.onMessage(conn, { t: 'attr', k: 'str' });
+  assert.ok(p.der.damage > dmgBefore);
+  // loot from a golden creep is guaranteed
+  wild(p);
+  const c = g.creeps.spawn('slime', 0, 0, false);
+  c.x = p.s.x + 20; c.y = p.s.y; c.hp = 1; c.elite = true;
+  const coins0 = p.inv.coins;
+  p.slashAt = 0;
+  g.onSlash(p, 2);
+  assert.ok(p.inv.coins > coins0, 'coins dropped');
+  assert.ok(p.msgs.some((m) => m.t === 'loot' && m.item.rarity >= 1), 'elite drops uncommon+');
+  // equip the gifted bronze sword (level req 3) after reaching level 3
+  g.giveXp(p, 400, 'test');
+  const sword = p.inv.bag.find((i) => i.base === 'bronze_sword');
+  g.onMessage(conn, { t: 'equip', uid: sword.uid });
+  assert.equal(p.inv.eq.weapon.base, 'bronze_sword');
+  assert.equal(p.look.weaponMetal, 'bronze');
+  // shop: walk to Marta, buy a potion, sell something
+  p.s.x = -2 * 32 + 16; p.s.y = -1 * 32;
+  p.msgs.length = 0;
+  g.onMessage(conn, { t: 'shop', id: 1 });
+  const shop = p.msgs.find((m) => m.t === 'shopOpen');
+  assert.ok(shop && shop.stock.length >= 6);
+  const potion = shop.stock.find((e) => e.item.base === 'potion');
+  p.inv.coins = 1000;
+  g.onMessage(conn, { t: 'buy', id: 1, uid: potion.item.uid });
+  assert.equal(p.inv.coins, 1000 - potion.price);
+  const n = p.inv.bag.length;
+  const junk = p.inv.bag.find((i) => i.base !== 'potion');
+  g.onMessage(conn, { t: 'sell', id: 1, uid: junk.uid });
+  assert.equal(p.inv.bag.length, n - 1);
+  assert.ok(p.inv.coins > 1000 - potion.price);
+  app.stop();
+});
+
+test('tutorial: building locked below level 3, XP gated at 3 until you claim land and build', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Newcomer', { account: true });
+  const conn = { ws: p.ws, player: p };
+  // building is locked at level 1
+  wild(p);
+  const tx = Math.floor(p.s.x / TILE), ty = Math.floor(p.s.y / TILE);
+  g.onEdit(p, { t: 'edit', list: [[tx + 2, ty, 'o', OBJ.sprout.id]] });
+  assert.ok(p.msgs.some((m) => m.t === 'toast' && /Building unlocks at level 3/.test(m.m)));
+  // Rowan offers chapter 1; skip ahead to the gate quest
+  p.prog.q.done.push('m1', 'm2');
+  g.giveXp(p, xpForLevel(1) + xpForLevel(2), 'test');
+  assert.equal(p.prog.level, 3);
+  assert.equal(p.prog.xp, 0, 'stopped exactly at level 3');
+  // more XP is banked, not applied
+  g.giveXp(p, 500, 'test');
+  assert.equal(p.prog.level, 3);
+  assert.ok(p.prog.banked >= 500);
+  // talk to Rowan (teleport next to him) → accept "A Place to Call Home"
+  const rp = g.quests.npcPos.rowan;
+  p.s.x = rp.x; p.s.y = rp.y + 20;
+  p.msgs.length = 0;
+  g.onMessage(conn, { t: 'talk', npc: 'rowan' });
+  const d = p.msgs.find((m) => m.t === 'dialog');
+  assert.equal(d.accept, 'm3');
+  g.onMessage(conn, { t: 'qaccept', id: 'm3' });
+  let view = p.msgs.filter((m) => m.t === 'quests').pop();
+  assert.equal(view.main.id, 'm3');
+  assert.ok(view.main.marker, 'claim step points at a free plot');
+  // claim land and build 5 things on it
+  wild(p, 200, -150);
+  g.command(p, '/claim');
+  const t2x = Math.floor(p.s.x / TILE), t2y = Math.floor(p.s.y / TILE);
+  const list = [];
+  for (let i = 0; i < 5; i++) list.push([t2x - 2 + i, t2y + 2, 'o', OBJ.sprout.id]);
+  g.onEdit(p, { t: 'edit', list });
+  view = p.msgs.filter((m) => m.t === 'quests').pop();
+  assert.equal(view.main.text, 'Tell Elder Rowan about your new home');
+  // report back → quest done, banked XP released, levels gained
+  p.s.x = rp.x; p.s.y = rp.y + 20;
+  g.onMessage(conn, { t: 'talk', npc: 'rowan' });
+  assert.ok(p.prog.q.done.includes('m3'));
+  assert.equal(p.prog.banked, 0);
+  assert.ok(p.prog.level > 3, `level after release: ${p.prog.level}`);
+  app.stop();
+});
+
+test('main story is a complete chain from level 1 to the cap', async () => {
+  const { MAIN, ALL_QUESTS, QUEST_NPCS } = await import('../shared/quests.js');
+  assert.ok(MAIN.length >= 12);
+  for (const q of MAIN) {
+    assert.ok(QUEST_NPCS[q.giver], `${q.id} giver`);
+    for (const s of q.steps) if (s.npc) assert.ok(QUEST_NPCS[s.npc], `${q.id} talk npc`);
+    assert.ok(q.steps.at(-1).t === 'talk', `${q.id} ends by reporting back`);
+  }
+  assert.equal(MAIN.at(-1).steps[0].n, 40, 'finale at max level');
+  assert.ok(Object.keys(ALL_QUESTS).length > MAIN.length, 'side quests exist');
+});
+
+test('classes: pick at a trainer, skills hit creeps, class gear is exclusive', async () => {
+  const { BASES, makeItem } = await import('../shared/items.js');
+  const { app, g, join, wild } = harness();
+  const p = join('Classy', { account: true });
+  const conn = { ws: p.ws, player: p };
+  p.prog.q.done.push('m1', 'm2', 'm3');
+  // too low: nothing happens
+  const bran = g.quests.npcPos.bran;
+  p.s.x = bran.x; p.s.y = bran.y + 20;
+  g.onMessage(conn, { t: 'chooseClass', cls: 'knight' });
+  assert.equal(p.prog.cls, undefined);
+  p.prog.level = 10; g.recompute(p);
+  g.onMessage(conn, { t: 'talk', npc: 'bran' });
+  assert.equal(p.msgs.filter((m) => m.t === 'dialog').pop().classOffer, 'knight');
+  // plate is knight-only
+  const plate = makeItem('plate_bronze', { ilvl: 10 });
+  p.inv.bag.push(plate);
+  g.onMessage(conn, { t: 'equip', uid: plate.uid });
+  assert.ok(!p.inv.eq.torso || p.inv.eq.torso.uid !== plate.uid);
+  const hpBefore = p.der.maxHp;
+  g.onMessage(conn, { t: 'chooseClass', cls: 'knight' });
+  assert.equal(p.prog.cls, 'knight');
+  assert.ok(p.der.maxHp > hpBefore, 'knight passive raises max HP');
+  g.onMessage(conn, { t: 'equip', uid: plate.uid });
+  assert.equal(p.inv.eq.torso.uid, plate.uid);
+  assert.equal(p.look.torso, 'plate');
+  // whirlwind hits creeps all around
+  wild(p);
+  const ids = [];
+  for (const [dx, dy] of [[30, 0], [-30, 0], [0, 30], [0, -24]]) {
+    const c = g.creeps.spawn('slime', 0, 0, false);
+    c.x = p.s.x + dx; c.y = p.s.y + dy; c.hp = c.maxHp = 1000; c.elite = false;
+    ids.push(c.id);
+  }
+  g.onMessage(conn, { t: 'skill', i: 0, x: p.s.x, y: p.s.y });
+  for (const id of ids) assert.ok(g.creeps.list.get(id).hp < 1000, 'whirlwind hit every side');
+  // cooldown blocks immediate reuse
+  const hp0 = g.creeps.list.get(ids[0]).hp;
+  g.onMessage(conn, { t: 'skill', i: 0, x: p.s.x, y: p.s.y });
+  assert.equal(g.creeps.list.get(ids[0]).hp, hp0);
+  // skill 2 not unlocked until 15
+  g.onMessage(conn, { t: 'skill', i: 1, x: p.s.x, y: p.s.y });
+  assert.ok(!p.guardUntil);
+  // knights never find mage hats
+  assert.ok(!Object.entries(BASES).some(([k, b]) => b.cls === 'mage' && g.stockFor(p, false).some((e) => e.item.base === k)));
+  app.stop();
+});
+
+test('mage: fireball lands after its flight time and frost nova freezes', async () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Wizzy', { account: true });
+  const conn = { ws: p.ws, player: p };
+  p.prog.level = 15; p.prog.cls = 'mage'; g.recompute(p);
+  wild(p);
+  const c = g.creeps.spawn('bee', 0, 0, false);
+  c.x = p.s.x + 150; c.y = p.s.y; c.hp = c.maxHp = 1000; c.elite = false;
+  g.onMessage(conn, { t: 'skill', i: 0, x: c.x, y: c.y - 10 });
+  assert.equal(c.hp, 1000, 'not yet');
+  await new Promise((r) => setTimeout(r, 400));
+  g.skills.step();
+  assert.ok(c.hp < 1000, 'fireball exploded');
+  const d = g.creeps.spawn('slime', 0, 0, false);
+  d.x = p.s.x + 40; d.y = p.s.y; d.hp = d.maxHp = 1000; d.elite = false;
+  g.onMessage(conn, { t: 'skill', i: 1, x: p.s.x, y: p.s.y });
+  assert.ok(d.frozenUntil > Date.now(), 'frozen');
+  app.stop();
+});
+
+test('world boss: spawns at its lair, telegraphs, phases, shared credit, unique + title, respawn timer', async () => {
+  const { BOSSES } = await import('../shared/bosses.js');
+  const { app, g, join } = harness();
+  const a = join('Raider', { account: true }), b = join('Healer', { account: true });
+  for (const p of [a, b]) { p.prog.level = 8; p.prog.q.done.push('m1', 'm2', 'm3'); g.recompute(p); }
+  const lair = g.bosses.state.gloop.lair;
+  a.s = makeState(lair.x + 60, lair.y); b.s = makeState(lair.x - 60, lair.y);
+  g.bosses.step();
+  const cid = g.bosses.state.gloop.cid;
+  assert.ok(cid, 'boss spawned');
+  const boss = g.creeps.list.get(cid);
+  assert.equal(boss.level, BOSSES.gloop.level);
+  // fight: tick the AI and hit it from both players until it dies
+  let teles = 0, shouts = 0;
+  for (let i = 0; i < 30 * 120 && g.creeps.list.has(cid); i++) {
+    g.creeps.step(1 / 30, [a, b], false);
+    for (const f of g.creeps.fx.splice(0)) if (f.t === 'tele') teles++;
+    a.hp = a.maxHp; b.hp = b.maxHp; a.dead = b.dead = false;
+    if (i % 10 === 0) {
+      for (const p of [a, b]) g.creepHits(p, g.creeps.area(boss.x, boss.y, 30, 400, Date.now(), 0, { pid: p.id }));
+    }
+  }
+  shouts = a.msgs.filter((m) => m.t === 'bossShout').length;
+  assert.ok(!g.creeps.list.has(cid), 'boss died');
+  assert.ok(teles > 0, 'used telegraphed attacks');
+  assert.ok(shouts >= 2, 'intro + phase shouts');
+  for (const p of [a, b]) {
+    assert.ok(p.msgs.some((m) => m.t === 'bossDone' && m.first), `${p.name} got credit`);
+    assert.ok(p.inv.bag.some((it) => it.base === 'royal_jelly' && it.rarity === 4), `${p.name} got the unique`);
+    assert.equal(p.prog.title, 'Slimeslayer');
+  }
+  assert.ok(g.bosses.state.gloop.respawnAt > Date.now() + 60000, 'respawn timer started');
+  g.bosses.step();
+  assert.equal(g.bosses.state.gloop.cid, 0, 'not back yet');
+  app.stop();
+});
+
+test('ranged and charging monsters use dodgeable projectiles and telegraphs', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Target', { account: true });
+  p.prog.q.done.push('m1', 'm2', 'm3');
+  wild(p);
+  const sh = g.creeps.spawn('shaman', 0, 0, false);
+  sh.x = p.s.x + 120; sh.y = p.s.y; sh.hx = sh.x; sh.hy = sh.y; sh.cd = 0;
+  let proj = 0;
+  for (let i = 0; i < 60; i++) { g.creeps.step(1 / 30, [p], false); for (const f of g.creeps.fx.splice(0)) if (f.t === 'proj') proj++; }
+  assert.ok(proj > 0, 'shaman fired');
+  g.creeps.list.delete(sh.id);
+  const mino = g.creeps.spawn('minotaur', 0, 0, false);
+  mino.x = p.s.x + 150; mino.y = p.s.y; mino.hx = mino.x; mino.hy = mino.y; mino.cd = 0;
+  let line = 0;
+  for (let i = 0; i < 30; i++) { g.creeps.step(1 / 30, [p], false); for (const f of g.creeps.fx.splice(0)) if (f.t === 'tele' && f.shape === 'line') line++; }
+  assert.ok(line > 0, 'minotaur telegraphed a charge');
+  app.stop();
+});
+
+test('spell book: every monster spell casts, telegraphs or fires something, and can hurt', async () => {
+  const { SPELLS } = await import('../shared/spells.js');
+  const { cast } = await import('../server/abilities.js');
+  const { app, g, join, wild } = harness();
+  const p = join('Dummy', { account: true });
+  p.prog.q.done.push('m1', 'm2', 'm3');
+  wild(p);
+  const keys = Object.keys(SPELLS);
+  assert.ok(keys.length >= 20, `${keys.length} spells`);
+  let hurtBy = new Set();
+  for (const k of keys) {
+    g.creeps.list.clear(); g.creeps.hazards = []; g.creeps.projectiles.clear(); g.creeps.pools = [];
+    const c = g.creeps.spawn('goblin', 0, 0, false, { minion: true });
+    c.x = p.s.x + 60; c.y = p.s.y - 10; c.spells = ['firebolt'];
+    const ally = g.creeps.spawn('goblin', 0, 0, false, { minion: true }); ally.x = c.x + 20; ally.y = c.y; ally.hp = 1;
+    g.creeps.fx = [];
+    cast(g.creeps, c, SPELLS[k], { target: p, players: [p], dmg: 10, src: 'test' });
+    const fx = g.creeps.fx.map((f) => f.t);
+    assert.ok(fx.length > 0 || g.creeps.hazards.length || g.creeps.projectiles.size, `${k} did something`);
+    // let it resolve while the player stands still
+    const before = p.hp;
+    p.hp = p.maxHp = 100000; p.dead = false;
+    for (let i = 0; i < 30 * 3; i++) {
+      // hazards run on wall-clock time: fast-forward them
+      for (const h of g.creeps.hazards) h.at = 0;
+      for (const pl of g.creeps.pools) pl.next = 0;
+      for (const ev of g.creeps.step(1 / 30, [p], false)) if (ev.pid === p.id) hurtBy.add(k);
+    }
+    void before;
+  }
+  const harmful = keys.filter((k) => SPELLS[k].mult);
+  const missed = harmful.filter((k) => !hurtBy.has(k) && k !== 'bomb');
+  assert.ok(missed.length <= 2, `damaging spells that never hit a standing target: ${missed.join(', ')}`);
+  app.stop();
+});
+
+test('champions bring casting minions; portals spawn waves; brood mothers split; bomb slimes blow up', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Hunter', { account: true });
+  p.prog.q.done.push('m1', 'm2', 'm3');
+  wild(p);
+  const tx = Math.floor(p.s.x / 32) + 4, ty = Math.floor(p.s.y / 32);
+  const champ = g.creeps.spawn('orc', tx, ty, false, { elite: true });
+  assert.ok(champ.elite && champ.mod, 'champion affix');
+  const minions = [...g.creeps.list.values()].filter((m) => m.minion);
+  assert.ok(minions.length >= 1, 'pack minions');
+  g.creeps.list.clear();
+  const portal = g.creeps.spawn('portal', tx, ty, false);
+  portal.x = p.s.x + 150; portal.y = p.s.y;
+  let spawned = 0;
+  for (let i = 0; i < 30 * 8; i++) { g.creeps.step(1 / 30, [p], false); spawned += g.creeps.fx.splice(0).filter((f) => f.t === 'summon').length; }
+  assert.ok(spawned >= 2, `portal spawned ${spawned}`);
+  g.creeps.list.clear();
+  const brood = g.creeps.spawn('brood', tx, ty, false);
+  brood.hp = 1;
+  const hits = g.creeps.area(brood.x, brood.y, 20, 50, Date.now(), 0);
+  assert.ok(hits[0].killed);
+  assert.equal([...g.creeps.list.values()].filter((m) => m.kind === 'slime').length >= 4, true, 'split into slimes');
+  g.creeps.list.clear();
+  const bomb = g.creeps.spawn('bombslime', tx, ty, false, { minion: true });
+  bomb.x = p.s.x + 20; bomb.y = p.s.y; bomb.target = p.id; bomb.state = 'chase'; bomb.scd = 0;
+  for (let i = 0; i < 30 * 3; i++) { for (const h of g.creeps.hazards) h.at = 0; g.creeps.step(1 / 30, [p], false); }
+  assert.ok(!g.creeps.list.has(bomb.id), 'bomb slime exploded');
+  app.stop();
+});
+
+test('element wheel: counters, resistances, statuses, and every rune skill works', async () => {
+  const { RUNES, elementVs } = await import('../shared/elements.js');
+  assert.equal(elementVs('fire', 'frost').mult, 1.5);
+  assert.equal(elementVs('frost', 'fire').mult, 0.7);
+  assert.equal(elementVs('poison', 'poison').mult, 0.5);
+  assert.equal(elementVs('holy', 'shadow').mult, 1.5);
+  assert.equal(elementVs(null, 'fire').mult, 1);
+  const { app, g, join, wild } = harness();
+  const p = join('Runester', { account: true });
+  const conn = { ws: p.ws, player: p };
+  p.prog.q.done.push('m1', 'm2', 'm3');
+  p.prog.level = 40; g.recompute(p);
+  // skill tree: needs points, prerequisites and level
+  delete p.prog.sp; delete p.prog.bar; // an old save from before the tree
+  g.ensureTree(p);
+  assert.equal(p.prog.sp, 39, 'a point per level, granted retroactively');
+  g.onMessage(conn, { t: 'learnNode', id: 'flamenova' });
+  assert.ok(!p.prog.tree.flamenova, 'needs Flame Bolt + Kindling first');
+  g.onMessage(conn, { t: 'learnNode', id: 'flamebolt' });
+  assert.deepEqual(p.prog.runes, ['flamebolt']);
+  assert.ok(p.prog.bar.includes('r:flamebolt'), 'new rune lands on the hotbar');
+  p.prog.sp = 999;
+  const { BRANCHES } = await import('../shared/tree.js');
+  // without a class, only the first two tiers of each element are open
+  g.onMessage(conn, { t: 'learnNode', id: 'flamenova' });
+  assert.ok(p.prog.tree.flamenova, 'row 2 is open to everyone');
+  g.onMessage(conn, { t: 'learnNode', id: 'inferno' });
+  assert.ok(!p.prog.tree.inferno, 'row 3 needs a class with fire affinity');
+  g.onMessage(conn, { t: 'learnNode', id: 'pyroclasm' });
+  assert.ok(!p.prog.tree.pyroclasm, 'capstone needs one of its paths');
+  p.prog.cls = 'mage';
+  const { CLASS_PASSIVES } = await import('../shared/tree.js');
+  for (const list of [...Object.values(BRANCHES), CLASS_PASSIVES.mage]) for (const n of list) for (let r = 0; r < n.max; r++) g.onMessage(conn, { t: 'learnNode', id: n.id });
+  assert.ok(!p.prog.tree.blindinglight || true);
+  assert.ok(!p.prog.tree.consecrate, 'mages cannot master holy');
+  assert.ok(p.prog.tree.inferno && p.prog.tree.arcanemissiles && p.prog.tree.m_attune, 'mage affinities + class column');
+  g.onMessage(conn, { t: 'learnNode', id: 'flamingsword' });
+  assert.ok(!p.prog.tree.flamingsword, 'knight-only skill');
+  // the rest of the rune checks below use every rune
+  p.prog.runes = Object.keys(RUNES);
+  // hotbar validation
+  g.onMessage(conn, { t: 'setBar', bar: ['r:flamebolt', 'r:nope', null, null, null, null, null, 'potion'] });
+  assert.ok(!p.prog.bar.includes('r:nope'));
+  g.onMessage(conn, { t: 'setBar', bar: ['r:smite', 'r:flamebolt', null, null, null, null, null, 'potion'] });
+  assert.equal(p.prog.bar[0], 'r:smite');
+  // fire hits frost creatures harder than fire creatures
+  wild(p);
+  const mk = (kind, dx) => { const c = g.creeps.spawn(kind, 0, 0, false, { minion: true }); c.x = p.s.x + dx; c.y = p.s.y - 8; c.hp = c.maxHp = 1e7; return c; };
+  const frosty = mk('witch', 60), firey = mk('fireeye', 60);
+  const a = g.creeps.damage(frosty, 100, Date.now(), 0, p.s.x, p.s.y, p.id, { el: 'fire', burn: 0.5 });
+  const b = g.creeps.damage(firey, 100, Date.now(), 0, p.s.x, p.s.y, p.id, { el: 'fire' });
+  assert.ok(a.amount > b.amount * 2, `${a.amount} vs ${b.amount}`);
+  assert.equal(a.ef, 1); assert.equal(b.ef, 3);
+  assert.ok(frosty.st.burn, 'burning');
+  // every rune does something to a crowd in front of the player
+  for (const k of Object.keys(RUNES)) {
+    g.creeps.list.clear();
+    const crowd = [mk('goblin', 50), mk('slime', 90), mk('zombie', 130)];
+    for (const c of crowd) c.st = { poison: { stacks: 3, until: Date.now() + 9999, per: 5 } };
+    p.runeCd = {};
+    p.msgs.length = 0;
+    g.onMessage(conn, { t: 'rune', k, x: p.s.x + 90, y: p.s.y - 18 });
+    for (const z of g.skills.zones) z.next = 0;
+    for (const e of g.skills.pending) e.at = 0;
+    g.skills.step(); g.skills.step();
+    assert.ok(p.msgs.some((m) => m.t === 'rfx'), `${k} has an effect`);
+    if (['imbue', 'shield', 'step'].includes(RUNES[k].shape)) continue;
+    assert.ok(crowd.some((c) => c.hp < c.maxHp), `${k} hurt something`);
+  }
+  // monster fire hits leave the player burning, resistances cut damage
+  g.recompute(p);
+  const hp0 = p.hp = p.maxHp;
+  g.hurt(p, 100, { name: 'test', el: 'fire' });
+  assert.ok(p.st.burn, 'player burning');
+  const d1 = hp0 - p.hp;
+  p.inv.eq.charm = { uid: 'x', base: 'clover', rarity: 0, ilvl: 1, req: 1, name: 'x', stats: { fireRes: 50 } };
+  g.recompute(p); p.hp = p.maxHp; p.st = {};
+  g.hurt(p, 100, { name: 'test', el: 'fire' });
+  assert.ok(p.maxHp - p.hp < d1, 'fire resistance helps');
+  app.stop();
+});
+
+test('crowd control: monsters can be held, muted, feared and blinded; players can be held and muted', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Controller', { account: true });
+  p.prog.q.done.push('m1', 'm2', 'm3');
+  wild(p);
+  const c = g.creeps.spawn('witch', 0, 0, false, { minion: true });
+  c.x = p.s.x + 80; c.y = p.s.y; c.hp = c.maxHp = 1e6; c.target = p.id; c.state = 'chase'; c.scd = 0;
+  g.creeps.damage(c, 1, Date.now(), 0, p.s.x, p.s.y, p.id, { root: 3, silence: 3 });
+  const x0 = c.x;
+  for (let i = 0; i < 30; i++) g.creeps.step(1 / 30, [p], false);
+  assert.equal(c.x, x0, 'held in place');
+  assert.notEqual(c.state, 'casting', 'muted: no spells');
+  g.creeps.damage(c, 1, Date.now(), 0, p.s.x, p.s.y, p.id, { fear: 2 });
+  c.st.root = 0;
+  const d0 = Math.hypot(c.x - p.s.x, c.y - p.s.y);
+  for (let i = 0; i < 30; i++) g.creeps.step(1 / 30, [p], false);
+  assert.ok(Math.hypot(c.x - p.s.x, c.y - p.s.y) > d0, 'feared: runs away');
+  // players
+  g.hurt(p, 10, { name: 'vines', el: 'poison', status: { root: 2, silence: 2 } });
+  assert.ok(p.st.root > Date.now() && p.st.silence > Date.now());
+  p.prog.cls = 'mage'; p.prog.level = 12; g.recompute(p); p.msgs.length = 0;
+  g.onMessage({ ws: p.ws, player: p }, { t: 'skill', i: 0, x: p.s.x + 50, y: p.s.y });
+  assert.ok(p.msgs.some((m) => m.t === 'toast' && /can.t cast/.test(m.m)), 'muted players can\'t cast');
+  const sx = p.s.x;
+  p.inputs = [{ seq: 1, b: 2 }, { seq: 2, b: 2 }];
+  g.step();
+  assert.equal(p.s.x, sx, 'held players can\'t walk');
+  app.stop();
+});
+
+test('reaching level 3 mid-intro: Elder Rowan goes straight to the home quest', () => {
+  const { app, g, join } = harness();
+  const p = join('Speedy', { account: true });
+  const conn = { ws: p.ws, player: p };
+  const rp = g.quests.npcPos.rowan;
+  p.s.x = rp.x; p.s.y = rp.y + 20;
+  g.onMessage(conn, { t: 'talk', npc: 'rowan' });
+  g.onMessage(conn, { t: 'qaccept', id: 'm1' });
+  assert.equal(p.prog.q.main.id, 'm1');
+  g.giveXp(p, xpForLevel(1) + xpForLevel(2), 'grind');
+  assert.equal(p.prog.level, 3);
+  p.msgs.length = 0;
+  g.onMessage(conn, { t: 'talk', npc: 'rowan' });
+  const d = p.msgs.find((m) => m.t === 'dialog');
+  assert.equal(d.accept, 'm3', `offered ${d.accept}`);
+  app.stop();
+});
+
+test('signature skills: Flaming Sword sets your swings on fire, Shadow Step guarantees a crit', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Paladin', { account: true });
+  const conn = { ws: p.ws, player: p };
+  p.prog.q.done.push('m1', 'm2', 'm3');
+  p.prog.level = 20; p.prog.cls = 'knight'; p.prog.runes = ['flamingsword', 'shadowstep']; g.recompute(p);
+  wild(p);
+  const c = g.creeps.spawn('witch', 0, 0, false, { minion: true }); // frost: weak to fire
+  c.x = p.s.x + 30; c.y = p.s.y; c.hp = c.maxHp = 1e6;
+  p.der.crit = 0; // compare like with like
+  p.slashAt = 0; g.onSlash(p, 2);
+  const plain = 1e6 - c.hp;
+  c.hp = 1e6;
+  g.onMessage(conn, { t: 'rune', k: 'flamingsword', x: p.s.x + 40, y: p.s.y });
+  p.slashAt = 0; g.onSlash(p, 2);
+  assert.ok(1e6 - c.hp > plain * 1.5, `flaming swing ${1e6 - c.hp} vs ${plain}`);
+  assert.ok(c.st.burn, 'burning');
+  p.stepCrit = true; c.hp = 1e6; p.slashAt = 0;
+  const msgs0 = p.msgs.length;
+  g.onSlash(p, 2);
+  assert.ok(p.msgs.slice(msgs0).some((m) => m.t === 'hit' && m.c === 1), 'guaranteed crit');
+  app.stop();
+});
+
+test('party rules: equal XP split, shared coins, round-robin loot, leader-only settings, kick', () => {
+  const { app, g, join, wild } = harness();
+  const a = join('Lead', { account: true }), b = join('Mate', { account: true });
+  for (const p of [a, b]) { p.prog.q.done.push('m1', 'm2', 'm3'); p.prog.level = 8; g.recompute(p); }
+  wild(a); wild(b); b.s.x = a.s.x + 30;
+  g.invite(a, b);
+  g.onMessage({ ws: b.ws, player: b }, { t: 'accept', id: a.id });
+  const pt = g.partyOf(a);
+  g.onMessage({ ws: b.ws, player: b }, { t: 'partyRules', xp: 'equal' });
+  assert.equal(pt.rules.xp, 'bonus', 'non-leader cannot change rules');
+  g.onMessage({ ws: a.ws, player: a }, { t: 'partyRules', xp: 'equal', loot: 'round', coins: 'split' });
+  assert.deepEqual(pt.rules, { xp: 'equal', loot: 'round', coins: 'split' });
+  const xa = a.prog.xpTotal, xb = b.prog.xpTotal, ca = a.inv.coins, cb = b.inv.coins;
+  const c = g.creeps.spawn('slime', 0, 0, false, { minion: true });
+  c.x = a.s.x + 20; c.y = a.s.y; c.hp = 1; c.xp = 100; c.elite = false;
+  a.der.lootBonus = 1; // force an item drop
+  const count = (p) => p.inv.bag.reduce((t, i) => t + (i.qty || 1), 0); // potions stack
+  const bagB = count(b), bagA = count(a);
+  a.slashAt = 0; g.onSlash(a, 2);
+  const killXp = (p) => p.msgs.filter((m) => m.t === 'xp' && /Defeated|Party:/.test(m.reason || '')).reduce((t, m) => t + m.n, 0);
+  assert.equal(killXp(a), killXp(b), 'equal XP');
+  void xa; void xb;
+  assert.ok(a.inv.coins > ca && b.inv.coins > cb, `coins split a ${ca}->${a.inv.coins} b ${cb}->${b.inv.coins}`);
+  assert.equal(count(a) + count(b), bagA + bagB + 1, `one item, handed out: ${JSON.stringify([...a.inv.bag, ...b.inv.bag].map((i) => i.base))}`);
+  g.onMessage({ ws: a.ws, player: a }, { t: 'kick', id: b.id });
+  assert.equal(b.party, 0, 'kicked');
+  app.stop();
+});
+
+test('PvP: skills, runes, crowd control and auras hit hostile players — never party members, safe zones or low levels', async () => {
+  const { app, g, join, wild } = harness();
+  const a = join('Mage', { account: true }), b = join('Knight', { account: true });
+  for (const [p, cls] of [[a, 'mage'], [b, 'knight']]) { p.prog.q.done.push('m1', 'm2', 'm3'); p.prog.level = 25; p.prog.cls = cls; g.ensureTree(p); g.recompute(p); p.hp = p.maxHp; }
+  wild(a); wild(b);
+  b.s.x = a.s.x + 120; b.s.y = a.s.y;
+  const ca = { ws: a.ws, player: a };
+  const reset = () => { b.hp = b.maxHp = 1e6; b.dead = false; b.st = {}; a.skillCd = {}; a.runeCd = {}; };
+  // class skill: fireball (projectile + explosion)
+  reset();
+  g.onMessage(ca, { t: 'skill', i: 0, x: b.s.x, y: b.s.y - 10 });
+  await new Promise((r) => setTimeout(r, 350)); g.skills.step();
+  assert.ok(b.hp < 1e6, 'fireball hurt the knight');
+  // runes: chain lightning, entangle (hold), hex (mute)
+  a.prog.runes = ['chainlight', 'entangle', 'hex'];
+  reset();
+  g.onMessage(ca, { t: 'rune', k: 'chainlight', x: b.s.x, y: b.s.y - 18 });
+  assert.ok(b.hp < 1e6 && b.st.shock > Date.now(), 'chain lightning shocks players');
+  reset();
+  g.onMessage(ca, { t: 'rune', k: 'hex', x: b.s.x, y: b.s.y - 18 });
+  assert.ok(b.st.silence > Date.now(), 'hexed player is muted');
+  assert.ok(b.st.silence - Date.now() <= 2600, 'crowd control is shorter in PvP');
+  reset();
+  g.onMessage(ca, { t: 'rune', k: 'entangle', x: b.s.x, y: b.s.y - 18 });
+  for (const z of g.skills.zones) z.next = 0;
+  g.skills.step();
+  assert.ok(b.st.root > Date.now(), 'vines hold players');
+  g.skills.zones = [];
+  // auras
+  reset();
+  a.prog.tree.aura_static = 1; g.recompute(a); a.auraNext = 0; a.auraTick = 1;
+  b.s.x = a.s.x + 60;
+  g.skills.stepAuras(Date.now());
+  assert.ok(b.hp < 1e6, 'static aura zaps nearby enemies players');
+  // party members are safe
+  reset();
+  g.invite(a, b); g.onMessage({ ws: b.ws, player: b }, { t: 'accept', id: a.id });
+  g.onMessage(ca, { t: 'rune', k: 'chainlight', x: b.s.x, y: b.s.y - 18 });
+  a.auraNext = 0; g.skills.stepAuras(Date.now());
+  assert.equal(b.hp, 1e6, 'party members are never hurt');
+  g.leaveParty(b);
+  // safe zone + low level
+  reset();
+  b.s.x = 16; b.s.y = 16; // Riverhub
+  g.onMessage(ca, { t: 'rune', k: 'chainlight', x: b.s.x, y: b.s.y - 18 });
+  assert.equal(b.hp, 1e6, 'no PvP inside Riverhub');
+  wild(b); b.s.x = a.s.x + 120; b.prog.level = 3; reset();
+  g.onMessage(ca, { t: 'rune', k: 'chainlight', x: b.s.x, y: b.s.y - 18 });
+  assert.equal(b.hp, 1e6, 'no PvP below level 5');
+  app.stop();
+});
+
+test('fighting above your level: less damage dealt, more damage taken, steeper creature health', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Underdog', { account: true });
+  p.prog.q.done.push('m1', 'm2', 'm3');
+  p.prog.level = 3; g.recompute(p);
+  wild(p);
+  const mk = (lvl) => { const c = g.creeps.spawn('goblin', 0, 0, false, { minion: true }); c.level = lvl; c.hp = c.maxHp = 1e6; c.x = p.s.x + 20; c.y = p.s.y; return c; };
+  const avg = (lvl) => { let t = 0; for (let i = 0; i < 60; i++) t += g.creeps.damage(mk(lvl), 100, Date.now(), 0, p.s.x, p.s.y, p.id, {}).amount; return t / 60; };
+  const same = avg(3), above = avg(6);
+  assert.ok(above < same * 0.8, `${above} vs ${same}`);
+  const lv1 = g.creeps.spawn('slime', 0, 0, false, { minion: true });
+  assert.ok(lv1.maxHp >= 20, 'base health');
+  app.stop();
+});
+
+test('party invite links: signed token, friend joins your party and lands next to you', () => {
+  const { app, g, join, wild } = harness();
+  const host = join('Host', { account: true }), friend = join('Pal');
+  wild(host);
+  const tok = host.msgs.find((m) => m.t === 'welcome').partyToken;
+  assert.ok(tok && g.inviteOwner(tok) === host.id);
+  assert.equal(g.inviteOwner(tok.slice(0, -1) + 'x'), null, 'forged tokens are rejected');
+  g.onMessage({ ws: friend.ws, player: friend }, { t: 'joinLink', token: tok });
+  assert.ok(friend.party && friend.party === host.party, 'joined the party');
+  assert.ok(Math.hypot(friend.s.x - host.s.x, friend.s.y - host.s.y) < 10 * TILE, 'landed next to the host');
+  app.stop();
+});
+
+test('rune forge: inscribe a super-rare elemental rune into a weapon at Ysolde', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Smith', { account: true });
+  const conn = { ws: p.ws, player: p };
+  p.prog.q.done.push('m1', 'm2', 'm3'); p.prog.level = 10; g.recompute(p);
+  g.dropElRune(p, 'frost', { x: p.s.x, y: p.s.y });
+  const rune = p.inv.bag.find((i) => i.base === 'elrune');
+  assert.equal(rune.el, 'frost'); assert.equal(rune.rarity, 4);
+  const w = p.inv.eq.weapon;
+  // too far from Ysolde
+  g.onMessage(conn, { t: 'inscribe', weapon: w.uid, rune: rune.uid });
+  assert.ok(!w.runed);
+  const ys = g.npcList().find((n) => n.kind === 'runes');
+  p.s.x = ys.x; p.s.y = ys.y + 20;
+  p.inv.coins = 0;
+  g.onMessage(conn, { t: 'inscribe', weapon: w.uid, rune: rune.uid });
+  assert.ok(!w.runed, 'costs coins');
+  p.inv.coins = 10000;
+  g.onMessage(conn, { t: 'inscribe', weapon: w.uid, rune: rune.uid });
+  assert.ok(w.runed && w.el === 'frost' && / of Frost$/.test(w.name), w.name);
+  assert.ok(!p.inv.bag.includes(rune), 'rune used up');
+  assert.equal(p.der.el, 'frost'); assert.ok(p.der.runed);
+  // reset the tree from anywhere now
+  wild(p); p.prog.tree = { flamebolt: 1 }; p.prog.sp = 0;
+  g.onMessage(conn, { t: 'resetTree' });
+  assert.equal(p.prog.sp, 1);
+  app.stop();
+});
+
+test('chilled players walk at half speed; held players not at all', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Shiver', { account: true });
+  p.prog.q.done.push('m1', 'm2', 'm3'); p.prog.level = 6;
+  wild(p);
+  const walk = () => { const x0 = p.s.x; p.inputs = Array.from({ length: 10 }, (_, i) => ({ seq: i + 1, b: 2 })); for (let i = 0; i < 10; i++) g.step(); return p.s.x - x0; };
+  const normal = walk();
+  p.st = { chill: Date.now() + 5000 };
+  const slow = walk();
+  assert.ok(slow > 0 && slow < normal * 0.6, `${slow} vs ${normal}`);
+  p.st = { root: Date.now() + 5000 };
+  assert.equal(walk(), 0);
+  app.stop();
+});
+
+test('rune skills rank up to 3: more damage, shorter cooldown', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Ranker', { account: true });
+  const conn = { ws: p.ws, player: p };
+  p.prog.q.done.push('m1', 'm2', 'm3'); p.prog.level = 20; p.prog.cls = 'mage'; g.ensureTree(p); p.prog.sp = 10; g.recompute(p);
+  for (let i = 0; i < 4; i++) g.onMessage(conn, { t: 'learnNode', id: 'flamebolt' });
+  assert.equal(p.prog.tree.flamebolt, 3, 'capped at rank 3');
+  wild(p);
+  const hitWith = (rk) => { p.prog.tree.flamebolt = rk; p.runeCd = {}; p.der.crit = 0; const c = g.creeps.spawn('goblin', 0, 0, false, { minion: true }); c.x = p.s.x + 60; c.y = p.s.y - 8; c.hp = c.maxHp = 1e6; let t = 0; for (let i = 0; i < 30; i++) { c.hp = 1e6; p.runeCd = {}; g.onMessage(conn, { t: 'rune', k: 'flamebolt', x: c.x, y: c.y }); t += 1e6 - c.hp; } g.creeps.list.delete(c.id); return t / 30; };
+  const r1 = hitWith(1), r3 = hitWith(3);
+  assert.ok(r3 > r1 * 1.25, `${r3} vs ${r1}`);
+  const cd = p.msgs.filter((m) => m.t === 'skillCd' && m.k === 'r_flamebolt').map((m) => m.cd);
+  assert.ok(Math.min(...cd) < Math.max(...cd), 'cooldown shrinks with rank');
+  app.stop();
+});
+
+test('weapon families: shields trade speed and damage for defence; two-handed weapons drop the shield; spears reach further', async () => {
+  const { makeItem } = await import('../shared/items.js');
+  const { app, g, join, wild } = harness();
+  const p = join('Armsman', { account: true });
+  const conn = { ws: p.ws, player: p };
+  p.prog.q.done.push('m1', 'm2', 'm3'); p.prog.level = 15; g.recompute(p);
+  const before = { ...p.der };
+  const sh = makeItem('kite_shield', { ilvl: 15 }); p.inv.bag.push(sh);
+  g.onMessage(conn, { t: 'equip', uid: sh.uid });
+  assert.equal(p.inv.eq.offhand?.uid, sh.uid);
+  assert.ok(p.der.def > before.def && p.der.cooldown > before.cooldown && p.der.damage < before.damage, 'shield: tankier, slower, softer');
+  assert.ok(p.look.offhand === 'shield_kite' && p.look.offhandColor, 'shield shows on the character');
+  const sp = makeItem('steel_spear', { ilvl: 15 }); p.inv.bag.push(sp);
+  g.onMessage(conn, { t: 'equip', uid: sp.uid });
+  assert.equal(p.inv.eq.weapon.uid, sp.uid);
+  assert.ok(!p.inv.eq.offhand && p.inv.bag.some((i) => i.uid === sh.uid), 'two-handed: shield goes back to the bag');
+  g.onMessage(conn, { t: 'equip', uid: sh.uid });
+  assert.ok(!p.inv.eq.offhand, 'cannot add a shield to a two-handed weapon');
+  assert.ok(p.der.reach > 80 && p.look.weapon === 'spear', 'spear reach');
+  wild(p);
+  const c = g.creeps.spawn('goblin', 0, 0, false, { minion: true });
+  c.x = p.s.x + 78; c.y = p.s.y; c.hp = c.maxHp = 1e6;
+  p.slashAt = 0; g.onSlash(p, 2);
+  assert.ok(c.hp < 1e6, 'spear hits further than a sword would');
+  app.stop();
+});

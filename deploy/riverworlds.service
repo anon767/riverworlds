@@ -1,0 +1,21 @@
+[Unit]
+Description=Riverworlds game server (riverworlds.thecout.com)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tom
+Group=tom
+WorkingDirectory=/home/tom/riverworlds-live
+Environment=PORT=8760
+Environment=NODE_ENV=production
+Environment=ADMINS=tom
+Environment=DB=/home/tom/riverworlds/data/world.db
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server/index.js
+Restart=always
+RestartSec=3
+MemoryMax=600M
+
+[Install]
+WantedBy=multi-user.target

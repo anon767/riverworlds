@@ -1,0 +1,1000 @@
+import { TILE, CHUNK, OBJECTS, OBJ_BY_ID, TERRAIN, CATEGORIES, unlockLevel, creepLevelAt } from '/shared/catalog.js';
+import { ClientWorld } from './chunks.js';
+import { objectIcon, terrainIcon } from './sprites.js';
+import { mountCreator, portrait } from './creator.js';
+import { CLASSES, CLASS_LEVEL } from '/shared/classes.js';
+import { zoneAt } from '/shared/bosses.js';
+import { RUNES, EL_ICON, EL_NAME, WHEEL_TEXT, STATUS } from '/shared/elements.js';
+import { BASES } from '/shared/items.js';
+import { itemIcon as itemIconFor } from './rpg.js';
+import { BRANCHES, classNodes, ALL_NODES, AFFINITY, OPEN_TIERS, PATHS, prereqMissing } from '/shared/tree.js';
+import { ELEMENTS } from '/shared/spells.js';
+export const RUNE_ICONS = { flamebolt: '🔥', flamenova: '💥', inferno: '🌋', iceshard: '🔹', glacial: '🧊', frozenorb: '❄️', chainlight: '⚡', thunder: '⛈️', staticfield: '🌀', venomdart: '🎯', plaguecloud: '☁️', toxicburst: '🧪', shadowbolt: '🌑', souldrain: '🩸', smite: '✨', consecrate: '🕯️', entangle: '🌿', hex: '🔇', terror: '😱', blindinglight: '🌞', flamingsword: '🗡️', bulwark: '🛡️', venomblades: '🐍', shadowstep: '👣', arcanemissiles: '✴️', frostarmor: '🧊' };
+const SHAPE_NAME = { imbue: 'Weapon buff', shield: 'Defensive buff', step: 'Teleport', missiles: 'Homing bolts', bolt: 'Single target', pierce: 'Piercing line', chain: 'Chain', nova: 'Area around you', ground: 'Area over time', storm: 'Area strikes', line: 'Line', orb: 'Moving orb', beam: 'Drain', detonate: 'Detonate', smite: 'Targeted strike', field: '% health area' };
+import { SKILL_ICONS } from './skillfx.js';
+
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+export class UI {
+  constructor() {
+    this.game = null;
+    this.chatOpen = false;
+    this.modal = null;
+    this.overUi = false;
+    this.mapT = 0;
+    this.locKey = '';
+    for (const id of ['palette', 'topbar', 'mini', 'chat', 'menu-btn', 'modal-root', 'guest-cta']) {
+      const e = $(id);
+      if (!e) continue;
+      e.addEventListener('pointerenter', () => { this.overUi = true; });
+      e.addEventListener('pointerleave', () => { this.overUi = false; });
+    }
+    const input = $('chat-input');
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { const v = input.value.trim(); if (v && this.onChat) this.onChat(v); this.closeChat(); }
+      if (e.key === 'Escape') this.closeChat();
+    });
+    $('menu-btn').addEventListener('click', () => this.openMenu());
+    $('online').addEventListener('click', () => this.openPlayers());
+    $('guest-cta').addEventListener('click', () => this.openUpgrade());
+  }
+
+  bind(game) { this.game = game; this.buildPalette(); }
+  blocking() { return this.chatOpen || !!this.modal; }
+  pointerOverUi() { return this.overUi; }
+
+  show(v) { $('hud').hidden = !v; }
+
+  reset() {
+    $('chat-log').textContent = '';
+    this.closeModal();
+    this.closeChat();
+    this.showPalette(false);
+  }
+
+  setGuest(g) { $('guest-cta').hidden = !g; }
+
+  // ---- combat & progression ----------------------------------------------
+  setStats(st) {
+    const prevLevel = this.level;
+    this.level = st.level;
+    $('lvl').textContent = st.level;
+    if (prevLevel && st.level > prevLevel) { $('lvl').classList.remove('pop'); void $('lvl').offsetWidth; $('lvl').classList.add('pop'); }
+    const hpf = Math.max(0, st.hp / st.maxHp);
+    $('hp-fill').style.transform = `scaleX(${hpf})`;
+    $('hp-text').textContent = `${st.hp} / ${st.maxHp}`;
+    $('hp-fill').parentElement.classList.toggle('low', hpf < 0.3);
+    $('xp-fill').style.transform = `scaleX(${Math.min(1, st.xp / st.next)})`;
+    $('xp-text').textContent = `${st.xp} / ${st.next} XP`;
+    $('down').hidden = !st.dead;
+    if (st.dead) {
+      const until = performance.now() + st.respawn;
+      clearInterval(this.downT);
+      this.downT = setInterval(() => {
+        const s = Math.max(0, Math.ceil((until - performance.now()) / 1000));
+        $('down-t').textContent = s ? `Waking up in ${s}…` : 'Waking up…';
+        if (!s) clearInterval(this.downT);
+      }, 200);
+    }
+    if (this.game && prevLevel !== st.level) this.updateLocks();
+  }
+
+  xpGain() {
+    const b = $('xp-fill').parentElement;
+    b.classList.add('gain');
+    clearTimeout(this.xpT);
+    this.xpT = setTimeout(() => b.classList.remove('gain'), 250);
+  }
+
+  combo(n) {
+    const c = $('combo');
+    if (n < 2) { c.hidden = true; return; }
+    $('combo-n').textContent = `${n}×`;
+    c.hidden = false;
+    c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump');
+    clearTimeout(this.comboT);
+    this.comboT = setTimeout(() => { c.hidden = true; }, 6000);
+  }
+
+  levelUp(level, unlocks) {
+    const el2 = $('levelup');
+    el2.textContent = '';
+    const isLevel = typeof level === 'number';
+    el2.append(el('div', 't', isLevel ? `LEVEL ${level}!` : level));
+    if (unlocks.length) {
+      const u = el('div', 'u');
+      if (isLevel) u.append(el('em', '', 'Unlocked'));
+      for (const x of unlocks) u.append(el('span', '', x));
+      el2.append(u);
+    }
+    el2.hidden = false;
+    el2.style.animation = 'none'; void el2.offsetWidth; el2.style.animation = '';
+    clearTimeout(this.lvlT);
+    this.lvlT = setTimeout(() => { el2.hidden = true; }, 4200);
+  }
+
+  setBounties(list, streak) {
+    const b = $('bounties');
+    b.textContent = '';
+    const h = el('h4', '', 'Daily bounties');
+    h.append(el('em', '', streak > 1 ? `🔥 ${streak}-day streak` : ''));
+    b.append(h);
+    for (const x of list) {
+      const row = el('div', `b${x.done ? ' done' : ''}`);
+      row.append(el('span', '', `${x.done ? '✔ ' : ''}${x.text}`), el('small', '', `+${x.xp} XP`));
+      const pb = el('div', 'pb');
+      const bar = el('i');
+      bar.style.width = `${Math.round((x.have / x.need) * 100)}%`;
+      pb.append(bar);
+      row.append(pb);
+      b.append(row);
+    }
+    b.hidden = false;
+  }
+
+  hurtFlash() {
+    const f = $('hurt-flash');
+    f.classList.add('on');
+    requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on')));
+  }
+
+  downBy(name) { $('down-by').textContent = `by ${name}`; }
+
+  setParty(leader, list, myId, rules) {
+    this.partyState = { leader, list, myId, rules };
+    const box = $('party');
+    box.textContent = '';
+    if (!list.length) { box.hidden = true; if (this.modal === 'party') this.openParty(); return; }
+    const head = el('div', 'phead', `👥 Party (${list.length}/5)`);
+    box.append(head);
+    for (const [id, name, level, hp, cls, dead] of list) {
+      const r = el('div', `pm${dead ? ' dead' : ''}`);
+      r.append(el('b', '', `${id === leader ? '👑 ' : ''}${cls ? `${CLASSES[cls].icon} ` : ''}${name}`), el('span', '', `Lv ${level}`));
+      const ph = el('div', 'ph'); const i = el('i'); i.style.width = `${hp}%`; ph.append(i); r.append(ph);
+      box.append(r);
+    }
+    box.onclick = () => this.openParty();
+    box.title = 'Party settings';
+    box.hidden = false;
+    if (this.modal === 'party') this.openParty();
+  }
+
+  // Ysolde's rune forge: inscribe a super-rare elemental rune into a weapon
+  openForge() {
+    const g = this.game, inv = g?.rpg?.inv;
+    if (!inv) return;
+    const weapons = [...(inv.eq.weapon ? [{ ...inv.eq.weapon, equipped: true }] : []), ...inv.bag.filter((i) => BASES[i.base]?.slot === 'weapon')];
+    const runes = inv.bag.filter((i) => i.base === 'elrune');
+    this.forgeSel ||= {};
+    if (!weapons.some((w) => w.uid === this.forgeSel.w)) this.forgeSel.w = weapons[0]?.uid;
+    if (!runes.some((r) => r.uid === this.forgeSel.r)) this.forgeSel.r = runes[0]?.uid;
+    const out = [el('h2', '', '💠 Ysolde\u2019s Rune Forge')];
+    out.push(el('p', 'sub', '“Elemental runes are rarer than dragon teeth, traveller. Bring me one and I\u2019ll bind its element into your blade.”'));
+    out.push(el('p', 'tip', 'A runed weapon deals that element\u2019s damage (strong against the element it counters), +10% damage, and inflicts its status far more often. Runes drop very rarely, mostly from world bosses and golden champions.'));
+    const pick = (title, list, key, render) => {
+      const box = el('div', 'forge-col');
+      box.append(el('h3', '', title));
+      if (!list.length) box.append(el('p', 'tip', key === 'r' ? 'No elemental runes yet… keep hunting champions and bosses.' : 'No weapons.'));
+      for (const it of list) {
+        const b = el('button', `forge-item${this.forgeSel[key] === it.uid ? ' sel' : ''}`);
+        b.append(itemIconFor(it), el('span', '', render(it)));
+        b.onclick = () => { this.forgeSel[key] = it.uid; this.openForge(); };
+        box.append(b);
+      }
+      return box;
+    };
+    const cols = el('div', 'forge');
+    cols.append(pick('Weapon', weapons, 'w', (w) => `${w.name}${w.equipped ? ' (equipped)' : ''}${w.runed ? ' 💠' : ''}`), pick('Rune', runes, 'r', (r) => r.name));
+    out.push(cols);
+    const w = weapons.find((x) => x.uid === this.forgeSel.w), r = runes.find((x) => x.uid === this.forgeSel.r);
+    if (w && r) {
+      const cost = 150 + 60 * (w.req || 1);
+      const go = el('button', 'primary', `Inscribe ${EL_ICON[r.el]} ${EL_NAME[r.el]} into ${w.name} — ${cost} 🪙`);
+      go.disabled = inv.coins < cost;
+      if (w.runed) out.push(el('p', 'tip', `This weapon already carries a ${EL_NAME[w.el]} rune. Inscribing replaces it.`));
+      go.onclick = () => this.onInscribe && this.onInscribe(w.uid, r.uid);
+      out.push(go);
+    }
+    this.openModal('forge', out);
+  }
+
+  partyLink() {
+    const g = this.game;
+    return `${location.origin}/?party=${encodeURIComponent(g.partyToken || '')}${g.guest ? '' : `&ref=${encodeURIComponent(g.myName)}`}`;
+  }
+
+  linkBox() {
+    const link = this.partyLink();
+    const box = el('div', 'invite-link');
+    const inp = el('input'); inp.value = link; inp.readOnly = true;
+    inp.onclick = () => inp.select();
+    const cp = el('button', 'primary', 'Copy');
+    cp.onclick = () => { inp.select(); (navigator.clipboard?.writeText(link) || Promise.reject()).then(() => { cp.textContent = 'Copied!'; }).catch(() => { document.execCommand('copy'); cp.textContent = 'Copied!'; }); };
+    box.append(inp, cp);
+    if (navigator.share) { const sh = el('button', '', 'Share'); sh.onclick = () => navigator.share({ title: 'Join my party in Riverworlds', text: 'Come play with me!', url: link }).catch(() => {}); box.append(sh); }
+    return box;
+  }
+
+  // party screen: members, loot/XP rules (leader), invites
+  openParty() {
+    const g = this.game;
+    if (!g) return;
+    const st = this.partyState || { list: [] };
+    const out = [el('h2', '', '👥 Party')];
+    const inParty = st.list.length > 0, lead = st.leader === st.myId;
+    // invite link first: send it to a friend, they open it and land in your party
+    const inv = el('div', 'invite-box');
+    inv.append(el('b', '', '🔗 Invite a friend'), el('p', 'tip', `Send this link to a friend. When they open it they join your party and appear right next to you${g.guest ? '' : '. If they create an account, you get +400 XP when they reach level 5'}.`), this.linkBox());
+    out.push(inv);
+    if (!inParty) out.push(el('p', 'sub', 'Play together: bonus XP for every member nearby, shared coins and fair loot.'));
+    if (inParty) {
+      const ml = el('div', 'plist');
+      for (const [id, name, level, hp, cls, dead] of st.list) {
+        const r = el('div', 'prow');
+        r.append(el('b', '', `${id === st.leader ? '👑 ' : ''}${cls ? `${CLASSES[cls].icon} ` : ''}${name}${id === st.myId ? ' (you)' : ''}`), el('span', '', `Lv ${level} · ${dead ? 'knocked out' : `${hp}% HP`}`));
+        if (lead && id !== st.myId) { const k = el('button', 'ghost', 'Kick'); k.onclick = () => this.onKick && this.onKick(id); r.append(k); }
+        ml.append(r);
+      }
+      out.push(ml);
+      const R = st.rules || {};
+      const opts = [
+        ['xp', 'Experience', [['bonus', 'Killer gets full XP, party gets 60%'], ['equal', 'Split equally (+30%)']]],
+        ['loot', 'Item drops', [['round', 'Round robin'], ['random', 'Random member'], ['ffa', 'Whoever lands the kill']]],
+        ['coins', 'Coins', [['split', 'Split between everyone nearby'], ['own', 'Keep your own']]],
+      ];
+      const rules = el('div', 'prules');
+      for (const [k, label, choices] of opts) {
+        const row = el('label', 'prule');
+        row.append(el('span', '', label));
+        const sel = el('select');
+        for (const [v, t] of choices) { const o = el('option', '', t); o.value = v; if (R[k] === v) o.selected = true; sel.append(o); }
+        sel.disabled = !lead;
+        sel.onchange = () => this.onPartyRules && this.onPartyRules({ ...R, [k]: sel.value });
+        row.append(sel);
+        rules.append(row);
+      }
+      out.push(el('p', 'sub', lead ? 'You lead the party: set the rules.' : 'Only the leader can change the rules.'), rules);
+      out.push(el('p', 'tip', 'Sharing only counts for members within 30 tiles. Party members can never hurt each other; outside Riverhub and claimed land, other players (level 5+) can.'));
+    }
+    // invite players online
+    const others = [...(this.roster?.values() || [])].filter((r) => r.id !== g.myId && !st.list.some((m) => m[0] === r.id));
+    if (others.length) {
+      const il = el('div', 'plist');
+      for (const r of others.slice(0, 12)) {
+        const row = el('div', 'prow');
+        row.append(el('b', '', `${r.cls ? `${CLASSES[r.cls].icon} ` : ''}${r.name}`), el('span', '', `Lv ${r.level || 1}`));
+        const b = el('button', 'primary', 'Invite'); b.onclick = () => { this.onInvite && this.onInvite(r.id); b.disabled = true; b.textContent = 'Invited'; };
+        row.append(b);
+        il.append(row);
+      }
+      out.push(el('h3', '', 'Online now'), il);
+    }
+    if (inParty) { const lv = el('button', 'ghost', 'Leave party'); lv.onclick = () => { this.onLeaveParty && this.onLeaveParty(); this.closeModal(); }; out.push(lv); }
+    this.openModal('party', out);
+  }
+
+  inviteToast(from, name) {
+    const t = el('div', 'toast', `${name} invites you to their party`);
+    const acts = el('span', 'acts');
+    const yes = el('button', '', 'Join'), no = el('button', 'no', 'No');
+    yes.onclick = () => { this.onAccept && this.onAccept(from); t.remove(); };
+    no.onclick = () => t.remove();
+    acts.append(yes, no);
+    t.append(acts);
+    $('toasts').append(t);
+    setTimeout(() => t.remove(), 20000);
+  }
+
+  setQuests(v) {
+    this.questView = v;
+    const box = $('quest');
+    box.textContent = '';
+    const main = v.main;
+    if (main) {
+      box.append(el('div', 'ch', `Chapter ${main.chapter} · ${main.step + 1}/${main.steps}`), el('h4', '', main.title));
+      const o = el('div', 'obj', `${main.text}${main.need > 1 ? `  (${Math.min(main.have, main.need)}/${main.need})` : ''}`);
+      box.append(o);
+      if (main.need > 1) { const pb = el('div', 'pb'); const i = el('i'); i.style.width = `${Math.min(100, (main.have / main.need) * 100)}%`; pb.append(i); box.append(pb); }
+    } else if (v.next) {
+      box.append(el('div', 'ch', `Chapter ${v.chapter}`), el('h4', '', v.next.title));
+      box.append(el('div', 'obj', this.level >= v.next.level ? `Talk to ${v.next.giver}` : `Reach level ${v.next.level}, then see ${v.next.giver}`));
+    } else box.append(el('h4', '', 'The valley is at peace'), el('div', '', 'You finished the story. Side quests remain!'));
+    if (v.classReady) box.append(el('div', 'gate cls', `⭐ Choose a class! Visit Bran (Knight), Ilsa (Ranger) or Moss (Mage).`));
+    if (v.gate && (this.level || 1) >= v.gate) box.append(el('div', 'gate', `⏸ Level capped at ${v.gate} · ${v.banked} XP stored. Claim land & build to unlock it!`));
+    for (const s of v.side) {
+      const d = el('div', 'side', `◇ ${s.title}: ${s.text}${s.need > 1 ? ` (${Math.min(s.have, s.need)}/${s.need})` : ''}`);
+      box.append(d);
+    }
+    box.hidden = false;
+    box.onclick = () => { if (this.onQuestClick) this.onQuestClick(); };
+  }
+
+  // ---- hotbar: 8 slots on keys 1–8; drag skills here from the skill tree ----------------
+  barEntry(e, cls) {
+    if (!e) return null;
+    if (e === 'potion') return { icon: '🧪', name: 'Health Potion', text: 'Drink a potion (also R).', color: '#ff5d6c' };
+    if (e.startsWith('c:')) {
+      const C = CLASSES[cls]; const s = C?.skills[+e.slice(2)];
+      if (!s) return null;
+      return { icon: SKILL_ICONS[s.key] || '✦', name: s.name, text: s.text, color: C.color, level: s.level, cd: { key: s.key, cd: s.cd } };
+    }
+    if (e.startsWith('r:')) {
+      const k = e.slice(2), R = RUNES[k];
+      if (!R) return null;
+      return { icon: RUNE_ICONS[k] || EL_ICON[R.el], name: R.name, text: `${EL_ICON[R.el]} ${EL_NAME[R.el]} · ${R.text}`, color: ELEMENTS[R.el].color, cd: { key: `r_${k}`, cd: R.cd } };
+    }
+    return null;
+  }
+
+  setBar(bar, cls, level) {
+    this.bar = bar; this.barCls = cls;
+    const el0 = $('skillbar');
+    el0.textContent = '';
+    this.skillEls = [];
+    bar.forEach((e, i) => {
+      const E = this.barEntry(e, cls);
+      const b = el('button', `skill${E ? '' : ' empty'}`);
+      b.style.setProperty('--c', E ? E.color : '#d8c8a8');
+      b.append(el('span', 'ico', E ? E.icon : ''), el('kbd', '', `${i + 1}`), el('i', 'cd'));
+      const locked = E?.level && E.level > level;
+      if (locked) { b.classList.add('locked'); b.append(el('small', 'lv', `Lv ${E.level}`)); }
+      b.title = E ? `${E.name} — ${E.text}\n(drag to move · right-click to clear)` : 'Empty: drag a skill here from the skill tree (T)';
+      b.onclick = () => (this.binding ? this.bindTo(i) : E ? this.onBar && this.onBar(i) : this.openTree());
+      b.oncontextmenu = (ev) => { ev.preventDefault(); if (e) { const nb = [...bar]; nb[i] = null; this.onSetBar && this.onSetBar(nb); } };
+      b.draggable = !!E;
+      b.ondragstart = (ev) => { ev.dataTransfer.setData('text/plain', JSON.stringify({ e, from: i })); };
+      b.ondragover = (ev) => { ev.preventDefault(); b.classList.add('drop'); };
+      b.ondragleave = () => b.classList.remove('drop');
+      b.ondrop = (ev) => {
+        ev.preventDefault(); b.classList.remove('drop');
+        let d; try { d = JSON.parse(ev.dataTransfer.getData('text/plain')); } catch { return; }
+        const nb = [...bar];
+        const prevAt = nb.indexOf(d.e);
+        if (d.from != null) nb[d.from] = nb[i];
+        else if (prevAt >= 0) nb[prevAt] = nb[i];
+        nb[i] = d.e;
+        this.onSetBar && this.onSetBar(nb);
+      };
+      el0.append(b);
+      if (E?.cd) this.skillEls.push({ b, s: E.cd });
+    });
+    el0.hidden = false;
+  }
+
+  startBinding(entry, name) {
+    this.closeModal();
+    this.binding = entry;
+    $('skillbar').classList.add('binding');
+    this.toast(`Tap a hotbar slot${this.game?.input?.touch ? '' : ' (or press 1–8)'} to place ${name}.`);
+    clearTimeout(this.bindT);
+    this.bindT = setTimeout(() => this.stopBinding(), 8000);
+  }
+
+  stopBinding() { this.binding = null; $('skillbar').classList.remove('binding'); }
+
+  bindTo(i) {
+    const nb = [...(this.bar || [])];
+    const prev = nb.indexOf(this.binding);
+    if (prev >= 0) nb[prev] = nb[i];
+    nb[i] = this.binding;
+    this.stopBinding();
+    if (this.onSetBar) this.onSetBar(nb);
+  }
+
+  // ---- skill tree -------------------------------------------------------------------------
+  openTree(shop = false, tab = null) {
+    const g = this.game;
+    if (!g) return;
+    const tree = g.tree || {}, sp = g.sp || 0, lvl = this.level || 1;
+    if (tab) this.treeTab = tab;
+    const tabs = [...(g.cls ? ['class'] : []), ...Object.keys(BRANCHES)];
+    if (!tabs.includes(this.treeTab)) this.treeTab = tabs[0];
+    const cur = this.treeTab;
+    const wrap = el('div', 'skilltree');
+    const head = el('div', 'treehead');
+    head.append(el('div', 'sp', `${sp} skill point${sp === 1 ? '' : 's'}`), el('div', 'tip', `1 point per level. Tap a glowing skill to learn it; tap a learned skill to put it on your hotbar. Everyone can learn the first ${OPEN_TIERS} rows of every element; ${g.cls ? `as a ${CLASSES[g.cls].name} you can master the ★ elements.` : 'pick a class at level 10 to master its elements.'}`));
+    if (Object.keys(tree).length) {
+      const cost = 25 * lvl;
+      const rb = el('button', 'ghost', `Reset tree (${cost} 🪙)`);
+      rb.onclick = () => { if (rb.dataset.sure) this.onResetTree && this.onResetTree(); else { rb.dataset.sure = 1; rb.textContent = 'Really reset? Tap again'; } };
+      head.append(rb);
+    }
+    wrap.append(head);
+    // tabs
+    const tb = el('div', 'ttabs');
+    for (const k of tabs) {
+      const color = k === 'class' ? CLASSES[g.cls].color : ELEMENTS[k].color;
+      const nodes = k === 'class' ? classNodes(g.cls) : BRANCHES[k];
+      const learned = nodes.reduce((a, n) => a + (tree[n.id] || 0), 0);
+      const t = el('button', `ttab${k === cur ? ' on' : ''}`, `${k === 'class' ? `${CLASSES[g.cls].icon} ${CLASSES[g.cls].name}` : `${EL_ICON[k]} ${EL_NAME[k]}`}${k !== 'class' && (AFFINITY[g.cls] || []).includes(k) ? ' ★' : ''}${learned ? ` · ${learned}` : ''}`);
+      t.style.setProperty('--c', color);
+      t.onclick = () => this.openTree(shop, k);
+      tb.append(t);
+    }
+    wrap.append(tb);
+    // the tree itself
+    const isClass = cur === 'class';
+    const color = isClass ? CLASSES[g.cls].color : ELEMENTS[cur].color;
+    const nodes = isClass ? classNodes(g.cls) : BRANCHES[cur].map((n) => ({ ...n, br: cur }));
+    const area = el('div', 'tarea');
+    area.style.setProperty('--c', color);
+    const labels = isClass ? ['Class skills', 'Auras', 'Signature'] : [PATHS[cur][0], 'Root & capstone', PATHS[cur][1]];
+    labels.forEach((l, c) => { const d = el('div', 'tpath', l); d.style.gridColumn = `${c + 1}`; area.append(d); });
+    if (!isClass) { const w = el('div', 'tpath wheelhint', WHEEL_TEXT.find((t) => t.startsWith(EL_ICON[cur])) || WHEEL_TEXT[4]); area.append(w); }
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.classList.add('tlines');
+    area.append(svg);
+    const byId = {};
+    for (const n of nodes) {
+      const r = tree[n.id] || 0;
+      const missing = prereqMissing(tree, n);
+      const gated = !isClass && n.row > OPEN_TIERS && !(AFFINITY[g.cls] || []).includes(cur);
+      const avail = sp > 0 && r < n.max && lvl >= n.level && !missing && !gated;
+      const entry = n.kind === 'rune' && r ? `r:${n.rune}` : n.kind === 'class' && lvl >= n.level ? `c:${n.skill}` : null;
+      const node = el('button', `tnode ${n.kind}${r ? ' has' : ''}${avail ? ' avail' : ''}${lvl < n.level || missing ? ' locked' : ''}${gated && !r ? ' gated' : ''}`);
+      node.style.gridRow = `${n.row + 1}`; node.style.gridColumn = `${n.col + 1}`;
+      const icon = n.kind === 'rune' ? RUNE_ICONS[n.rune] : n.kind === 'class' ? SKILL_ICONS[CLASSES[g.cls]?.skills[n.skill]?.key] : n.icon;
+      const status = gated && !r ? (g.cls ? '🔒 other classes' : '🔒 needs a class') : !r && n.kind === 'rune' ? `Lv ${n.level}` : n.max > 1 ? `${n.kind !== 'passive' ? 'Rank ' : ''}${r}/${n.max}` : r ? 'Learned' : `Lv ${n.level}`;
+      node.append(el('span', 'ico', icon || '✦'), el('b', '', n.name), el('small', '', status));
+      if (n.kind === 'passive') node.append(el('i', 'kind', 'passive'));
+      // learned active skills: a small button to put them on the hotbar (tapping the node itself ranks it up)
+      if (entry) { const bb = el('span', 'tbind', '＋ bar'); bb.title = 'Put on your hotbar'; bb.onclick = (ev) => { ev.stopPropagation(); this.startBinding(entry, n.name); }; node.append(bb); }
+      node.title = `${n.name}${n.kind === 'rune' ? ` (${SHAPE_NAME[RUNES[n.rune].shape]}, ${RUNES[n.rune].cd}s)` : ''}\n${n.text}\nNeeds level ${n.level}.${missing ? `\n${missing}` : ''}`;
+      node.onclick = () => {
+        if (entry && (r >= n.max || !avail)) { this.startBinding(entry, n.name); return; }
+        if (!avail) { this.toast(gated ? `${n.name}: your class can't go this deep here.` : missing || (lvl < n.level ? `${n.name} needs level ${n.level}.` : sp < 1 ? 'No skill points left.' : 'Maxed.'), true); return; }
+        if (this.onLearnNode) this.onLearnNode(n.id);
+      };
+      if (entry) { node.draggable = true; node.ondragstart = (ev) => ev.dataTransfer.setData('text/plain', JSON.stringify({ e: entry })); node.classList.add('drag'); }
+      area.append(node);
+      byId[n.id] = { node, r };
+    }
+    wrap.append(area);
+    // connector lines between prerequisites, drawn once the grid has laid out
+    const draw = () => {
+      if (!area.isConnected) return;
+      // layout offsets (not screen rects): unaffected by the dialog's open animation
+      svg.setAttribute('width', area.clientWidth); svg.setAttribute('height', area.clientHeight);
+      svg.textContent = '';
+      for (const n of nodes) for (const pid of [...(n.req || []), ...(n.any || [])]) {
+        const a = byId[pid], b = byId[n.id];
+        if (!a || !b) continue;
+        const A = a.node, B = b.node;
+        const x1 = A.offsetLeft + A.offsetWidth / 2, y1 = A.offsetTop + A.offsetHeight, x2 = B.offsetLeft + B.offsetWidth / 2, y2 = B.offsetTop;
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        const my = (y1 + y2) / 2;
+        path.setAttribute('d', `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`);
+        path.setAttribute('class', a.r ? (b.r ? 'on' : 'next') : 'off');
+        if (n.any?.includes(pid)) path.setAttribute('stroke-dasharray', a.r ? '' : '5 5');
+        svg.append(path);
+      }
+    };
+    this.openModal('tree', [el('h2', '', '📖 Skill tree'), wrap]);
+    $('modal-root').querySelector('.card').classList.add('wide', 'treecard');
+    requestAnimationFrame(() => requestAnimationFrame(draw));
+    setTimeout(draw, 400);
+    if (window.ResizeObserver) new ResizeObserver(draw).observe(area);
+    this.treeShop = shop;
+  }
+
+
+  setStatus(st) {
+    const box = $('status');
+    box.textContent = '';
+    const keys = ['burn', 'poison', 'chill', 'shock', 'curse', 'root', 'freeze', 'silence', 'blind'];
+    this.pst = st;
+    for (const k of keys) {
+      if (!st[k]) continue;
+      const S = STATUS[k];
+      const d = el('div', `sti ${k}`);
+      d.append(el('span', '', S.icon), el('b', '', `${Math.ceil(st[k] / 1000)}`));
+      if (k === 'poison' && st.stacks > 1) d.append(el('i', '', `×${st.stacks}`));
+      d.title = `${S.name}: ${S.text}`;
+      box.append(d);
+    }
+    box.hidden = !box.children.length;
+    // count down locally
+    clearInterval(this.stT);
+    if (box.children.length) this.stT = setInterval(() => {
+      let any = false;
+      for (const k of keys) if (st[k]) { st[k] -= 250; if (st[k] <= 0) delete st[k]; else any = true; }
+      if (!any) { clearInterval(this.stT); box.hidden = true; return; }
+      this.setStatusQuiet(st);
+    }, 250);
+  }
+
+  setStatusQuiet(st) {
+    for (const d of $('status').children) {
+      const k = d.classList[1];
+      if (!st[k]) d.remove(); else d.querySelector('b').textContent = `${Math.ceil(st[k] / 1000)}`;
+    }
+  }
+
+
+  tickSkills(cds) {
+    if (!this.skillEls) return;
+    const now = performance.now();
+    for (const { b, s } of this.skillEls) {
+      const left = (cds[s.key] || 0) - now;
+      const cd = b.querySelector('.cd');
+      if (left > 0) {
+        const frac = Math.min(1, left / (s.cd * 1000));
+        cd.style.background = `conic-gradient(rgba(30,20,40,.65) ${frac * 360}deg, transparent 0)`;
+        cd.textContent = left > 1000 ? Math.ceil(left / 1000) : '';
+        b.classList.add('cooling'); b.dataset.was = '1';
+      } else if (b.dataset.was) {
+        delete b.dataset.was; cd.style.background = ''; cd.textContent = '';
+        b.classList.remove('cooling'); b.classList.remove('ready'); void b.offsetWidth; b.classList.add('ready');
+      }
+    }
+  }
+
+  classCard(cls, onPick) {
+    const C = CLASSES[cls];
+    const out = [];
+    const head = el('div', 'clshead');
+    head.style.setProperty('--c', C.color);
+    head.append(el('span', 'ico', C.icon), el('h2', '', `The ${C.name}`));
+    out.push(head, el('p', 'clsblurb', C.blurb));
+    out.push(el('div', 'clspass', `Passive: ${C.passive.text}`));
+    for (const s of C.skills) {
+      const r = el('div', 'clsskill');
+      r.append(el('span', 'ico', SKILL_ICONS[s.key]), el('b', '', s.name), el('small', '', `Lv ${s.level}`), el('div', '', s.text));
+      out.push(r);
+    }
+    out.push(el('div', 'clsgear', `Exclusive gear: ${C.gear}`));
+    out.push(el('p', 'tip', 'Your class is permanent. Choose the one that feels like you!'));
+    const go = el('button', 'primary', `Become a ${C.name}`);
+    go.style.background = C.color;
+    go.onclick = () => { onPick(cls); this.closeModal(); };
+    const back = el('button', 'ghost', 'Not yet');
+    back.onclick = () => this.closeModal();
+    out.push(go, back);
+    this.openModal('class', out);
+    $('modal-root').querySelector('.card').classList.add('clscard');
+  }
+
+  flashQuest() { const b = $('quest'); b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); }
+
+  dialog(d, look, onAccept, onClass, voice = null) {
+    const who = el('div', 'who');
+    who.append(portrait(look, 64));
+    const nm = el('div', '');
+    nm.append(el('small', '', d.chapter ? `Chapter ${d.chapter}` : d.side ? 'Side quest' : ''), el('b', '', d.name || ''));
+    who.append(nm);
+    const lines = el('div', '');
+    const out = [who];
+    if (d.title && d.title !== d.name) out.push(el('h2', '', d.title));
+    out.push(lines);
+    const rew = d.reward && (d.accept || d.reward.xp || d.reward.coins) ? el('div', 'rew', `Reward: ${[d.reward.xp ? `${d.reward.xp} XP` : '', d.reward.coins ? `${d.reward.coins} 🪙` : '', d.reward.item ? 'an item' : '', d.reward.title ? `the title “${d.reward.title}”` : ''].filter(Boolean).join(' · ')}`) : null;
+    if (rew) out.push(rew);
+    if (d.accept) { const a = el('button', 'primary', d.side ? 'Accept' : 'I\u2019ll do it'); a.onclick = () => { onAccept(d.accept); this.closeModal(); }; out.push(a); }
+    if (d.classOffer && onClass) {
+      const C = CLASSES[d.classOffer];
+      const c = el('button', 'classbtn', `${C.icon} Learn the way of the ${C.name}…`);
+      c.style.background = C.color;
+      c.onclick = () => this.classCard(d.classOffer, onClass);
+      out.push(c);
+    }
+    const close = el('button', 'ghost', d.accept ? 'Not now' : 'Goodbye');
+    close.onclick = () => this.closeModal();
+    out.push(close);
+    this.openModal('dialog', out);
+    $('modal-root').querySelector('.card').classList.add('dialog');
+    // typewriter, one line after another
+    let i = 0;
+    const next = () => {
+      if (i >= d.lines.length || this.modal !== 'dialog') return;
+      const p = el('p', 'line');
+      lines.append(p);
+      const text = d.lines[i++];
+      let k = 0;
+      const tick = () => {
+        if (this.modal !== 'dialog') return;
+        k += 1;
+        p.textContent = text.slice(0, k);
+        const ch = text[k - 1];
+        // one blip per syllable-ish, never faster than every 75 ms
+        const tnow = performance.now();
+        if (voice && this.onBlip && ch && /[a-z]/i.test(ch) && (!/[a-z]/i.test(text[k - 2] || '') || k % 3 === 0) && tnow - (this.lastBlip || 0) > 75) { this.lastBlip = tnow; this.onBlip(ch, voice); }
+        if (k < text.length) setTimeout(tick, /[.,!?…]/.test(ch) ? 120 : 26); else setTimeout(next, 260);
+      };
+      tick();
+    };
+    next();
+  }
+
+  updateLocks() {
+    for (const it of document.querySelectorAll('#pal-grid .item')) {
+      if (it.dataset.layer !== 'o') continue;
+      const lv = Math.max(3, unlockLevel(OBJ_BY_ID[Number(it.dataset.id)]));
+      const locked = lv > (this.level || 1) && !(this.game && this.game.admin);
+      it.classList.toggle('locked', locked);
+      it.dataset.lv = `Lv ${lv}`;
+      it.title = `${OBJ_BY_ID[Number(it.dataset.id)].name}${locked ? ` (unlocks at level ${lv})` : ''}`;
+    }
+  }
+
+  // ---- HUD ------------------------------------------------------------------
+  frame({ x, y, day, rtt, world }) {
+    const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
+    const h = Math.floor(day.hour), m = Math.floor((day.hour % 1) * 60 / 10) * 10;
+    const clock = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    const icon = day.night > 0.5 ? '☾' : day.dusk > 0.4 ? '◐' : '☀';
+    const k = `${tx},${ty},${clock},${Math.round(rtt / 10)}`;
+    if (k !== this.locKey) {
+      this.locKey = k;
+      $('coords').textContent = `${tx}, ${ty}`;
+      $('clock').textContent = `${icon} ${clock}`;
+      $('ping').textContent = rtt ? `${Math.round(rtt)} ms` : '';
+      this.updateLocation(tx, ty);
+    }
+    this.mapT -= 1;
+    if (this.mapT <= 0) { this.mapT = 20; this.drawMinimap(world, x, y); }
+  }
+
+  updateLocation(tx, ty) {
+    if (tx == null) { if (!this.lastTile) return; [tx, ty] = this.lastTile; }
+    this.lastTile = [tx, ty];
+    const g = this.game;
+    if (!g) return;
+    const owner = g.claimAt(Math.floor(tx / CHUNK), Math.floor(ty / CHUNK));
+    const loc = $('location');
+    loc.className = 'loc';
+    if (owner === 'protected') { loc.textContent = 'Riverhub'; loc.classList.add('hub'); } else if (owner) {
+      loc.textContent = owner === g.myName ? 'Your land' : `${owner}'s land`;
+      loc.classList.add(owner === g.myName ? 'mine' : 'theirs');
+    } else {
+      const pvp = (this.level || 1) >= 5;
+      loc.textContent = pvp ? `${zoneAt(tx, ty)} · ⚔ PvP` : zoneAt(tx, ty);
+      if (pvp) loc.classList.add('pvp');
+    }
+    const pvpNow = !owner && (this.level || 1) >= 5;
+    if (this.pvpNow !== undefined && pvpNow !== this.pvpNow) this.toast(pvpNow ? '⚔ PvP area: players outside your party can attack you here.' : '🕊 Safe ground: no player fights here.', pvpNow);
+    this.pvpNow = pvpNow;
+    const zone = owner === 'protected' ? 'Riverhub' : zoneAt(tx, ty);
+    if (zone !== this.zone) {
+      const first = this.zone == null;
+      this.zone = zone;
+      if (!first) this.zoneBanner(zone, owner === 'protected' ? 'Safe haven' : `Creatures level ${creepLevelAt(tx, ty)}–${creepLevelAt(tx, ty) + 1}`);
+    }
+  }
+
+  openBosses() {
+    const g = this.game;
+    if (!g) return;
+    const rows = el('div', 'bosslist');
+    const me = g.me;
+    for (const b of g.bossList) {
+      const r = el('div', `brow${b.alive ? ' alive' : ''}`);
+      const dist = Math.round(Math.hypot(b.x * TILE - me.x, b.y * TILE - me.y) / TILE);
+      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+      const dir = dirs[Math.round(((Math.atan2(b.x * TILE - me.x, -(b.y * TILE - me.y)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+      const kills = g.bossKills?.[b.key] || 0;
+      const info = el('div', 'bi');
+      info.append(el('b', '', b.name), el('small', '', `Lv ${b.level} · ${b.zone} · ${dist}m ${dir}${kills ? ` · defeated ×${kills}` : ''}`));
+      r.append(el('span', 'bico', b.alive ? '☠️' : '💤'), info, el('span', 'bst', b.alive ? 'Awake' : b.respawnIn ? `${Math.ceil(b.respawnIn / 60)} min` : 'Sleeping'));
+      const tr = el('button', g.trackBoss === b.key ? 'primary' : '', g.trackBoss === b.key ? 'Tracking' : 'Track');
+      tr.onclick = () => { g.trackBoss = g.trackBoss === b.key ? null : b.key; this.openBosses(); };
+      r.append(tr);
+      rows.append(r);
+    }
+    this.openModal('bosses', [el('h2', '', 'World bosses'), el('p', 'tip', 'Bosses wake when someone comes near their lair. Everyone who fights shares the loot, and the first victory gives a unique legendary and a title.'), rows]);
+  }
+
+  zoneBanner(name, sub) {
+    const b = $('zone');
+    b.textContent = '';
+    b.append(el('div', 'zn', name), el('div', 'zs', sub));
+    b.hidden = false;
+    b.style.animation = 'none'; void b.offsetWidth; b.style.animation = '';
+    clearTimeout(this.zoneT);
+    this.zoneT = setTimeout(() => { b.hidden = true; }, 3200);
+  }
+
+  // big health bar while a world boss is close
+  setBoss(c, info) {
+    const bar = $('bossbar');
+    if (!c) { bar.hidden = true; this.bossId = null; return; }
+    if (this.bossId !== c.id) {
+      this.bossId = c.id;
+      bar.textContent = '';
+      bar.append(el('div', 'bn', `${info.name}`), el('div', 'bl', `Level ${info.level} world boss`));
+      const hp = el('div', 'bhp'); const i = el('i'); const tx = el('span'); hp.append(i, tx); bar.append(hp);
+      bar.append(el('div', 'bshout'));
+      bar.hidden = false;
+    }
+    bar.querySelector('.bhp i').style.width = `${c.hp}%`;
+    bar.querySelector('.bhp span').textContent = `${c.hp.toFixed(1)}%`;
+  }
+
+  bossShout(name, text) {
+    const s = document.querySelector('#bossbar .bshout');
+    const t = this.toast(`${name}: “${text}”`, true);
+    if (s) { s.textContent = `“${text}”`; s.classList.remove('show'); void s.offsetWidth; s.classList.add('show'); }
+    void t;
+  }
+
+  drawMinimap(world, x, y) {
+    const c = $('minimap');
+    const g = c.getContext('2d');
+    const R = 48; // tiles each side
+    const img = g.createImageData(R * 2, R * 2);
+    const tx0 = Math.floor(x / TILE) - R, ty0 = Math.floor(y / TILE) - R;
+    const cols = {};
+    for (let j = 0; j < R * 2; j++) for (let i = 0; i < R * 2; i++) {
+      const t = world.tile(tx0 + i, ty0 + j);
+      let col = [24, 30, 40];
+      if (t) {
+        const hex = ClientWorld.mapColor(t.g);
+        col = cols[hex] ||= [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+        if (t.o) { const d = OBJ_BY_ID[t.o]; col = d.cat === 'nature' ? (d.solid ? [46, 100, 52] : col) : d.cat === 'buildings' ? [176, 92, 76] : d.cat === 'rocks' ? [140, 140, 150] : [240, 230, 210]; }
+      }
+      const p = (j * R * 2 + i) * 4;
+      img.data[p] = col[0]; img.data[p + 1] = col[1]; img.data[p + 2] = col[2]; img.data[p + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    // other players
+    if (this.game) {
+      for (const s of this.game.snaps.length ? [this.game.snaps[this.game.snaps.length - 1]] : []) {
+        for (const [, p] of s.players) {
+          const px = Math.floor(p[1] / TILE) - tx0, py = Math.floor(p[2] / TILE) - ty0;
+          g.fillStyle = '#ffffff'; g.fillRect(px - 1, py - 1, 3, 3);
+        }
+      }
+    }
+    // quest objectives and NPCs
+    if (this.game) {
+      const blink = Math.floor(performance.now() / 400) % 2;
+      for (const m of this.game.markers()) {
+        let px = m.x - tx0, py = m.y - ty0;
+        px = Math.max(2, Math.min(R * 2 - 3, px)); py = Math.max(2, Math.min(R * 2 - 3, py));
+        g.fillStyle = blink ? (m.main ? '#ffd23f' : '#9fe6ff') : '#3e2731';
+        g.fillRect(px - 2, py - 2, 5, 5);
+      }
+      for (const b of this.game.bossList || []) {
+        let px = Math.round(b.x) - tx0, py = Math.round(b.y) - ty0;
+        const off = px < 0 || py < 0 || px >= R * 2 || py >= R * 2;
+        if (off) continue;
+        g.fillStyle = '#3e2731'; g.fillRect(px - 3, py - 3, 7, 7);
+        g.fillStyle = b.alive ? '#ff4f5f' : '#9a8a8a'; g.fillRect(px - 2, py - 2, 5, 5);
+        g.fillStyle = '#fff'; g.fillRect(px - 1, py - 1, 1, 1); g.fillRect(px + 1, py - 1, 1, 1);
+      }
+      for (const n of this.game.npcs) {
+        if (n.kind !== 'wanderer') continue;
+        const px = Math.floor(n.x / TILE) - tx0, py = Math.floor(n.y / TILE) - ty0;
+        if (px < 0 || py < 0 || px >= R * 2 || py >= R * 2) continue;
+        g.fillStyle = '#ff9a3c'; g.fillRect(px - 2, py - 2, 5, 5);
+      }
+    }
+    g.fillStyle = '#ff5d8f';
+    g.fillRect(R - 1, R - 1, 3, 3);
+  }
+
+  setRoster(roster, myId) {
+    this.roster = roster;
+    if (this.modal === 'party') this.openParty();
+    $('online-count').textContent = roster.size;
+    const me = roster.get(myId);
+    if (me) {
+      const holder = $('me-avatar');
+      holder.textContent = '';
+      holder.append(portrait(me.look, 40));
+      $('me-name').textContent = me.name;
+      $('me-badge').textContent = me.admin ? 'admin' : me.guest ? 'guest' : '';
+      this.setGuest(me.guest);
+    }
+    if (this.modal === 'players') this.openPlayers();
+  }
+
+  // ---- chat -----------------------------------------------------------------
+  chat(name, text, action, mine) {
+    const row = el('div', `msg${mine ? ' mine' : ''}`);
+    if (action) row.append(el('i', '', `${name} ${text}`));
+    else { row.append(el('b', '', `${name}: `)); row.append(el('span', '', text)); }
+    this.pushLog(row);
+  }
+  sys(text) { this.pushLog(el('div', 'msg sys', text)); }
+  pushLog(row) {
+    const log = $('chat-log');
+    log.append(row);
+    while (log.children.length > 40) log.firstChild.remove();
+    log.scrollTop = log.scrollHeight;
+    setTimeout(() => row.classList.add('old'), 12000);
+  }
+  openChat(prefill = '') {
+    this.chatOpen = true;
+    $('chat').classList.add('open');
+    const i = $('chat-input');
+    i.value = prefill;
+    i.focus();
+  }
+  closeChat() { this.chatOpen = false; $('chat').classList.remove('open'); $('chat-input').blur(); }
+
+  toast(text, bad = false, color = null) {
+    const t = el('div', `toast${bad ? ' bad' : ''}`, text);
+    if (color) { t.style.borderColor = color; t.style.boxShadow = `0 4px 0 rgba(62,39,49,.55), 0 0 18px ${color}`; }
+    $('toasts').append(t);
+    while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
+    setTimeout(() => t.classList.add('out'), 3200);
+    setTimeout(() => t.remove(), 3700);
+  }
+
+  // ---- palette ----------------------------------------------------------------
+  buildPalette() {
+    const tabs = $('pal-tabs');
+    const grid = $('pal-grid');
+    tabs.textContent = '';
+    this.tab = this.tab || 'nature';
+    for (const cat of CATEGORIES) {
+      const b = el('button', `tab${cat.key === this.tab ? ' on' : ''}`, cat.name);
+      b.addEventListener('click', () => { this.tab = cat.key; this.buildPalette(); });
+      tabs.append(b);
+    }
+    grid.textContent = '';
+    const items = this.tab === 'terrain'
+      ? TERRAIN.map((t) => ({ layer: 'g', id: t.id, name: t.name, icon: terrainIcon(t.id) }))
+      : OBJECTS.filter((o) => o.cat === this.tab).map((o) => ({ layer: 'o', id: o.id, name: o.name, icon: objectIcon(o) }));
+    for (const it of items) {
+      const b = el('button', 'item');
+      b.title = it.name;
+      b.dataset.layer = it.layer;
+      b.dataset.id = it.id;
+      const c = document.createElement('canvas');
+      c.width = c.height = 48;
+      c.className = 'pix';
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      const s = it.icon.width <= 32 ? 1.5 : 1;
+      g.drawImage(it.icon, (48 - it.icon.width * s) / 2, (48 - it.icon.height * s) / 2, it.icon.width * s, it.icon.height * s);
+      b.append(c);
+      b.addEventListener('click', () => this.game.select(it.layer, it.id));
+      grid.append(b);
+    }
+    for (const [id, tool] of [['tool-paint', 'paint'], ['tool-erase', 'erase']]) $(id).onclick = () => this.game.setTool(tool);
+    $('tool-pick').onclick = () => this.toast('Alt-click (or Q) a tile to pick it up');
+    $('tool-undo').onclick = () => this.game.undo();
+    $('tool-claim').onclick = () => this.onChat && this.onChat('/claim');
+    for (const s of [1, 2, 3]) $(`size-${s}`).onclick = () => this.game.setSize(s);
+    $('pal-close').onclick = () => this.game.toggleBuild(false);
+    if (this.game) this.updatePalette(this.game.build);
+    this.updateLocks();
+  }
+
+  updatePalette(b, follow = false) {
+    for (const it of document.querySelectorAll('#pal-grid .item')) {
+      it.classList.toggle('on', b.tool === 'paint' && it.dataset.layer === b.sel.layer && Number(it.dataset.id) === b.sel.id);
+    }
+    $('tool-paint').classList.toggle('on', b.tool === 'paint');
+    $('tool-erase').classList.toggle('on', b.tool === 'erase');
+    for (const s of [1, 2, 3]) $(`size-${s}`).classList.toggle('on', b.size === s);
+    $('sizes').hidden = b.sel.layer !== 'g';
+    const name = b.tool === 'erase' ? 'Eraser — click objects to remove them' : (b.sel.layer === 'g' ? TERRAIN[b.sel.id].name : OBJ_BY_ID[b.sel.id].name);
+    $('pal-sel').textContent = name;
+    const wantTab = b.sel.layer === 'g' ? 'terrain' : OBJ_BY_ID[b.sel.id]?.cat;
+    if (follow && wantTab && wantTab !== this.tab && b.tool === 'paint') { this.tab = wantTab; this.buildPalette(); }
+  }
+
+  showPalette(v) {
+    $('palette').hidden = !v;
+    if (v && (this.level || 1) < 3 && !(this.game && this.game.admin)) this.toast('Building unlocks at level 3 — Elder Rowan will show you how.', true);
+    $('hint').hidden = v;
+    document.body.classList.toggle('building', v);
+    if (!v) this.overUi = false;
+  }
+
+  // ---- modals ---------------------------------------------------------------
+  openModal(name, content) {
+    this.modal = name;
+    const root = $('modal-root');
+    root.textContent = '';
+    const card = el('div', 'card');
+    card.append(...content);
+    root.append(card);
+    root.hidden = false;
+    root.onclick = (e) => { if (e.target === root) this.closeModal(); };
+    const first = card.querySelector('input, button');
+    if (first) setTimeout(() => first.focus(), 30);
+  }
+
+  closeModal() {
+    this.modal = null;
+    $('modal-root').hidden = true;
+    this.overUi = false;
+    if (this.promptResolve) { this.promptResolve(null); this.promptResolve = null; }
+  }
+
+  prompt(title, max, placeholder) {
+    return new Promise((resolve) => {
+      this.promptResolve = resolve;
+      const input = el('input');
+      input.maxLength = max;
+      input.placeholder = placeholder;
+      const ok = el('button', 'primary', 'Place');
+      const done = () => { const v = input.value.trim(); this.promptResolve = null; this.closeModal(); resolve(v || null); };
+      ok.onclick = done;
+      input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') done(); if (e.key === 'Escape') this.closeModal(); });
+      this.openModal('prompt', [el('h2', '', title), input, el('div', 'row', null), ok]);
+    });
+  }
+
+  openWaystones(list, onPick) {
+    const items = list.map((w) => {
+      const b = el('button', 'way');
+      b.append(el('b', '', w.name), el('small', '', `${w.x}, ${w.y} · ${w.owner}`));
+      b.onclick = () => { this.closeModal(); onPick(w); };
+      return b;
+    });
+    this.openModal('ways', [el('h2', '', 'Waystones'), el('p', 'sub', 'Step through to any waystone in the world.'), el('div', 'list', null), ...items]);
+  }
+
+  openPlayers() {
+    const g = this.game;
+    const rows = [...g.roster.values()].map((p) => {
+      const r = el('div', 'player');
+      r.append(portrait(p.look, 28), el('b', '', p.name), el('span', 'badge', `Lv ${p.level || 1}`));
+      if (p.admin) r.append(el('em', 'badge gold', 'admin'));
+      else if (p.guest) r.append(el('em', 'badge', 'guest'));
+      if (p.id !== g.myId && (!p.party || p.party !== g.roster.get(g.myId)?.party)) {
+        const inv = el('button', '', 'Invite');
+        inv.onclick = () => { this.onInvite && this.onInvite(p.id); inv.disabled = true; inv.textContent = 'Invited'; };
+        r.append(inv);
+      }
+      return r;
+    });
+    this.openModal('players', [el('h2', '', `Online (${g.roster.size})`), ...rows]);
+  }
+
+  openMenu() {
+    const g = this.game;
+    const grid = el('div', '');
+    let pending = null;
+    mountCreator(grid, g.look, (look) => {
+      clearTimeout(pending);
+      pending = setTimeout(() => this.onLook && this.onLook(look), 250);
+    }, { classic: g.classic, outfit: false });
+    const vol = el('input');
+    vol.type = 'range'; vol.min = 0; vol.max = 1; vol.step = 0.05; vol.value = this.volume ?? 0.6;
+    vol.oninput = () => this.onVolume && this.onVolume(Number(vol.value));
+    const volRow = el('label', 'vol', 'Sounds ');
+    volRow.append(vol);
+    const mus = el('input');
+    mus.type = 'range'; mus.min = 0; mus.max = 1; mus.step = 0.05; mus.value = this.music ?? 0.35;
+    mus.oninput = () => this.onMusic && this.onMusic(Number(mus.value));
+    const musRow = el('label', 'vol', 'Lo-fi music ');
+    musRow.append(mus);
+    const help = el('div', 'help');
+    help.innerHTML = (g.input?.touch
+      ? '<b>Left side</b> move (joystick) · <b>tap</b> an enemy to walk up and fight · <b>tap</b> the ground to walk · <b>double-tap</b> to swing · <b>hold</b> to keep swinging · <b>Talk</b> button near NPCs · hotbar buttons cast skills<br>'
+      : '<b>WASD</b> walk · <b>Shift</b> run · <b>Click/F</b> attack · <b>1–8</b> hotbar · <b>Alt+1–8</b> emotes · <b>E</b> talk/use · <b>C</b> character · <b>T</b> skill tree · <b>K</b> bosses · <b>R</b> potion · <b>B</b> build · <b>Enter</b> chat · <b>M</b> music · <b>wheel</b> zoom<br>')
+      + 'Commands: <code>/claim</code> <code>/unclaim</code> <code>/invite name</code> <code>/p message</code> <code>/who</code> <code>/top</code> <code>/spawn</code>';
+    const out = [el('h2', '', 'Riverworlds'), el('p', 'sub', 'Your look'), grid, volRow, musRow, help];
+    out.push(el('p', 'sub', 'Invite a friend: they join your party when they open this link.'), this.linkBox());
+    if (g.guest) {
+      const up = el('button', 'primary', 'Create an account (keep your stuff)');
+      up.onclick = () => this.openUpgrade();
+      out.push(up);
+    }
+    const logout = el('button', 'ghost', 'Log out');
+    logout.onclick = () => { this.closeModal(); this.onLogout && this.onLogout(); };
+    out.push(logout);
+    this.openModal('menu', out);
+  }
+
+  openUpgrade() {
+    const pass = el('input');
+    pass.type = 'password'; pass.placeholder = 'Choose a password (6+ characters)'; pass.autocomplete = 'new-password';
+    const ok = el('button', 'primary', 'Create account');
+    const go = () => { if (this.onUpgrade) this.onUpgrade(pass.value); this.closeModal(); };
+    ok.onclick = go;
+    pass.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go(); });
+    this.openModal('upgrade', [el('h2', '', `Keep "${this.game.myName}"`), el('p', 'sub', 'Accounts keep their name, can claim land and place waystones. Everything you built as a guest stays.'), pass, ok]);
+  }
+}

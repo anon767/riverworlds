@@ -1,0 +1,229 @@
+import { BOSSES } from './bosses.js';
+// Everything that can exist in the world. Shared by server (validation,
+// collision) and client (rendering, build palette, character creator).
+import OBJECT_DATA from './objects.gen.js';
+import WARDROBE from './wardrobe.gen.js';
+
+export const TILE = 32;
+export const CHUNK = 16; // tiles per chunk side
+export const WORLD_LIMIT = 2048; // |tile coordinate| must stay below this
+
+// ---- ground ---------------------------------------------------------------
+// `layers` = which LPC autotile layers a terrain participates in (client
+// rendering); `walk` = can be walked on.
+export const TERRAIN = [
+  { id: 0, key: 'grass', name: 'Grass', walk: true },
+  { id: 1, key: 'water', name: 'Water', walk: false },
+  { id: 2, key: 'deep', name: 'Deep water', walk: false },
+  { id: 3, key: 'sand', name: 'Sand', walk: true },
+  { id: 4, key: 'dirt', name: 'Dirt path', walk: true },
+  { id: 5, key: 'meadow', name: 'Flower meadow', walk: true },
+  { id: 6, key: 'cobble', name: 'Cobblestone', walk: true, hard: true },
+  { id: 7, key: 'planks', name: 'Wooden planks', walk: true, hard: true },
+  { id: 8, key: 'tiles', name: 'Stone floor', walk: true, hard: true },
+  { id: 9, key: 'mud', name: 'Dark earth', walk: true },
+];
+export const T = Object.fromEntries(TERRAIN.map((t) => [t.key, t.id]));
+export const isWaterTerrain = (g) => g === T.water || g === T.deep;
+
+// ---- objects ----------------------------------------------------------------
+// Each object is a stamp `w`×`h` tiles drawn upward from its anchor tile
+// (bottom-left). `foot` lists the tiles (dx, dyUp) that block movement.
+// IDs are positions in the generated list: only ever append to it.
+export const OBJECTS = OBJECT_DATA.map((o, i) => ({ ...o, id: i + 1, solid: o.foot.length > 0 }));
+export const OBJ = Object.fromEntries(OBJECTS.map((o) => [o.key, o]));
+export const OBJ_BY_ID = [null, ...OBJECTS];
+export const MAX_STAMP_W = Math.max(...OBJECTS.map((o) => o.w));
+export const MAX_STAMP_H = Math.max(...OBJECTS.map((o) => o.h));
+
+export const CATEGORIES = [
+  { key: 'terrain', name: 'Ground' },
+  { key: 'nature', name: 'Nature' },
+  { key: 'rocks', name: 'Rocks' },
+  { key: 'farm', name: 'Farm' },
+  { key: 'buildings', name: 'Buildings' },
+  { key: 'decor', name: 'Decor' },
+  { key: 'magic', name: 'Magic' },
+];
+
+// Tiles an object occupies: its footprint, or just the anchor for walk-through
+// decorations. Returned as [dx, dyUp] offsets from the anchor.
+export function occupiedOffsets(def) {
+  return def.foot.length ? def.foot : [[0, 0]];
+}
+
+export function terrainWalkable(id) {
+  const t = TERRAIN[id];
+  return t ? t.walk : false;
+}
+
+// ---- characters -------------------------------------------------------------
+export const WARDROBE_ITEMS = WARDROBE.items;
+export const PALETTES = WARDROBE.palettes;
+export const BODY_TYPES = WARDROBE.bodyTypes;
+export const SLOTS = {
+  body: { label: 'Skin', material: 'body', required: true },
+  head: { label: 'Face', material: 'body', required: true },
+  hair: { label: 'Hair', material: 'hair' },
+  torso: { label: 'Top', material: 'cloth' },
+  legs: { label: 'Bottoms', material: 'cloth' },
+  feet: { label: 'Shoes', material: 'cloth' },
+  weapon: { label: 'Weapon' },
+  hat: { label: 'Head' },
+  offhand: { label: 'Off-hand' },
+};
+export const itemsForSlot = (slot) => Object.entries(WARDROBE_ITEMS).filter(([, it]) => it.slot === slot).map(([key, it]) => ({ key, ...it }));
+
+// A look is plain data: { bt, skin, head, hair, hairColor, torso, torsoColor, legs, legsColor, feet, feetColor, weapon }
+export const DEFAULT_LOOK = {
+  bt: 'male', skin: 'light', head: 'human', hair: 'messy', hairColor: 'chestnut',
+  torso: 'longsleeve', torsoColor: 'tan', legs: 'pants', legsColor: 'brown', feet: 'shoes', feetColor: 'brown', weapon: 'sword',
+};
+// everyone starts in the same plain outfit: clothes come from the armour you find and buy
+export const STARTER_OUTFIT = { torso: 'longsleeve', torsoColor: 'tan', legs: 'pants', legsColor: 'brown', feet: 'shoes', feetColor: 'brown' };
+
+// Future hook: items can require a class or level, e.g. { requires: { class: 'knight', level: 10 } }.
+export function sanitizeLook(raw, ctx = {}) {
+  const L = { ...DEFAULT_LOOK };
+  if (!raw || typeof raw !== 'object') return L;
+  if (BODY_TYPES.includes(raw.bt)) L.bt = raw.bt;
+  const pal = (m, v, d) => (typeof v === 'string' && PALETTES[m] && PALETTES[m].colors[v] ? v : d);
+  L.skin = pal('body', raw.skin, L.skin);
+  for (const slot of ['head', 'hair', 'hat', 'torso', 'legs', 'feet', 'weapon', 'offhand']) {
+    const v = raw[slot];
+    if (v === null && !SLOTS[slot].required) { L[slot] = null; continue; }
+    const it = WARDROBE_ITEMS[v];
+    if (slot === 'head' && v !== 'human' && v !== 'human_f') continue;
+    if (it && it.slot === slot && allowed(it, ctx)) L[slot] = v;
+  }
+  L.hairColor = pal('hair', raw.hairColor, L.hairColor);
+  const mat = (slot) => WARDROBE_ITEMS[L[slot]]?.material || 'cloth';
+  L.torsoColor = pal(mat('torso'), raw.torsoColor, mat('torso') === 'metal' ? 'steel' : L.torsoColor);
+  L.legsColor = pal(mat('legs'), raw.legsColor, L.legsColor);
+  if (L.hat) L.hatColor = pal(mat('hat'), raw.hatColor, mat('hat') === 'metal' ? 'iron' : 'forest');
+  L.feetColor = pal(mat('feet'), raw.feetColor, L.feetColor);
+  L.weaponMetal = pal('metal', raw.weaponMetal, 'steel');
+  if (L.offhand) { const vs = WARDROBE_ITEMS[L.offhand].variants || []; L.offhandColor = vs.includes(raw.offhandColor) ? raw.offhandColor : vs[0]; }
+  if (Number.isInteger(raw.classic) && raw.classic >= 0 && raw.classic < CLASSIC_AVATARS.length && ctx.classic) L.classic = raw.classic;
+  return L;
+}
+
+function allowed(item, ctx) {
+  const r = item.requires;
+  if (!r) return true;
+  if (r.class && ctx.class !== r.class) return false;
+  if (r.level && (ctx.level || 0) < r.level) return false;
+  return true;
+}
+
+// Optional "classic" avatars from the 2016 version (RPG Maker sprites).
+export const CLASSIC_AVATARS = [
+  { name: 'Classic Mage', file: 'mage.png' },
+  { name: 'Classic Knight', file: 'knight.png' },
+  { name: 'Classic Paladin', file: 'paladin.png' },
+  { name: 'Classic Hero', file: 'default.png' },
+];
+
+// ---- creeps -------------------------------------------------------------------
+// Data-driven creatures. sheet frames are `fw`×`fh`, `frames` per row, rows in
+// LPC direction order (up, left, down, right). Behaviour is chosen by `ai`.
+export const CREEPS = {
+  // hp/dmg/xp are level-1 values; creeps scale with distance from Riverhub.
+  // aggro: tiles at which they start chasing (0 = only fight back when hit).
+  slime: { name: 'Slime', sheet: 'slime', fw: 32, fh: 32, frames: 3, speed: 34, chase: 52, ai: 'wander', hop: true, where: ['grass', 'meadow'], density: 0.5, hp: 30, dmg: 6, xp: 8, aggro: 0, reach: 26 },
+  bee: { name: 'Bee', sheet: 'bee', fw: 32, fh: 32, frames: 3, speed: 60, chase: 95, ai: 'flutter', fly: true, where: ['meadow'], density: 0.7, day: true, hp: 14, dmg: 4, xp: 6, aggro: 0, reach: 24 },
+  bat: { name: 'Bat', sheet: 'bat', fw: 32, fh: 32, frames: 3, speed: 80, chase: 105, ai: 'flutter', fly: true, where: ['grass', 'meadow', 'dirt'], density: 0.6, night: true, hp: 20, dmg: 7, xp: 12, aggro: 5, reach: 24 },
+  snake: { name: 'Snake', sheet: 'snake', fw: 32, fh: 32, frames: 3, speed: 40, chase: 70, ai: 'wander', where: ['sand', 'dirt', 'mud'], density: 0.35, hp: 34, dmg: 9, xp: 14, aggro: 3.5, reach: 26 },
+  ghost: { name: 'Ghost', sheet: 'ghost', fw: 40, fh: 46, frames: 3, speed: 30, chase: 62, ai: 'flutter', fly: true, spells: ['frostbolt'], where: ['grass', 'dirt', 'mud'], density: 0.18, night: true, hp: 45, dmg: 12, xp: 30, aggro: 6, reach: 30 },
+  worm: { name: 'Worm', sheet: 'small_worm', fw: 32, fh: 32, frames: 3, speed: 22, chase: 40, ai: 'wander', where: ['sand', 'dirt', 'mud', 'grass'], density: 0.45, hp: 17, dmg: 4, xp: 6, aggro: 0, reach: 24 },
+  sandworm: { name: 'Big Worm', sheet: 'big_worm', fw: 35, fh: 50, frames: 3, speed: 20, chase: 48, ai: 'wander', where: ['sand', 'mud'], density: 0.14, hp: 70, dmg: 15, xp: 38, aggro: 3, reach: 32 },
+  flower: { name: 'Man-eater', sheet: 'man_eater_flower', fw: 60, fh: 76, frames: 3, speed: 0, chase: 0, ai: 'root', where: ['meadow', 'grass'], density: 0.1, hp: 55, dmg: 16, xp: 34, aggro: 2.6, reach: 46, dormantRow: true },
+  eyeball: { name: 'Eyeball', sheet: 'eyeball', fw: 32, fh: 38, frames: 3, speed: 45, chase: 80, ai: 'flutter', fly: true, where: ['grass', 'dirt', 'mud', 'sand'], density: 0.35, night: true, hp: 22, dmg: 8, xp: 16, aggro: 5, reach: 26 },
+  skeleton: { name: 'Skeleton', humanoid: { bt: 'skeleton', weapon: 'sword', weaponMetal: 'iron' }, fw: 64, fh: 64, frames: 9, speed: 40, chase: 78, ai: 'wander', where: ['grass', 'dirt', 'mud', 'sand', 'meadow'], density: 0.4, night: true, hp: 60, dmg: 14, xp: 42, aggro: 6.5, reach: 34 },
+  // ---- humanoid monsters (LPC character layers). minLvl: only spawn where creeps are at least that level.
+  goblin: { name: 'Goblin', humanoid: { bt: 'male', skin: 'green', head: 'goblin', torso: 'sleeveless', torsoColor: 'brown', legs: 'pants', legsColor: 'leather', weapon: 'sword', weaponMetal: 'copper' }, scale: 0.85, speed: 55, chase: 100, ai: 'wander', where: ['grass', 'dirt', 'meadow'], density: 0.16, pack: [2, 4], minLvl: 3, hp: 34, dmg: 9, xp: 22, aggro: 6, reach: 30 },
+  shaman: { name: 'Goblin Shaman', humanoid: { bt: 'male', skin: 'bright_green', head: 'goblin', hat: 'wizard', torso: 'cardigan', torsoColor: 'red', legs: 'pants', legsColor: 'brown' }, scale: 0.85, speed: 40, chase: 70, ai: 'wander', ranged: { kind: 'firebolt', range: 190, cd: 2.6, speed: 230 }, spells: ['firebolt', 'flamewave', 'heal'], where: ['grass', 'dirt'], density: 0.12, minLvl: 4, hp: 30, dmg: 12, xp: 34, aggro: 7, reach: 190 },
+  zombie: { name: 'Zombie', humanoid: { bt: 'male', skin: 'zombie_green', head: 'zombie', torso: 'tshirt', torsoColor: 'gray', legs: 'cuffed', legsColor: 'navy' }, speed: 22, chase: 42, ai: 'wander', where: ['grass', 'dirt', 'mud', 'meadow'], density: 0.45, night: true, pack: [1, 3], minLvl: 2, hp: 70, dmg: 13, xp: 30, aggro: 7, reach: 30 },
+  lizard: { name: 'Lizardfolk', humanoid: { bt: 'male', skin: 'green', head: 'lizard', torso: 'leather', torsoColor: 'brown', legs: 'pantaloons', legsColor: 'teal', feet: 'boots', feetColor: 'brown', weapon: 'sword', weaponMetal: 'bronze' }, speed: 45, chase: 88, ai: 'wander', spells: ['poisonpool', 'vines'], where: ['mud', 'sand'], density: 0.3, minLvl: 6, hp: 80, dmg: 15, xp: 50, aggro: 5.5, reach: 34 },
+  boar: { name: 'Boarman', humanoid: { bt: 'muscular', skin: 'fur_brown', head: 'boar', legs: 'pants', legsColor: 'leather' }, speed: 42, chase: 80, ai: 'wander', charge: { speed: 330, range: 170, cd: 5 }, where: ['grass', 'dirt', 'meadow'], density: 0.2, day: true, minLvl: 5, hp: 95, dmg: 18, xp: 55, aggro: 6, reach: 32 },
+  wolfman: { name: 'Wolfman', humanoid: { bt: 'muscular', skin: 'fur_grey', head: 'wolf', legs: 'cuffed', legsColor: 'navy' }, speed: 60, chase: 125, ai: 'wander', where: ['grass', 'dirt', 'meadow'], density: 0.26, night: true, pack: [1, 3], minLvl: 7, hp: 90, dmg: 17, xp: 60, aggro: 8, reach: 32 },
+  orc: { name: 'Orc', humanoid: { bt: 'muscular', skin: 'dark_green', head: 'orc', legs: 'pantaloons', legsColor: 'brown', feet: 'boots', feetColor: 'black', weapon: 'sword', weaponMetal: 'iron' }, scale: 1.1, speed: 40, chase: 82, ai: 'wander', where: ['grass', 'dirt', 'mud', 'sand'], density: 0.3, pack: [1, 3], minLvl: 9, hp: 150, dmg: 24, xp: 85, aggro: 7, reach: 36 },
+  vampire: { name: 'Vampire', humanoid: { bt: 'male', skin: 'lavender', head: 'vampire', hair: 'plain', hairColor: 'black', torso: 'longsleeve', torsoColor: 'maroon', legs: 'pants', legsColor: 'black', feet: 'shoes', feetColor: 'black' }, speed: 50, chase: 90, ai: 'wander', ranged: { kind: 'blood', range: 210, cd: 2.2, speed: 260, drain: true }, spells: ['lifedrain', 'blink', 'shadowbolt', 'bloodnova', 'hex'], where: ['grass', 'dirt', 'mud', 'meadow'], density: 0.14, night: true, minLvl: 12, hp: 120, dmg: 20, xp: 95, aggro: 8, reach: 210 },
+  minotaur: { name: 'Minotaur', humanoid: { bt: 'muscular', skin: 'fur_brown', head: 'minotaur', legs: 'pantaloons', legsColor: 'maroon', weapon: 'sword', weaponMetal: 'steel' }, scale: 1.35, speed: 38, chase: 76, ai: 'wander', charge: { speed: 380, range: 220, cd: 6 }, where: ['dirt', 'grass', 'sand'], density: 0.08, minLvl: 13, hp: 320, dmg: 34, xp: 220, aggro: 7, reach: 42 },
+  troll: { name: 'Troll', humanoid: { bt: 'muscular', skin: 'olive', head: 'troll', legs: 'pants', legsColor: 'brown' }, scale: 1.5, speed: 26, chase: 54, ai: 'wander', regen: 0.03, spells: ['quake'], where: ['mud', 'dirt', 'grass'], density: 0.07, minLvl: 16, hp: 520, dmg: 40, xp: 320, aggro: 6, reach: 46 },
+  // ---- casters, spawners and other troublemakers
+  necro: { name: 'Necromancer', humanoid: { bt: 'skeleton', hat: 'wizard' }, filter: 'hue-rotate(70deg) saturate(1.4)', cast: true, speed: 36, chase: 60, ai: 'wander', ranged: { kind: 'shadow', range: 210, cd: 3, speed: 220 }, spells: ['raise', 'shadowbolt', 'poisonpool', 'hex'], where: ['grass', 'dirt', 'mud', 'sand', 'meadow'], density: 0.1, minLvl: 7, hp: 90, dmg: 16, xp: 85, aggro: 8, reach: 210 },
+  brood: { name: 'Brood Mother', sheet: 'slime', fw: 32, fh: 32, frames: 3, scale: 2.2, filter: 'hue-rotate(200deg) saturate(1.6)', hop: true, speed: 18, chase: 30, ai: 'wander', spawner: { kinds: ['slime', 'bombslime'], every: 3.5, max: 6, col: 'poison' }, split: { kind: 'slime', n: 4 }, spells: ['poisonnova', 'brood'], where: ['grass', 'meadow', 'mud'], density: 0.08, minLvl: 3, hp: 170, dmg: 14, xp: 95, aggro: 6, reach: 40 },
+  bombslime: { name: 'Bomb Slime', sheet: 'slime', fw: 32, fh: 32, frames: 3, scale: 0.9, filter: 'hue-rotate(-75deg) saturate(2.4) brightness(1.15)', hop: true, speed: 60, chase: 135, ai: 'wander', spells: ['bomb'], where: ['grass', 'meadow', 'dirt'], density: 0.2, pack: [2, 3], minLvl: 2, hp: 18, dmg: 20, xp: 14, aggro: 8, reach: 26 },
+  fireeye: { name: 'Fire Eye', sheet: 'eyeball', fw: 32, fh: 38, frames: 3, filter: 'hue-rotate(-30deg) saturate(2.2) brightness(1.1)', speed: 50, chase: 85, ai: 'flutter', fly: true, spells: ['firebolt', 'firepool', 'meteor'], where: ['grass', 'dirt', 'mud', 'sand'], density: 0.2, night: true, minLvl: 6, hp: 42, dmg: 14, xp: 48, aggro: 7, reach: 26 },
+  wisp: { name: 'Storm Wisp', sheet: 'ghost', fw: 40, fh: 46, frames: 3, scale: 0.85, filter: 'hue-rotate(160deg) saturate(2.2) brightness(1.35)', speed: 55, chase: 90, ai: 'flutter', fly: true, spells: ['chain', 'sparks', 'lightning'], where: ['grass', 'dirt', 'meadow', 'sand'], density: 0.14, night: true, minLvl: 9, hp: 60, dmg: 16, xp: 72, aggro: 8, reach: 30 },
+  warlock: { name: 'Orc Warlock', humanoid: { bt: 'muscular', skin: 'dark_green', head: 'orc', legs: 'pantaloons', legsColor: 'black', feet: 'boots', feetColor: 'black' }, scale: 1.05, filter: 'drop-shadow(0 0 4px #ff5a3c)', cast: true, speed: 36, chase: 70, ai: 'wander', spells: ['firerain', 'haste', 'fireball', 'meteor'], where: ['grass', 'dirt', 'mud', 'sand'], density: 0.1, minLvl: 11, hp: 140, dmg: 22, xp: 115, aggro: 8, reach: 34 },
+  witch: { name: 'Frost Witch', humanoid: { bt: 'female', skin: 'light', head: 'human_f', hair: 'long', hairColor: 'white', hat: 'hood', hatColor: 'sky', torso: 'cardigan', torsoColor: 'navy', legs: 'skirt', legsColor: 'navy', feet: 'shoes', feetColor: 'black' }, cast: true, speed: 42, chase: 70, ai: 'wander', ranged: { kind: 'ice', range: 200, cd: 2.8, speed: 240 }, spells: ['frostnova', 'icespikes', 'blizzard', 'frostprison', 'heal', 'shield'], where: ['grass', 'dirt', 'meadow', 'sand'], density: 0.1, minLvl: 9, hp: 100, dmg: 18, xp: 100, aggro: 8, reach: 200 },
+  portal: { name: 'Demon Portal', proc: 'portal', fw: 64, fh: 80, frames: 1, speed: 0, chase: 0, ai: 'root', noElite: true, noBuff: true, spawner: { kinds: ['goblin', 'zombie', 'bombslime', 'skeleton', 'fireeye', 'necro', 'wolfman', 'orc', 'warlock', 'wisp'], every: 2.6, max: 7, casters: 0.35, col: 'fire' }, where: ['grass', 'dirt', 'meadow', 'sand', 'mud'], density: 0.035, minLvl: 4, hp: 420, dmg: 0, xp: 170, aggro: 0, reach: 0 },
+  // ---- creatures from OpenGameArt (non-humanoid, mid to late game)
+  rat: { name: 'Giant Rat', sheet: 'giant_rat', fw: 80, fh: 64, frames: 8, rows: [0, 1, 2, 3], scale: 0.8, speed: 55, chase: 110, ai: 'wander', where: ['grass', 'dirt', 'mud', 'sand'], density: 0.3, pack: [2, 4], minLvl: 3, hp: 26, dmg: 7, xp: 12, aggro: 5, reach: 28 },
+  shroom: { name: 'Shroomling', sheet: 'shroom', fw: 32, fh: 32, frames: 4, rows: [2, 1, 3, 0], scale: 1.3, speed: 26, chase: 52, ai: 'wander', spells: ['poisonpool'], where: ['meadow', 'grass'], density: 0.22, pack: [2, 3], minLvl: 4, hp: 32, dmg: 8, xp: 16, aggro: 4, reach: 24 },
+  beetle_fire: { name: 'Fire Beetle', sheet: 'beetle_fire', fw: 38, fh: 38, frames: 6, rows: [0, 2, 3, 1], scale: 1.3, speed: 40, chase: 75, ai: 'wander', spells: ['firebolt'], where: ['sand', 'dirt'], density: 0.18, minLvl: 6, hp: 58, dmg: 13, xp: 38, aggro: 5, reach: 28 },
+  beetle_poison: { name: 'Poison Beetle', sheet: 'beetle_poison', fw: 38, fh: 38, frames: 6, rows: [0, 2, 3, 1], scale: 1.3, speed: 40, chase: 75, ai: 'wander', spells: ['poisonnova'], where: ['mud', 'grass', 'meadow'], density: 0.18, minLvl: 7, hp: 60, dmg: 13, xp: 40, aggro: 5, reach: 28 },
+  beetle_ice: { name: 'Ice Beetle', sheet: 'beetle_ice', fw: 38, fh: 38, frames: 6, rows: [0, 2, 3, 1], scale: 1.3, speed: 40, chase: 75, ai: 'wander', spells: ['frostbolt'], where: ['grass', 'dirt', 'sand'], density: 0.16, minLvl: 8, hp: 64, dmg: 14, xp: 44, aggro: 5, reach: 28 },
+  spider: { name: 'Giant Spider', sheet: 'spider_dark', fw: 64, fh: 64, frames: 6, col0: 4, rows: [2, 1, 3, 0], speed: 58, chase: 115, ai: 'wander', spells: ['web'], where: ['grass', 'dirt', 'mud', 'meadow'], density: 0.24, pack: [2, 3], minLvl: 9, hp: 75, dmg: 16, xp: 58, aggro: 7, reach: 32 },
+  beetle_black: { name: 'Armored Beetle', sheet: 'beetle_black', fw: 38, fh: 38, frames: 6, rows: [0, 2, 3, 1], scale: 1.6, speed: 30, chase: 58, ai: 'wander', spells: ['quake'], where: ['dirt', 'sand', 'mud'], density: 0.12, minLvl: 10, hp: 200, dmg: 20, xp: 90, aggro: 4, reach: 34 },
+  bear: { name: 'Grizzly Bear', sheet: 'bear_grizzly', fw: 64, fh: 64, frames: 4, rows: [3, 2, 1, 0], scale: 1.15, speed: 40, chase: 90, ai: 'wander', charge: { speed: 340, range: 200, cd: 6 }, where: ['grass', 'dirt', 'meadow'], density: 0.1, day: true, minLvl: 12, hp: 230, dmg: 30, xp: 145, aggro: 5, reach: 38 },
+  lion: { name: 'Lion', sheet: 'lion', fw: 64, fh: 64, frames: 4, rows: [3, 2, 1, 0], speed: 55, chase: 130, ai: 'wander', charge: { speed: 400, range: 230, cd: 5 }, where: ['sand', 'grass', 'meadow'], density: 0.1, day: true, pack: [1, 2], minLvl: 14, hp: 170, dmg: 28, xp: 135, aggro: 7, reach: 36 },
+  spider_blood: { name: 'Blood Spider', sheet: 'spider_blood', fw: 64, fh: 64, frames: 6, col0: 4, rows: [2, 1, 3, 0], scale: 1.15, speed: 60, chase: 120, ai: 'wander', spells: ['web', 'firebolt'], where: ['dirt', 'sand', 'mud'], density: 0.16, pack: [1, 3], minLvl: 15, hp: 120, dmg: 22, xp: 95, aggro: 7, reach: 34 },
+  golem: { name: 'Stone Golem', sheet: 'golem', fw: 64, fh: 64, frames: 7, rows: [2, 1, 3, 0], scale: 1.45, speed: 22, chase: 44, ai: 'wander', spells: ['quake', 'bloodnova'], where: ['dirt', 'sand', 'grass'], density: 0.07, minLvl: 18, hp: 480, dmg: 42, xp: 320, aggro: 5, reach: 46 },
+  spider_venom: { name: 'Venom Spider', sheet: 'spider_venom', fw: 64, fh: 64, frames: 6, col0: 4, rows: [2, 1, 3, 0], scale: 1.35, speed: 60, chase: 120, ai: 'wander', spells: ['web', 'poisonnova', 'poisonpool'], where: ['grass', 'mud', 'meadow'], density: 0.12, pack: [1, 2], minLvl: 21, hp: 190, dmg: 30, xp: 170, aggro: 8, reach: 38 },
+  polarbear: { name: 'Polar Bear', sheet: 'bear_polar', fw: 64, fh: 64, frames: 4, rows: [3, 2, 1, 0], scale: 1.3, speed: 40, chase: 95, ai: 'wander', charge: { speed: 360, range: 220, cd: 6 }, spells: ['frostnova'], where: ['grass', 'dirt', 'sand'], density: 0.08, night: true, minLvl: 24, hp: 380, dmg: 40, xp: 260, aggro: 6, reach: 42 },
+  arachne: { name: 'Arachne', sheet: 'arachne', fw: 48, fh: 64, frames: 3, rows: [2, 3, 1, 0], scale: 1.35, speed: 45, chase: 85, ai: 'wander', ranged: { kind: 'poison', range: 200, cd: 2.6, speed: 230 }, spells: ['web', 'poisonnova', 'callspiders'], where: ['grass', 'mud', 'dirt', 'meadow'], density: 0.05, minLvl: 26, hp: 420, dmg: 34, xp: 420, aggro: 8, reach: 200 },
+  icegolem: { name: 'Ice Golem', sheet: 'golem', fw: 64, fh: 64, frames: 7, rows: [2, 1, 3, 0], scale: 1.55, filter: 'saturate(0.6) brightness(1.45) drop-shadow(0 0 4px #bff4ff)', speed: 22, chase: 44, ai: 'wander', spells: ['frostnova', 'icespikes', 'blizzard'], where: ['grass', 'dirt', 'sand'], density: 0.05, night: true, minLvl: 28, hp: 620, dmg: 48, xp: 450, aggro: 6, reach: 48 },
+  pumpking: { name: 'Pumpkin King', sheet: 'pumpking', fw: 46, fh: 46, frames: 3, speed: 34, chase: 66, ai: 'wander', hop: true, where: ['grass', 'dirt', 'mud', 'meadow'], density: 0.035, night: true, hp: 220, dmg: 24, xp: 180, aggro: 7, reach: 38, boss: true },
+};
+
+// Elements (see shared/elements.js): what each creature is made of decides what hurts it most.
+const CREEP_EL = { rat: 'poison', shroom: 'poison', beetle_fire: 'fire', beetle_poison: 'poison', beetle_ice: 'frost', spider: 'poison', beetle_black: 'earth', bear: 'earth', lion: 'fire', spider_blood: 'fire', golem: 'earth', spider_venom: 'poison', polarbear: 'frost', arachne: 'shadow', icegolem: 'frost', slime: 'poison', bee: 'poison', bat: 'shadow', snake: 'poison', ghost: 'frost', sandworm: 'earth', flower: 'poison', eyeball: 'shadow', skeleton: 'shadow', shaman: 'fire', zombie: 'shadow', lizard: 'poison', wolfman: 'frost', vampire: 'shadow', minotaur: 'earth', troll: 'frost', necro: 'shadow', brood: 'poison', bombslime: 'fire', fireeye: 'fire', wisp: 'shock', warlock: 'fire', witch: 'frost', portal: 'fire', pumpking: 'fire',
+  gloop: 'poison', vespa: 'poison', asterion: 'earth', mordrek: 'shadow', bellwraith: 'frost', thornmother: 'poison', kragg: 'frost', umbra: 'shadow' };
+for (const [k, e] of Object.entries(CREEP_EL)) if (CREEPS[k]) CREEPS[k].el = e;
+
+// World bosses are creeps too (rendering, snapshots, damage); their brains live in server/bosses.js.
+for (const [k, b] of Object.entries(BOSSES)) {
+  const L = b.look;
+  CREEPS[k] = {
+    name: b.short, worldBoss: true, noSpawn: true, boss: true, level: b.level,
+    ...(L.humanoid ? { humanoid: L.humanoid, fw: 64, fh: 64, frames: 9 } : { sheet: L.sheet, fw: L.fw, fh: L.fh, frames: L.frames, hop: L.hop, fly: L.fly, dormantRow: L.dormant }),
+    scale: L.scale, filter: L.filter, cast: L.cast, speed: b.speed, chase: b.speed, ai: 'wander', where: [], density: 0,
+    hp: b.hp, dmg: b.dmg, xp: b.xp, aggro: 10, reach: 30 + 12 * L.scale,
+  };
+}
+for (const [k, e] of Object.entries(CREEP_EL)) if (CREEPS[k]) CREEPS[k].el = e;
+
+// ---- progression ---------------------------------------------------------------
+export const MAX_LEVEL = 40;
+// xp needed to go from L to L+1. The early levels are padded so level 3 (building, the home quest) takes a little while.
+export const xpForLevel = (L) => Math.round(40 * Math.pow(L, 1.55) + 150 * Math.max(0, 5 - L) / 4);
+export const maxHpFor = (L) => 100 + (L - 1) * 12;
+export const swordDamage = (L) => 6 + (L - 1) * 2.6;
+export const claimsFor = (L) => Math.min(4, 1 + Math.floor(L / 5));
+export const creepLevelAt = (x, y) => 1 + Math.floor(Math.hypot(x, y) / 45); // x, y in tiles
+
+// Build pieces unlock as you level up (everything else is available from level 1).
+export const UNLOCKS = {
+  torch: 2, barrels: 2, chest: 2,
+  cottage: 3, campfire: 3, corn: 3,
+  stonehouse: 4, chest2: 4, great_oak: 4,
+  picket: 5, menhir: 5, ivy_pillar: 6, pillar: 6,
+  lion: 8, birdbath: 7, torii: 10,
+};
+export const unlockLevel = (def) => UNLOCKS[def.key] || 1;
+
+// Daily bounties: each player gets three, picked deterministically per day.
+export const BOUNTIES = [
+  { id: 'slimes', text: 'Squish {n} slimes', kind: 'kill', target: 'slime', n: [5, 8], xp: 120 },
+  { id: 'bees', text: 'Shoo {n} bees', kind: 'kill', target: 'bee', n: [4, 6], xp: 110 },
+  { id: 'snakes', text: 'Defeat {n} snakes', kind: 'kill', target: 'snake', n: [3, 5], xp: 160 },
+  { id: 'night', text: 'Defeat {n} night creatures', kind: 'killNight', n: [4, 6], xp: 220 },
+  { id: 'elite', text: 'Defeat a golden creature', kind: 'elite', n: [1, 1], xp: 260 },
+  { id: 'combo', text: 'Reach a {n}× combo', kind: 'combo', n: [3, 4], xp: 150 },
+  { id: 'build', text: 'Place {n} objects', kind: 'build', n: [15, 25], xp: 100 },
+  { id: 'explore', text: 'Discover {n} new places', kind: 'explore', n: [3, 5], xp: 140 },
+  { id: 'far', text: 'Defeat a level {n}+ creature', kind: 'killLevel', n: [3, 4], xp: 200 },
+];

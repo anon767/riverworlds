@@ -1,0 +1,1360 @@
+import crypto from 'node:crypto';
+import { TICK_RATE, BTN_MASK, makeState, stepPlayer } from '../shared/sim.js';
+import { MAX_LEVEL, CREEPS, CHUNK, TILE, OBJ_BY_ID, sanitizeLook, maxHpFor, swordDamage, xpForLevel, unlockLevel, claimsFor, UNLOCKS, OBJ } from '../shared/catalog.js';
+import { Progress } from './progress.js';
+import { derive, originResult, ATTR_KEYS, BASES, makeItem, randomBase, WEAPON_EL } from '../shared/items.js';
+import { loadInv, starterKit, addItem, takeFromBag, equip, unequip, sellPrice, lookFromGear, rollLoot, shopStock } from './inventory.js';
+import { Merchants, SHOP_WINDOW } from './merchants.js';
+import { Quests } from './quests.js';
+import { Skills, treeOpts, masteryMult } from './skills.js';
+import { Bosses } from './bosses.js';
+import { CHAMPS } from '../shared/spells.js';
+import { RUNES, EL_STATUS, EL_NAME } from '../shared/elements.js';
+import { ALL_NODES, canLearn, rank, AURAS, auraRadius } from '../shared/tree.js';
+import { BOSSES } from '../shared/bosses.js';
+import { CLASSES, CLASS_LEVEL } from '../shared/classes.js';
+import { BUILD_LEVEL, QUEST_NPCS } from '../shared/quests.js';
+import { SPAWN_PROTECT } from './world.js';
+import { BUILD_RANGE, cleanText } from './world.js';
+import { Creeps } from './creeps.js';
+
+import { ALL_QUESTS } from '../shared/quests.js';
+const ALL_STEPS_VISIT = (a) => ALL_QUESTS[a.id]?.steps[a.step]?.t === 'visit';
+const PARTY_MAX = 5;
+export const inscribeCost = (w) => 150 + 60 * (w.req || 1);
+const PVP_MULT = 0.4; // player-vs-player damage scale
+export const BOOT_ID = Date.now().toString(36); // changes on every deploy
+const CREEP_KINDS_LIST = Object.keys(CREEPS);
+const RUNESMITH = { id: 300, key: 'ysolde', kind: 'runes', name: 'Ysolde the Runesmith', x: 4 * 32 + 16, y: 2 * 32 + 16, face: 0,
+  look: { bt: 'female', skin: 'bronze', head: 'human_f', hair: 'bob', hairColor: 'platinum', hat: 'hood', hatColor: 'purple', torso: 'cardigan', torsoColor: 'purple', legs: 'skirt', legsColor: 'black', feet: 'boots', feetColor: 'black', weapon: null } };
+const SHARE_RANGE = 30 * TILE;
+export const PVP_LEVEL = 5;
+const REF_LEVEL = 5; // friend must reach this level before the inviter is rewarded
+
+const VIEW_CHUNKS = 2; // chunk radius streamed around each player
+const AOI = 46 * TILE; // players within this distance are in your snapshots
+const MAX_QUEUED = 30;
+const CATCHUP = 4;
+const STARVE_PAUSE = 10;
+export const DAY_MS = 24 * 60 * 1000; // one in-game day = 24 real minutes
+export const MAX_PLAYERS = 64;
+
+const ckey = (cx, cy) => `${cx},${cy}`;
+
+function bucket(rate, burst) { return { t: burst, rate, burst, last: Date.now() }; }
+function take(b, n = 1) {
+  const now = Date.now();
+  b.t = Math.min(b.burst, b.t + ((now - b.last) / 1000) * b.rate);
+  b.last = now;
+  if (b.t < n) return false;
+  b.t -= n;
+  return true;
+}
+
+export class Game {
+  constructor({ world, auth, store, classic = false, admins = [], inviteSecret = null }) {
+    this.world = world;
+    this.inviteSecret = inviteSecret || crypto.randomBytes(16).toString('hex');
+    this.auth = auth;
+    this.s = store.st;
+    this.classic = classic;
+    this.admins = new Set(admins.map((a) => a.toLowerCase()));
+    this.players = new Map(); // userId -> player
+    this.tick = 0;
+    this.rosterDirty = false;
+    this.epoch = Date.now();
+    this.progress = new Progress(store);
+    this.creeps = new Creeps(world, (tx, ty) => this.isSafe(tx, ty));
+    this.parties = new Map();
+    this.nextParty = 1;
+    this.merchants = new Merchants(world, (tx, ty) => this.isSafe(tx, ty), (m) => this.system(m));
+    this.quests = new Quests(world);
+    this.skills = new Skills(this);
+    this.creeps.levelOf = (pid) => this.players.get(pid)?.prog.level ?? null;
+    { const pos = world.findOpen(4, 2); RUNESMITH.x = pos.x; RUNESMITH.y = pos.y; }
+    this.bosses = new Bosses(this);
+  }
+
+  dayHour() {
+    const phase = ((Date.now() - this.epoch) % DAY_MS) / DAY_MS;
+    return (phase * 24 + 6) % 24;
+  }
+
+  isNight() { const h = this.dayHour(); return h >= 20.5 || h < 5; }
+
+  // Riverhub and claimed land: no creep spawns, no attacks, no PvP.
+  isSafe(tx, ty) {
+    const cx = Math.floor(tx / CHUNK), cy = Math.floor(ty / CHUNK);
+    if (Math.abs(cx + 0.5) <= SPAWN_PROTECT + 0.5 && Math.abs(cy + 0.5) <= SPAWN_PROTECT + 0.5) return true;
+    return this.world.claims.has(`${cx},${cy}`);
+  }
+
+  playerSafe(p) { return this.isSafe(Math.floor(p.s.x / TILE), Math.floor(p.s.y / TILE)); }
+
+  // ---- stats, gear, inventory -------------------------------------------------
+  recompute(p) {
+    p.der = derive(p.prog.level, p.prog.attrs, p.inv.eq, p.prog.cls, this.skills.buffs(p));
+    p.der.reduction = Math.min(0.85, p.der.reduction + 0.05 * rank(p.prog, 'divineshield'));
+    const auras = Object.keys(AURAS).filter((k) => rank(p.prog, k) > 0).map((k) => `${k}:${rank(p.prog, k)}`);
+    if (auras.join() !== (p.auraKey || '')) { p.auraKey = auras.join(); p.auras = auras.map((a) => a.split(':')[0]); this.rosterDirty = true; }
+    { const r = (k) => rank(p.prog, k);
+      if (r('k_ironskin')) p.der.maxHp = Math.round(p.der.maxHp * (1 + 0.08 * r('k_ironskin')));
+      if (r('k_fury')) p.der.cooldown = Math.round(p.der.cooldown / (1 + 0.06 * r('k_fury')));
+      if (r('r_eagle')) p.der.crit = Math.min(0.9, p.der.crit + 0.04 * r('r_eagle'));
+      if (r('r_deadly')) p.der.damage = Math.round(p.der.damage * (1 + 0.08 * r('r_deadly')) * 10) / 10; }
+    const frac = p.maxHp ? p.hp / p.maxHp : 1;
+    p.maxHp = p.der.maxHp;
+    p.hp = Math.min(p.maxHp, Math.max(1, Math.round(p.maxHp * frac)));
+    const look = sanitizeLook(lookFromGear(p.baseLook, p.inv.eq), { classic: this.classic });
+    if (JSON.stringify(look) !== JSON.stringify(p.look)) { p.look = look; this.rosterDirty = true; }
+    p.statsKey = null;
+  }
+
+  sendInv(p) {
+    this.send(p, { t: 'inv', coins: p.inv.coins, bag: p.inv.bag, eq: p.inv.eq, attrs: p.prog.attrs, points: p.prog.points || 0, der: p.der, origin: !!p.prog.origin, cls: p.prog.cls || null, level: p.prog.level, bossKills: p.prog.bossKills || {}, runes: p.prog.runes || [], tree: p.prog.tree, sp: p.prog.sp, bar: p.prog.bar });
+  }
+
+  gearChanged(p) { this.recompute(p); this.sendInv(p); this.stats(p); }
+
+  giveItem(p, item, why) {
+    if (addItem(p.inv, item)) { this.send(p, { t: 'loot', item, why }); return true; }
+    const c = sellPrice(item);
+    p.inv.coins += c;
+    this.send(p, { t: 'toast', m: `Bag full: sold ${item.name} for ${c} coins.` });
+    return false;
+  }
+
+  // ---- progression helpers ------------------------------------------------
+  stats(p) {
+    const pr = p.prog;
+    const key = `${Math.round(p.hp)}|${p.maxHp}|${pr.level}|${pr.xp}|${p.dead ? 1 : 0}`;
+    if (key === p.statsKey) return;
+    p.statsKey = key;
+    this.send(p, { t: 'stats', hp: Math.round(p.hp), maxHp: p.maxHp, level: pr.level, xp: pr.xp, next: xpForLevel(pr.level), dead: p.dead, respawn: p.dead ? Math.max(0, p.respawnAt - Date.now()) : 0 });
+  }
+
+  npcList() { return [...this.merchants.list(), ...this.quests.npcs(), RUNESMITH]; }
+
+  // the super-rare elemental runes (they take after the creature that dropped them)
+  dropElRune(p, el, at) {
+    const els = ['fire', 'frost', 'shock', 'poison', 'shadow', 'holy'];
+    const e = els.includes(el) ? el : els[Math.floor(Math.random() * els.length)];
+    const it = makeItem('elrune', { rarity: 4, ilvl: 1 });
+    it.el = e; it.name = `${EL_NAME[e]} Rune`; it.req = 1;
+    this.giveItem(p, it, 'a pulsing elemental rune');
+    this.broadcastAll({ t: 'sys', m: `💠 ${p.name} found a ${it.name}!` });
+    this.creeps.fx.push({ t: 'lootbeam', x: Math.round(at.x), y: Math.round(at.y), r: 4 });
+  }
+
+  dropRune(p, maxLevel, at) {
+    const pool = Object.entries(RUNES).filter(([, r]) => r.level <= maxLevel);
+    if (!pool.length) return;
+    const [k, R] = pool[Math.floor(Math.random() * pool.length)];
+    const it = makeItem('rune', { rarity: R.level >= 15 ? 3 : R.level >= 8 ? 2 : 1, ilvl: R.level });
+    it.rune = k; it.name = 'Tome of Insight'; it.req = 1;
+    this.giveItem(p, it, 'a glowing rune');
+    this.creeps.fx.push({ t: 'lootbeam', x: Math.round(at.x), y: Math.round(at.y), r: 3 });
+  }
+
+  // put an entry in the first free hotbar slot
+  barAdd(p, e) {
+    const bar = (p.prog.bar ||= [null, null, null, null, null, null, null, 'potion']);
+    if (bar.includes(e)) return;
+    const i = bar.indexOf(null);
+    if (i >= 0) bar[i] = e;
+  }
+
+  // migrate old progress: skill points, tree, hotbar
+  ensureTree(p) {
+    const pr = p.prog;
+    pr.runes ||= [];
+    if (pr.sp == null) {
+      pr.tree = {};
+      for (const r of pr.runes) if (ALL_NODES[r]) pr.tree[r] = 1; // runes bought before the tree are kept, free
+      pr.sp = Math.max(0, pr.level - 1);
+    }
+    pr.tree ||= {};
+    if (!pr.bar) { pr.bar = [null, null, null, null, null, null, null, 'potion']; if (pr.cls) for (let i = 0; i < 4; i++) this.barAdd(p, `c:${i}`); for (const r of pr.runes) this.barAdd(p, `r:${r}`); }
+    delete pr.rslots;
+  }
+
+  // statuses as bits for other players' visuals (same bits as creeps)
+  stBits(p, now) {
+    const st = p.st;
+    if (!st) return 0;
+    return (st.burn?.until > now ? 128 : 0) | (st.chill > now ? 256 : 0) | (st.shock > now ? 512 : 0) | (st.poison?.until > now ? 1024 : 0) | (st.curse > now ? 2048 : 0) | (st.root > now ? 4096 : 0) | (st.silence > now ? 8192 : 0) | (st.blind > now ? 32768 : 0) | (st.freeze > now ? 65536 : 0);
+  }
+
+  sendStatus(p) {
+    const now = Date.now(), st = p.st || {};
+    const out = {};
+    if (st.burn?.until > now) out.burn = st.burn.until - now;
+    if (st.poison?.until > now) { out.poison = st.poison.until - now; out.stacks = st.poison.stacks; }
+    for (const k of ['chill', 'shock', 'curse', 'root', 'freeze', 'silence', 'blind']) if (st[k] > now) out[k] = st[k] - now;
+    this.send(p, { t: 'pst', st: out });
+  }
+
+  // player burning/poison ticks + status expiry
+  stepPlayerStatus(now) {
+    if (this.tick % 15) return;
+    for (const p of this.players.values()) {
+      const st = p.st;
+      if (!st || p.dead) continue;
+      let dmg = 0, changed = false;
+      if (st.burn) { if (st.burn.until > now) dmg += st.burn.dps * 0.5; else { delete st.burn; changed = true; } }
+      if (st.poison) { if (st.poison.until > now) dmg += st.poison.per * st.poison.stacks * 0.5; else { delete st.poison; changed = true; } }
+      for (const k of ['chill', 'shock', 'curse', 'root', 'freeze', 'silence', 'blind']) if (st[k] && st[k] <= now) { delete st[k]; changed = true; if (k === 'chill' || k === 'curse') this.recompute(p); }
+      if (dmg > 0 && !this.playerSafe(p)) this.hurt(p, dmg, { name: st.burn ? 'burning' : 'poison', dot: true });
+      if (changed) this.sendStatus(p);
+    }
+  }
+
+  giveXp(p, amount, reason, at = null, extra = {}) {
+    if (!amount) return;
+    // the home gate: past its level, XP is stored until the quest is done
+    const gate = this.quests.gateLevel(p);
+    if (gate && p.prog.level < gate) {
+      // stop exactly at the gate level; the rest is stored
+      let need = -p.prog.xp;
+      for (let l = p.prog.level; l < gate; l++) need += xpForLevel(l);
+      const mult = 1 + (p.der?.xpBonus || 0) + (p.tonicUntil > Date.now() ? 0.25 : 0);
+      const extra = Math.round(amount * mult) - need;
+      if (extra > 0) {
+        p.prog.banked = (p.prog.banked || 0) + extra;
+        amount = (need + 0.2) / mult;
+      }
+    } else if (gate && p.prog.level >= gate) {
+      p.prog.banked = (p.prog.banked || 0) + Math.round(amount);
+      this.send(p, { t: 'xp', n: Math.round(amount), reason: 'stored', banked: p.prog.banked, x: at?.x, y: at?.y, ...extra });
+      return;
+    }
+    if (p.der) amount *= 1 + p.der.xpBonus + (p.tonicUntil > Date.now() ? 0.25 : 0);
+    const r = this.progress.addXp(p, amount);
+    this.send(p, { t: 'xp', n: r.gained, reason, x: at?.x, y: at?.y, ...extra });
+    for (const L of r.levels) {
+      const unlocks = Object.entries(UNLOCKS).filter(([, l]) => l === L).map(([k]) => OBJ[k]?.name).filter(Boolean);
+      if (claimsFor(L) > claimsFor(L - 1)) unlocks.push(`Land claim #${claimsFor(L)}`);
+      if (L === PVP_LEVEL) unlocks.push('PvP in the wilds');
+      if (L === 10) unlocks.push('Class choice (coming soon)');
+      this.send(p, { t: 'levelup', level: L, unlocks: [...unlocks, '+1 stat point'], maxHp: p.maxHp });
+      this.broadcastAll({ t: 'sys', m: `🎉 ${p.name} reached level ${L}!` });
+      this.rosterDirty = true;
+      if (L === REF_LEVEL) this.payReferral(p);
+    }
+    if (r.levels.length) { this.recompute(p); p.hp = p.maxHp; this.sendInv(p); this.quests.evaluate(p, this); }
+    this.stats(p);
+  }
+
+  sendBounties(p) { this.send(p, { t: 'bounties', list: p.prog.bounties.list, streak: p.prog.streak.n }); }
+
+  bountyEvent(p, kind, data) {
+    const done = this.progress.bounty(p, kind, data);
+    if (!done.length && !['kill', 'build', 'explore'].includes(kind)) return;
+    for (const b of done) {
+      const coins = Math.round(b.xp / 3);
+      p.inv.coins += coins;
+      this.send(p, { t: 'bountyDone', text: b.text, xp: b.xp, coins });
+      this.giveXp(p, b.xp, `Bounty: ${b.text}`);
+      this.sendInv(p);
+    }
+    this.sendBounties(p);
+  }
+
+  payReferral(p) {
+    const pr = p.prog;
+    if (!p.user.ref || pr.refPaid) return;
+    pr.refPaid = true;
+    const inviter = this.s.userById.get(p.user.ref);
+    if (!inviter) return;
+    const online = this.players.get(inviter.id);
+    if (online) {
+      this.giveXp(online, 400, `Your friend ${p.name} reached level ${REF_LEVEL}!`);
+    } else {
+      // offline: bank it in their progress
+      const ip = this.progress.load(inviter);
+      ip.pendingXp = (ip.pendingXp || 0) + 400;
+      this.s.setProg.run(JSON.stringify(ip), inviter.id);
+    }
+    this.broadcastAll({ t: 'sys', m: `🤝 ${inviter.name} and ${p.name} earned the friend bonus!` });
+  }
+
+  // ---- parties ------------------------------------------------------------
+  partyOf(p) { return p.party ? this.parties.get(p.party) : null; }
+
+  // Party invite links: "<user id>.<signature>": stable across sessions, can't be guessed.
+  inviteToken(uid) {
+    const sig = crypto.createHmac('sha256', this.inviteSecret).update(`party:${uid}`).digest('base64url').slice(0, 10);
+    return `${uid.toString(36)}.${sig}`;
+  }
+
+  inviteOwner(token) {
+    const [a] = String(token || '').split('.');
+    const uid = parseInt(a, 36);
+    if (!Number.isFinite(uid) || this.inviteToken(uid) !== token) return null;
+    return uid;
+  }
+
+  // a friend opened your link: join your party and land next to you
+  joinByLink(p, token) {
+    const uid = this.inviteOwner(token);
+    if (!uid || uid === p.id) return;
+    const host = this.players.get(uid);
+    const name = host?.name || this.s.userById.get(uid)?.name;
+    if (!name) return;
+    if (!host) return this.send(p, { t: 'toast', m: `${name} isn't online right now. Open the link again when they are!` });
+    if (p.party && p.party === host.party) return;
+    const pt = this.partyOf(host);
+    if (pt && pt.members.size >= PARTY_MAX) return this.send(p, { t: 'toast', m: `${name}'s party is full.`, bad: true });
+    this.joinParty(p, host);
+    if (!host.dead) this.teleport(p, Math.floor(host.s.x / TILE) + 1, Math.floor(host.s.y / TILE) + 1, `You joined ${name}'s party!`);
+    this.send(host, { t: 'toast', m: `🎉 ${p.name} joined you through your invite link!` });
+  }
+
+  partyMembers(p) {
+    const pt = this.partyOf(p);
+    return pt ? [...pt.members].map((id) => this.players.get(id)).filter(Boolean) : [p];
+  }
+
+  sendParty(pt) {
+    const list = [...pt.members].map((id) => { const q = this.players.get(id); return q ? [q.id, q.name, q.prog.level, Math.round((q.hp / q.maxHp) * 100), q.prog.cls || null, q.dead ? 1 : 0] : null; }).filter(Boolean);
+    for (const id of pt.members) { const q = this.players.get(id); if (q) this.send(q, { t: 'party', leader: pt.leader, list, rules: pt.rules }); }
+  }
+
+  joinParty(p, leader) {
+    if (p.party) this.leaveParty(p);
+    let pt = this.partyOf(leader);
+    if (!pt) {
+      pt = { id: this.nextParty++, leader: leader.id, members: new Set([leader.id]), rules: { xp: 'bonus', loot: 'round', coins: 'split' }, rr: 0 };
+      this.parties.set(pt.id, pt);
+      leader.party = pt.id;
+    }
+    if (pt.members.size >= PARTY_MAX) return this.send(p, { t: 'toast', m: 'That party is full.', bad: true });
+    pt.members.add(p.id);
+    p.party = pt.id;
+    this.sendParty(pt);
+    for (const id of pt.members) { const q = this.players.get(id); if (q) this.send(q, { t: 'sys', m: `${p.name} joined the party.` }); }
+    this.rosterDirty = true;
+  }
+
+  leaveParty(p) {
+    const pt = this.partyOf(p);
+    p.party = 0;
+    this.send(p, { t: 'party', leader: 0, list: [] });
+    if (!pt) return;
+    pt.members.delete(p.id);
+    if (pt.members.size <= 1) {
+      for (const id of pt.members) { const q = this.players.get(id); if (q) { q.party = 0; this.send(q, { t: 'party', leader: 0, list: [] }); this.send(q, { t: 'sys', m: 'Your party disbanded.' }); } }
+      this.parties.delete(pt.id);
+    } else {
+      if (pt.leader === p.id) pt.leader = [...pt.members][0];
+      this.sendParty(pt);
+      for (const id of pt.members) { const q = this.players.get(id); if (q) this.send(q, { t: 'sys', m: `${p.name} left the party.` }); }
+    }
+    this.rosterDirty = true;
+  }
+
+  invite(p, q) {
+    if (!q || q === p) return this.send(p, { t: 'toast', m: 'No such player online.', bad: true });
+    if (p.party && p.party === q.party) return this.send(p, { t: 'toast', m: `${q.name} is already in your party.` });
+    q.invites.add(p.id);
+    this.send(q, { t: 'invite', from: p.id, name: p.name });
+    this.send(p, { t: 'toast', m: `Invited ${q.name} to your party.` });
+  }
+
+  stockFor(p, n) {
+    const rare = n.kind === 'wanderer';
+    const window = rare ? n.id : Math.floor(Date.now() / SHOP_WINDOW);
+    const key = rare ? `w${n.id}` : `s${window}`;
+    const bought = new Set((p.prog.bought?.[key]) || []);
+    // forget purchases from old windows
+    if (p.prog.bought) for (const k of Object.keys(p.prog.bought)) if (k !== key && k.startsWith(rare ? 'w' : 's') && !this.merchants.npcs.has(Number(k.slice(1))) && rare) delete p.prog.bought[k];
+    return shopStock(p.id, p.prog.level, window, { rare, count: rare ? 5 : 6, cls: p.prog.cls }).filter((e) => BASES[e.item.base].stack || !bought.has(e.item.uid));
+  }
+
+  // ---- combat ---------------------------------------------------------------
+  hurt(p, dmg, source) {
+    if (p.dead || this.playerSafe(p)) return;
+    if (p.god) return;
+    const now = Date.now();
+    const el = source.el;
+    p.st ||= {};
+    if (el && p.der?.res?.[el]) dmg *= 1 - p.der.res[el];
+    if (p.st.shock > now) dmg *= 1.25;
+    for (const q of this.players.values()) {
+      if (!q.auras?.includes('aura_devotion') || q.dead || (q !== p && (!p.party || q.party !== p.party))) continue;
+      if (Math.hypot(q.s.x - p.s.x, q.s.y - p.s.y) < auraRadius('aura_devotion', rank(q.prog, 'aura_devotion'))) { dmg *= 1 - 0.06 * rank(q.prog, 'aura_devotion'); break; }
+    }
+    dmg = Math.max(1, Math.round(dmg * (1 - (p.der?.reduction || 0))));
+    // elemental hits leave a status behind (damage over time ticks don't)
+    const sk = !source.dot && EL_STATUS[el];
+    if (sk) {
+      if (sk === 'burn') p.st.burn = { until: now + 3000, dps: Math.max(p.st.burn?.until > now ? p.st.burn.dps : 0, dmg * 0.12) };
+      else if (sk === 'poison') { const s0 = p.st.poison?.until > now ? p.st.poison.stacks : 0; p.st.poison = { stacks: Math.min(5, s0 + 1), until: now + 4000, per: Math.max(p.st.poison?.per || 0, dmg * 0.06) }; }
+      else p.st[sk] = now + (sk === 'chill' ? 3000 : 4000);
+      if (sk === 'chill' || sk === 'curse') this.recompute(p);
+      this.sendStatus(p);
+    }
+    if (p.frostArmorUntil > now && source.cid) { const c = this.creeps.list.get(source.cid); if (c) { c.st ||= {}; c.st.chill = Math.max(c.st.chill || 0, now + 2000); } }
+    if (source.status) {
+      for (const [k, secs] of Object.entries(source.status)) p.st[k] = Math.max(p.st[k] || 0, now + secs * 1000 * (1 - (p.der?.res?.[el] || 0)));
+      this.sendStatus(p);
+    }
+    p.hp = Math.max(0, p.hp - dmg);
+    p.hurtAt = Date.now();
+    this.send(p, { t: 'hurt', dmg, src: source.name, el });
+    this.broadcastNear(p, { t: 'phit', id: p.id, a: dmg });
+    if (p.hp <= 0) this.knockOut(p, source);
+    this.stats(p);
+    const pt = this.partyOf(p);
+    if (pt) this.sendParty(pt);
+  }
+
+  knockOut(p, source) {
+    p.dead = true;
+    p.respawnAt = Date.now() + 4000;
+    p.prog.deaths++;
+    p.combo = 0;
+    this.send(p, { t: 'down', by: source.name });
+    this.broadcastNear(p, { t: 'pdown', id: p.id });
+    this.broadcastAll({ t: 'sys', m: `💫 ${p.name} was knocked out by ${source.name}.` });
+  }
+
+  respawn(p) {
+    p.dead = false;
+    p.hp = p.maxHp;
+    this.teleport(p, 0, 1, 'You wake up in Riverhub, safe and sound.');
+    this.stats(p);
+  }
+
+  onSlash(p, face) {
+    const now = Date.now();
+    if (p.dead || !p.look.weapon || now - p.slashAt < p.der.cooldown - 40 || p.st?.freeze > now) return;
+    p.slashAt = now;
+    if (Number.isInteger(face) && face >= 0 && face < 4) p.s.face = face;
+    this.broadcastNear(p, { t: 'act', id: p.id, a: 'slash', f: p.s.face });
+    const dmg = p.der.damage;
+    const imb = p.imbue?.until > now ? p.imbue : null;
+    const el = imb ? imb.el : p.der.el;
+    const critChance = p.stepCrit ? 1 : p.der.crit;
+    p.stepCrit = false;
+    const stunProc = p.der.stun && Math.random() < p.der.stun ? { stun: 0.8 } : {};
+    const proc0 = imb ? { burn: imb.burn, poison: imb.poison } : el && Math.random() < (p.der.runed ? 0.45 : 0.3) ? { fire: { burn: 0.4 }, frost: { chill: 1.5 }, shock: { shock: 2 }, poison: { poison: 1 }, shadow: { curse: 3 }, holy: {} }[el] : {};
+    const proc = { ...proc0, ...stunProc };
+    if (p.st?.blind > now && Math.random() < 0.5) this.broadcastNear(p, { t: 'miss', x: Math.round(p.s.x + [0, -30, 30, 0][p.s.face]), y: Math.round(p.s.y - 40 + [20, 0, 0, -20][p.s.face]) });
+    else this.creepHits(p, this.creeps.slash(p, p.s.face, dmg * (el ? masteryMult(p, el) : 1) * (imb ? imb.mult : 1), now, critChance, treeOpts(p, el, { el, ...proc, reach: p.der.reach })));
+    this.pvpSlash(p, dmg * (el ? masteryMult(p, el) : 1) * (imb ? imb.mult : 1), now, { el, crit: critChance, ...proc });
+  }
+
+  // Everything that happens when a player's attack or skill lands on creeps.
+  creepHits(p, hits) {
+    const night = this.isNight();
+    for (const h of hits) {
+      const c = this.creeps.list.get(h.id);
+      if (c) c.target = p.id;
+      if (h.ref?.contrib) h.ref.contrib.set(p.id, (h.ref.contrib.get(p.id) || 0) + h.amount);
+      if (h.killed && CREEPS[h.kind]?.worldBoss) { this.bosses.killed(h); continue; }
+      if (h.killed) {
+        const sh = rank(p.prog, 'soulharvest');
+        if (sh && !p.dead) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.02 * sh); this.stats(p); }
+        if (rank(p.prog, 'pyroclasm') && h.ref?.st?.burn?.until > Date.now() && !h.pyro) {
+          this.creeps.fx.push({ t: 'boom', id: 0, x: Math.round(h.x), y: Math.round(h.y), shape: 'circle', r: 80, col: 'fire' });
+          const more = this.creeps.area(h.x, h.y, 80, p.der.damage * 0.8, Date.now(), 0, { el: 'fire', burn: 0.3, pid: p.id });
+          for (const m of more) m.pyro = true;
+          hits.push(...more);
+        }
+      }
+      if (h.killed) this.creeps.fx.push({ t: 'die', x: Math.round(h.x), y: Math.round(h.y), k: h.kind, e: h.elite ? 1 : 0, m: h.mod ? CHAMPS.findIndex((x) => x.key === h.mod) + 1 : 0, big: CREEPS[h.kind]?.spawner ? 1 : 0 });
+      this.broadcastNear(p, { t: 'hit', id: h.id, a: h.amount, c: h.crit ? 1 : 0, k: h.killed ? 1 : 0, x: h.x, y: h.y, by: p.id, e: h.elite ? 1 : 0, ef: h.ef || 0, el: h.el || h.dot || null, dot: h.dot ? 1 : 0 });
+      if (!h.killed) continue;
+      const { combo, mult } = this.progress.onKill(p, h.kind);
+      const pt = this.partyOf(p);
+      const rules = pt?.rules || { xp: 'bonus', loot: 'ffa', coins: 'own' };
+      const members = this.partyMembers(p).filter((q) => !q.dead && Math.hypot(q.s.x - p.s.x, q.s.y - p.s.y) < SHARE_RANGE);
+      const partyBonus = 1 + 0.15 * (members.length - 1);
+      const base = h.xp * (night ? 1.25 : 1) * partyBonus;
+      const cname = CREEPS[h.kind]?.name || h.kind;
+      if (rules.xp === 'equal' && members.length > 1) {
+        // everyone nearby gets the same share (with the party bonus)
+        const each = (base * mult) / members.length * 1.3;
+        for (const q of members) this.giveXp(q, each, q === p ? (h.elite ? `Golden ${cname}!` : `Defeated a level ${h.level} ${cname}`) : `Party: ${p.name} defeated a ${cname}`, { x: h.x, y: h.y }, q === p ? { combo, elite: h.elite ? 1 : 0 } : {});
+      } else {
+        this.giveXp(p, base * mult, h.elite ? `Golden ${cname}!` : `Defeated a level ${h.level} ${cname}`, { x: h.x, y: h.y }, { combo, elite: h.elite ? 1 : 0 });
+        for (const q of members) if (q !== p) this.giveXp(q, base * 0.6, `Party: ${p.name} defeated a ${cname}`, { x: h.x, y: h.y });
+      }
+      // with the killer's class/luck, then hand out per the party rules
+      const loot = rollLoot(h, p.der, p.prog.cls);
+      if (rules.coins === 'split' && members.length > 1) {
+        const each = Math.max(1, Math.round(loot.coins / members.length * 1.1));
+        for (const q of members) { q.inv.coins += each; this.send(q, { t: 'coins', n: each, x: h.x, y: h.y, total: q.inv.coins }); }
+      } else {
+        p.inv.coins += loot.coins;
+        this.send(p, { t: 'coins', n: loot.coins, x: h.x, y: h.y, total: p.inv.coins });
+      }
+      let to = p;
+      if (loot.item && members.length > 1) {
+        if (rules.loot === 'round') { pt.rr = ((pt.rr || 0) + 1) % members.length; to = members[pt.rr]; }
+        else if (rules.loot === 'random') to = members[Math.floor(Math.random() * members.length)];
+      }
+      if (loot.item) {
+        this.giveItem(to, loot.item, h.elite ? `from a golden ${cname}` : `from a ${cname}`);
+        if (to !== p) { this.sendInv(to); for (const q of members) if (q !== to) this.send(q, { t: 'sys', m: `🎁 ${to.name} received ${loot.item.name} (${rules.loot === 'round' ? 'round robin' : 'random'}).` }); }
+      }
+      if (loot.item && loot.item.rarity >= 2) this.creeps.fx.push({ t: 'lootbeam', x: Math.round(h.x), y: Math.round(h.y), r: loot.item.rarity });
+      if (h.elite && Math.random() < 0.1) this.dropRune(p, h.level + 2, h);
+      if (Math.random() < (h.elite ? 0.015 : 0.0006)) this.dropElRune(p, h.ref?.el, h);
+      this.bountyEvent(p, 'kill', { kind: h.kind, night, elite: h.elite, level: h.level });
+      this.quests.event(p, 'kill', { kind: h.kind, night, elite: h.elite, boss: !!CREEPS[h.kind]?.boss, x: h.x, y: h.y }, this);
+      if (loot.item) this.sendInv(p);
+      if (combo > 1) this.bountyEvent(p, 'combo', { combo });
+    }
+  }
+
+  // Rewards for one fighter when a world boss dies.
+  bossReward(p, k, h) {
+    const b = BOSSES[k];
+    const pr = p.prog;
+    pr.bossKills ||= {};
+    const first = !pr.bossKills[k];
+    pr.bossKills[k] = (pr.bossKills[k] || 0) + 1;
+    this.giveXp(p, b.xp * (first ? 1.5 : 1), `${first ? 'First victory over' : 'Defeated'} ${b.name}!`, { x: h.x, y: h.y });
+    const coins = Math.round(b.coins * (0.8 + Math.random() * 0.4) * (1 + (p.der?.coinBonus || 0)));
+    p.inv.coins += coins;
+    this.send(p, { t: 'coins', n: coins, x: h.x, y: h.y, total: p.inv.coins });
+    // a guaranteed epic, and the boss's unique legendary (always on the first kill)
+    const base = randomBase(b.level, Math.random, undefined, pr.cls);
+    this.giveItem(p, makeItem(base, { rarity: 3, ilvl: b.level }), `from ${b.short}`);
+    const ub = Object.entries(BASES).find(([, x]) => x.unique === k)?.[0];
+    if (ub && (first || Math.random() < 0.25)) this.giveItem(p, makeItem(ub, { rarity: 4, ilvl: b.level }), `from ${b.short}`);
+    if (first && b.title) { pr.title = b.title; this.rosterDirty = true; }
+    if (Math.random() < 0.4) this.dropRune(p, b.level + 3, h);
+    if (Math.random() < 0.15) this.dropElRune(p, CREEPS[k]?.el, h);
+    this.send(p, { t: 'bossDone', name: b.name, first, title: first ? b.title : null, final: !!b.final });
+    this.bountyEvent(p, 'kill', { kind: k, night: this.isNight(), elite: true, level: b.level, boss: true });
+    this.quests.event(p, 'kill', { kind: k, night: this.isNight(), elite: true, boss: true, worldBoss: true, x: h.x, y: h.y }, this);
+    this.sendInv(p);
+  }
+
+  // ---- PvP: anywhere outside safe areas (Riverhub, claimed land), both level 5+, never your own party ---------------------
+  hostile(p, q) {
+    return q && q !== p && !q.dead && !p.dead && p.prog.level >= PVP_LEVEL && q.prog.level >= PVP_LEVEL
+      && !this.playerSafe(p) && !this.playerSafe(q) && !(p.party && p.party === q.party);
+  }
+
+  hostilesOf(p) {
+    if (p.prog.level < PVP_LEVEL || this.playerSafe(p)) return [];
+    return [...this.players.values()].filter((q) => this.hostile(p, q));
+  }
+
+  // One attack (sword, skill, rune, aura) landing on another player.
+  // opts: { el, crit (chance), burn/chill/shock/poison/curse, root/freeze/stun/silence/fear/blind }
+  pvpHit(p, q, dmg, opts = {}) {
+    if (!this.hostile(p, q)) return null;
+    const crit = Math.random() < Math.min(0.5, opts.crit ?? 0.1);
+    const amount = Math.max(1, Math.round(dmg * PVP_MULT * (crit ? 1.8 : 1)));
+    // crowd control is shorter against players (and capped) so fights stay fun
+    const cc = {};
+    const cap = (s, max) => Math.min(max, s * 0.5);
+    if (opts.root) cc.root = cap(opts.root, 1.5);
+    if (opts.freeze || opts.stun) cc.freeze = cap(opts.freeze || opts.stun, 1);
+    if (opts.fear) cc.root = Math.max(cc.root || 0, cap(opts.fear, 1));
+    if (opts.silence) cc.silence = cap(opts.silence, 2.5);
+    if (opts.blind) cc.blind = cap(opts.blind, 3);
+    if (opts.chill) cc.chill = cap(opts.chill, 3);
+    if (opts.curse) cc.curse = cap(opts.curse, 3);
+    if (opts.shock) cc.shock = cap(opts.shock, 3);
+    this.broadcastNear(p, { t: 'hit', pid: q.id, a: amount, c: crit ? 1 : 0, x: q.s.x, y: q.s.y - 20, by: p.id, el: opts.el || null });
+    this.hurt(q, amount, { name: p.name, player: true, el: opts.el, status: Object.keys(cc).length ? cc : null, dot: opts.dot });
+    // element hits already leave their status via hurt(); only add DoTs the element wouldn't
+    if ((opts.burn && opts.el !== 'fire') || (opts.poison && opts.el !== 'poison')) {
+      const now = Date.now(); q.st ||= {};
+      if (opts.burn) q.st.burn = { until: now + 3000, dps: Math.max(q.st.burn?.until > now ? q.st.burn.dps : 0, amount * 0.15) };
+      if (opts.poison) { const s0 = q.st.poison?.until > now ? q.st.poison.stacks : 0; q.st.poison = { stacks: Math.min(5, s0 + opts.poison), until: now + 4000, per: Math.max(q.st.poison?.per || 0, amount * 0.05) }; }
+      this.sendStatus(q);
+    }
+    if (q.dead) this.pvpKill(p, q);
+    return { amount, crit };
+  }
+
+  pvpKill(p, q) {
+    const now = Date.now();
+    const last = (p.pvpKills ||= new Map()).get(q.id) || 0;
+    if (now - last <= 5 * 60000) return; // no farming the same player
+    p.pvpKills.set(q.id, now);
+    const xp = 30 + q.prog.level * 12;
+    this.giveXp(p, xp, `Defeated ${q.name} (PvP)`, { x: q.s.x, y: q.s.y });
+    for (const m of this.partyMembers(p)) if (m !== p && !m.dead && Math.hypot(m.s.x - p.s.x, m.s.y - p.s.y) < SHARE_RANGE) this.giveXp(m, xp * 0.5, `Party: ${p.name} defeated ${q.name}`);
+    this.broadcastAll({ t: 'sys', m: `⚔ ${p.name} defeated ${q.name}!` });
+  }
+
+  // shapes used by skills/runes/auras (x, y = attack centre in world px; players are hit at their chest)
+  pvpArea(p, x, y, r, dmg, opts = {}) {
+    const out = [];
+    for (const q of this.hostilesOf(p)) if (Math.hypot(q.s.x - x, q.s.y - 10 - y) <= r) out.push([q, this.pvpHit(p, q, dmg, opts)]);
+    return out;
+  }
+
+  pvpCone(p, x, y, ang, arc, len, dmg, opts = {}) {
+    for (const q of this.hostilesOf(p)) {
+      const dx = q.s.x - x, dy = q.s.y - 10 - y, d = Math.hypot(dx, dy);
+      if (d > len || (d > 16 && Math.acos(Math.max(-1, Math.min(1, (dx * Math.cos(ang) + dy * Math.sin(ang)) / d))) > arc / 2)) continue;
+      this.pvpHit(p, q, dmg, opts);
+    }
+  }
+
+  // players along a ray: first one (or all with pierce); returns the first hit distance or null
+  pvpRay(p, x, y, ux, uy, range, dmg, opts = {}, { pierce = false, width = 18, maxDist = Infinity } = {}) {
+    const hits = [];
+    for (const q of this.hostilesOf(p)) {
+      const rx = q.s.x - x, ry = q.s.y - 18 - y, along = rx * ux + ry * uy;
+      if (along < 0 || along > Math.min(range, maxDist) || Math.abs(rx * uy - ry * ux) > width) continue;
+      hits.push([along, q]);
+    }
+    hits.sort((a, b) => a[0] - b[0]);
+    for (const [, q] of pierce ? hits : hits.slice(0, 1)) this.pvpHit(p, q, dmg, opts);
+    return hits.length ? hits[0][0] : null;
+  }
+
+  pvpSlash(p, dmg, now, opts = {}) {
+    if (p.prog.level < PVP_LEVEL || this.playerSafe(p)) return;
+    const dirs = [[0, 1], [-1, 0], [1, 0], [0, -1]];
+    const [fx, fy] = dirs[p.s.face];
+    for (const q of this.hostilesOf(p)) {
+      const dx = q.s.x - p.s.x, dy = q.s.y - p.s.y, d = Math.hypot(dx, dy);
+      if (d > (p.der.reach || 58) - 6 || (d > 12 && (dx * fx + dy * fy) / d < 0.15)) continue;
+      if (p.st?.blind > now && Math.random() < 0.5) { this.broadcastNear(p, { t: 'miss', x: Math.round(q.s.x), y: Math.round(q.s.y - 40) }); continue; }
+      this.pvpHit(p, q, dmg, { crit: opts.crit ?? 0.1, ...opts });
+    }
+  }
+
+  lookFor(user, raw) {
+    let saved = null;
+    try { saved = user.look ? JSON.parse(user.look) : null; } catch {}
+    return sanitizeLook(raw || saved, { classic: this.classic });
+  }
+
+  // ---- connection lifecycle ---------------------------------------------
+  attach(ws) {
+    const conn = { ws, player: null, strikes: 0, msgs: bucket(90, 180) };
+    ws.on('message', (data, isBinary) => {
+      if (!take(conn.msgs)) { ws.close(1008, 'rate limit'); return; }
+      if (isBinary) return this.bad(conn);
+      let msg;
+      try { msg = JSON.parse(data.toString()); } catch { return this.bad(conn); }
+      try { this.onMessage(conn, msg); } catch (e) { console.error('message handler error', e); this.bad(conn); }
+    });
+    ws.on('close', () => { if (conn.player) this.leave(conn.player); conn.player = null; });
+    ws.on('error', () => {});
+  }
+
+  bad(conn) {
+    if (++conn.strikes > 25) conn.ws.close(1008, 'protocol violation');
+  }
+
+  send(p, obj) {
+    if (p.ws && p.ws.readyState === 1) p.ws.send(typeof obj === 'string' ? obj : JSON.stringify(obj));
+  }
+
+  join(conn, user, rawLook) {
+    if (this.players.size >= MAX_PLAYERS && !this.players.has(user.id)) {
+      conn.ws.send(JSON.stringify({ t: 'error', reason: 'Riverworlds is full right now. Try again soon!' }));
+      conn.ws.close();
+      return;
+    }
+    const old = this.players.get(user.id);
+    if (old) {
+      this.send(old, { t: 'error', reason: 'You logged in somewhere else.' });
+      old.ws.close();
+      this.leave(old, true);
+    }
+    if (!user.guest && this.admins.has(user.name.toLowerCase()) && !user.admin) { this.s.setAdmin.run(1, user.id); user.admin = 1; }
+    const look = this.lookFor(user, rawLook);
+    const prog = this.progress.load(user);
+    let pos;
+    if (user.x != null && !this.world.solid(Math.floor(user.x / TILE), Math.floor(user.y / TILE))) pos = { x: user.x, y: user.y };
+    else pos = this.world.findOpen(0, 1);
+    const p = {
+      id: user.id, user, ws: conn.ws, name: user.name, look, baseLook: look, slashAt: 0, prog, inv: loadInv(user), maxHp: maxHpFor(prog.level), hp: maxHpFor(prog.level), dead: false, hurtAt: 0, party: 0, invites: new Set(), tonicUntil: 0,
+      s: makeState(pos.x, pos.y), inputs: [], lastSeq: 0, starved: 0, lastB: 0,
+      subs: new Set(), chunkKey: null, undone: new Set(),
+      edits: bucket(25, 60), chat: bucket(0.8, 4), emotes: bucket(1, 3), travelAt: 0,
+    };
+    conn.player = p;
+    this.players.set(user.id, p);
+    this.ensureTree(p);
+    if (!prog.kit) {
+      // first visit: the outfit picked in the creator becomes your starter kit
+      prog.kit = true;
+      for (const it of starterKit()) p.inv.eq[BASES[it.base].slot] = it;
+      addItem(p.inv, makeItem('potion'));
+    }
+    this.recompute(p);
+    p.hp = p.maxHp;
+    this.send(p, {
+      t: 'welcome', id: p.id, name: p.name, guest: !!user.guest, admin: !!user.admin, look, v: BOOT_ID, kinds: CREEP_KINDS_LIST, partyToken: this.inviteToken(p.id),
+      x: p.s.x, y: p.s.y, tick: this.tick, tickRate: TICK_RATE, classic: this.classic,
+      day: { len: DAY_MS, phase: ((Date.now() - this.epoch) % DAY_MS) / DAY_MS },
+      claims: this.world.claimsList(),
+    });
+    this.updateSubscriptions(p, true);
+    this.rosterDirty = true;
+    this.system(`${p.name} arrived${user.guest ? ' (guest)' : ''}.`);
+    // daily bounties, login streak, banked rewards
+    const d = this.progress.daily(p);
+    this.stats(p);
+    this.sendInv(p);
+    this.send(p, { t: 'npcs', list: this.npcList() });
+    this.send(p, { t: 'bosses', list: this.bosses.list() });
+    this.quests.evaluate(p, this);
+    if (!prog.origin) this.send(p, { t: 'needOrigin' });
+    this.sendBounties(p);
+    if (d.fresh) this.send(p, { t: 'daily', streak: d.streak, bonus: d.bonus });
+    if (d.bonus) this.giveXp(p, d.bonus, `Day ${d.streak} login streak`);
+    if (prog.pendingXp) { const n = prog.pendingXp; prog.pendingXp = 0; this.giveXp(p, n, 'Friend bonus while you were away'); }
+    // friends who joined through your invite link start in your party
+    if (user.ref && !prog.refJoined) {
+      prog.refJoined = true;
+      const inviter = this.players.get(user.ref);
+      if (inviter) this.joinParty(p, inviter);
+      this.giveXp(p, 60, 'Friend starter boost');
+    }
+    console.log(`[join] ${p.name}${user.guest ? ' (guest)' : ''} — ${this.players.size} online`);
+  }
+
+  leave(p, replaced = false) {
+    if (this.players.get(p.id) !== p) return;
+    this.players.delete(p.id);
+    this.s.savePos.run(p.s.x, p.s.y, JSON.stringify(p.look), Date.now(), p.id);
+    this.progress.save(p);
+    this.s.setInv.run(JSON.stringify(p.inv), p.id);
+    if (p.party) this.leaveParty(p);
+    this.rosterDirty = true;
+    if (!replaced) this.system(`${p.name} left.`);
+    console.log(`[leave] ${p.name} — ${this.players.size} online`);
+  }
+
+  // ---- messages ----------------------------------------------------------
+  onMessage(conn, msg) {
+    const p = conn.player;
+    if (Array.isArray(msg)) {
+      if (!p || msg.length !== 2) return this.bad(conn);
+      const [seq, b] = msg;
+      if (!Number.isInteger(seq) || !Number.isInteger(b)) return this.bad(conn);
+      if (seq <= p.lastSeq || (p.inputs.length && seq <= p.inputs[p.inputs.length - 1].seq)) return;
+      p.inputs.push({ seq, b: b & BTN_MASK });
+      if (p.inputs.length > MAX_QUEUED) p.inputs.splice(0, p.inputs.length - 4);
+      return;
+    }
+    if (!msg || typeof msg !== 'object') return this.bad(conn);
+    if (msg.t === 'hello') {
+      if (p) return this.bad(conn);
+      const user = this.auth.resolve(msg.token);
+      if (!user) {
+        conn.ws.send(JSON.stringify({ t: 'error', reason: 'Session expired — please log in again.', auth: true }));
+        conn.ws.close();
+        return;
+      }
+      this.join(conn, user, msg.look);
+      return;
+    }
+    if (msg.t === 'ping') {
+      if (Number.isFinite(msg.c)) conn.ws.send(JSON.stringify({ t: 'pong', c: msg.c }));
+      return;
+    }
+    if (!p) return this.bad(conn);
+    switch (msg.t) {
+      case 'edit': return this.onEdit(p, msg);
+      case 'undo': return this.onUndo(p);
+      case 'chat': return this.onChat(p, msg.m);
+      case 'emote':
+        if (Number.isInteger(msg.e) && msg.e >= 0 && msg.e < 8 && take(p.emotes)) this.broadcastNear(p, { t: 'emote', id: p.id, e: msg.e });
+        return;
+      case 'look': {
+        const L = sanitizeLook(msg.look, { classic: this.classic });
+        p.baseLook = { ...p.baseLook, bt: L.bt, skin: L.skin, head: L.head, hair: L.hair, hairColor: L.hairColor, classic: L.classic };
+        this.recompute(p);
+        this.s.savePos.run(p.s.x, p.s.y, JSON.stringify(p.look), Date.now(), p.id);
+        return;
+      }
+      case 'equip': {
+        const err = equip(p.inv, msg.uid, p.prog.level, p.prog.cls);
+        if (err) return this.send(p, { t: 'toast', m: err, bad: true });
+        return this.gearChanged(p);
+      }
+      case 'unequip': {
+        const err = unequip(p.inv, msg.slot);
+        if (err) return this.send(p, { t: 'toast', m: err, bad: true });
+        return this.gearChanged(p);
+      }
+      case 'use': {
+        const it = p.inv.bag.find((x) => x.uid === msg.uid);
+        if (!it || BASES[it.base].slot !== 'use' || p.dead) return;
+        const b = BASES[it.base];
+        if (b.heal) { if (p.hp >= p.maxHp) return this.send(p, { t: 'toast', m: 'Already at full health.' }); p.hp = Math.min(p.maxHp, p.hp + p.maxHp * b.heal); }
+        if (b.buff === 'xp') { p.tonicUntil = Date.now() + 10 * 60000; this.send(p, { t: 'toast', m: 'XP Tonic: +25% XP for 10 minutes!' }); }
+        if (it.base === 'elrune') return this.send(p, { t: 'toast', m: `Bring the ${it.name} to Ysolde the Runesmith in Riverhub to inscribe it into a weapon.` });
+        if (it.base === 'rune') { p.prog.sp = (p.prog.sp || 0) + 1; this.send(p, { t: 'toast', m: 'The rune dissolves into light: +1 skill point! (T to open the skill tree)' }); this.send(p, { t: 'used', base: 'rune' }); }
+        if ((it.qty || 1) > 1) it.qty--; else takeFromBag(p.inv, it.uid);
+        this.send(p, { t: 'used', base: it.base });
+        this.sendInv(p);
+        return this.stats(p);
+      }
+      case 'trash': { takeFromBag(p.inv, msg.uid); return this.sendInv(p); }
+      case 'attr': {
+        if (!ATTR_KEYS.includes(msg.k) || !(p.prog.points > 0)) return;
+        p.prog.points--;
+        p.prog.attrs[msg.k]++;
+        return this.gearChanged(p);
+      }
+      case 'origin': {
+        if (p.prog.origin) return;
+        const r = originResult(msg.answers);
+        if (!r) return this.bad(conn);
+        p.prog.origin = msg.answers;
+        for (const k of ATTR_KEYS) p.prog.attrs[k] += r.attrs[k];
+        p.inv.coins += r.coins;
+        for (const g of r.gifts) this.giveItem(p, makeItem(g, { rarity: 1 }), 'a gift from your past');
+        this.gearChanged(p);
+        p.hp = p.maxHp;
+        return this.stats(p);
+      }
+      case 'shop': {
+        const n = this.merchants.near(p, msg.id);
+        if (msg.id === RUNESMITH.id) return this.send(p, { t: 'toast', m: 'A new version of Riverworlds is out: please refresh the page (F5) to talk to Ysolde.', bad: true });
+        if (!n) return this.send(p, { t: 'toast', m: 'Walk closer to the merchant.', bad: true });
+        return this.send(p, { t: 'shopOpen', id: n.id, name: n.name, kind: n.kind, stock: this.stockFor(p, n), until: n.until || 0 });
+      }
+      case 'buy': {
+        const n = this.merchants.near(p, msg.id);
+        if (!n) return;
+        const entry = this.stockFor(p, n).find((e) => e.item.uid === msg.uid);
+        if (!entry) return this.send(p, { t: 'toast', m: 'Sold out!', bad: true });
+        if (p.inv.coins < entry.price) return this.send(p, { t: 'toast', m: 'Not enough coins.', bad: true });
+        if (p.inv.bag.length >= 30 && !BASES[entry.item.base].stack) return this.send(p, { t: 'toast', m: 'Your bag is full.', bad: true });
+        p.inv.coins -= entry.price;
+        const bought = { ...entry.item, uid: `${entry.item.uid}-${p.id}-${Date.now().toString(36)}` };
+        addItem(p.inv, bought);
+        if (!BASES[bought.base].stack) ((p.prog.bought ||= {})[n.kind === 'wanderer' ? `w${n.id}` : `s${Math.floor(Date.now() / SHOP_WINDOW)}`] ||= []).push(entry.item.uid);
+        this.send(p, { t: 'bought', item: bought, price: entry.price });
+        this.quests.event(p, 'buy', { n: 1 }, this);
+        this.sendInv(p);
+        return this.send(p, { t: 'shopOpen', id: n.id, name: n.name, kind: n.kind, stock: this.stockFor(p, n), until: n.until || 0 });
+      }
+      case 'sell': {
+        if (!this.merchants.near(p, msg.id)) return;
+        const it = takeFromBag(p.inv, msg.uid);
+        if (!it) return;
+        const c = sellPrice(it) * (it.qty || 1);
+        p.inv.coins += c;
+        this.send(p, { t: 'sold', name: it.name, coins: c });
+        this.quests.event(p, 'sell', { n: 1 }, this);
+        return this.sendInv(p);
+      }
+      case 'act':
+        if (msg.a === 'slash') this.onSlash(p, msg.f);
+        return;
+      case 'invite': return this.invite(p, this.players.get(msg.id));
+      case 'accept': {
+        const from = this.players.get(msg.id);
+        if (!from || !p.invites.has(from.id)) return this.send(p, { t: 'toast', m: 'That invite expired.', bad: true });
+        p.invites.delete(from.id);
+        return this.joinParty(p, from);
+      }
+      case 'leaveParty': return this.leaveParty(p);
+      case 'joinLink': return this.joinByLink(p, msg.token);
+      case 'inscribe': {
+        if (Math.hypot(RUNESMITH.x - p.s.x, RUNESMITH.y - p.s.y) > 3 * TILE) return this.send(p, { t: 'toast', m: 'Ysolde the Runesmith in Riverhub does the inscribing.', bad: true });
+        const rune = p.inv.bag.find((x) => x.uid === msg.rune && x.base === 'elrune');
+        const w = p.inv.eq.weapon?.uid === msg.weapon ? p.inv.eq.weapon : p.inv.bag.find((x) => x.uid === msg.weapon && BASES[x.base].slot === 'weapon');
+        if (!rune || !w) return this.send(p, { t: 'toast', m: 'Pick a weapon and a rune.', bad: true });
+        const cost = inscribeCost(w);
+        if (p.inv.coins < cost) return this.send(p, { t: 'toast', m: `Inscribing costs ${cost} 🪙.`, bad: true });
+        p.inv.coins -= cost;
+        takeFromBag(p.inv, rune.uid);
+        const base = BASES[w.base];
+        w.name = w.name.replace(/ of (Embers|Frost|Storms|Venom|Shadows|Light)$/, '');
+        if (!base.unique) w.name += ` ${WEAPON_EL[rune.el]}`;
+        if (!w.runed) w.stats.dmgPct = (w.stats.dmgPct || 0) + 10;
+        w.el = rune.el; w.runed = true;
+        this.gearChanged(p);
+        this.creeps.fx.push({ t: 'lootbeam', x: Math.round(p.s.x), y: Math.round(p.s.y), r: 4 });
+        this.send(p, { t: 'inscribed', name: w.name, el: rune.el, cost });
+        return;
+      }
+      case 'partyRules': {
+        const pt = this.partyOf(p);
+        if (!pt || pt.leader !== p.id) return this.send(p, { t: 'toast', m: 'Only the party leader can change the rules.', bad: true });
+        const R = { xp: ['bonus', 'equal'], loot: ['ffa', 'round', 'random'], coins: ['own', 'split'] };
+        for (const k of Object.keys(R)) if (R[k].includes(msg[k])) pt.rules[k] = msg[k];
+        this.sendParty(pt);
+        for (const id of pt.members) { const q = this.players.get(id); if (q && q !== p) this.send(q, { t: 'toast', m: `${p.name} changed the party rules.` }); }
+        return;
+      }
+      case 'kick': {
+        const pt = this.partyOf(p), q = this.players.get(msg.id);
+        if (!pt || pt.leader !== p.id || !q || q.party !== pt.id || q === p) return;
+        this.send(q, { t: 'toast', m: `${p.name} removed you from the party.`, bad: true });
+        return this.leaveParty(q);
+      }
+      case 'skill': return this.skills.use(p, msg.i | 0, msg.x, msg.y);
+      case 'rune': return this.skills.useRune(p, String(msg.k || ''), msg.x, msg.y);
+      case 'learnNode': {
+        const err = canLearn(p.prog, msg.id);
+        if (err) return this.send(p, { t: 'toast', m: err, bad: true });
+        const n = ALL_NODES[msg.id];
+        p.prog.sp--;
+        p.prog.tree[msg.id] = (p.prog.tree[msg.id] || 0) + 1;
+        if (n.kind === 'rune' && !p.prog.runes.includes(n.rune)) { p.prog.runes.push(n.rune); this.barAdd(p, `r:${n.rune}`); }
+        this.gearChanged(p);
+        this.send(p, { t: 'nodeLearned', id: msg.id, rank: p.prog.tree[msg.id] });
+        return;
+      }
+      case 'resetTree': {
+        const cost = 25 * p.prog.level;
+        if (p.inv.coins < cost) return this.send(p, { t: 'toast', m: `Resetting costs ${cost} 🪙.`, bad: true });
+        p.inv.coins -= cost;
+        const spent = Object.values(p.prog.tree || {}).reduce((a, b) => a + b, 0);
+        p.prog.sp += spent; p.prog.tree = {}; p.prog.runes = [];
+        p.prog.bar = p.prog.bar.map((e) => (e && e.startsWith('r:') ? null : e));
+        this.gearChanged(p);
+        return this.send(p, { t: 'toast', m: `Your skill tree is reset: ${spent} points back. ✨` });
+      }
+      case 'setBar': {
+        if (!Array.isArray(msg.bar) || msg.bar.length !== 8) return;
+        const ok = (e) => e === null || e === 'potion' || (/^c:[0-3]$/.test(e) && p.prog.cls) || (/^r:\w+$/.test(e) && p.prog.runes.includes(e.slice(2)));
+        if (!msg.bar.every(ok)) return;
+        p.prog.bar = msg.bar;
+        return this.sendInv(p);
+      }
+      case 'chooseClass': {
+        const c = CLASSES[msg.cls];
+        if (!c || p.prog.cls || p.prog.level < CLASS_LEVEL) return;
+        const pos = this.quests.npcPos[c.trainer];
+        if (!pos || Math.hypot(pos.x - p.s.x, pos.y - p.s.y) > 3 * TILE) return this.send(p, { t: 'toast', m: `Talk to your trainer to become a ${c.name}.`, bad: true });
+        p.prog.cls = msg.cls;
+        for (let i = 0; i < 4; i++) this.barAdd(p, `c:${i}`);
+        this.gearChanged(p);
+        this.rosterDirty = true;
+        this.send(p, { t: 'classChosen', cls: msg.cls });
+        this.broadcastAll({ t: 'sys', m: `${c.icon} ${p.name} became a ${c.name}!` });
+        this.quests.evaluate(p, this);
+        return;
+      }
+      case 'talk': {
+        const pos = this.quests.npcPos[msg.npc];
+        if (!pos || Math.hypot(pos.x - p.s.x, pos.y - p.s.y) > 3 * TILE) return this.send(p, { t: 'toast', m: 'Walk closer to talk.', bad: true });
+        const d = this.quests.talk(p, msg.npc, this);
+        this.send(p, { t: 'dialog', ...d });
+        return this.quests.evaluate(p, this);
+      }
+      case 'qaccept': {
+        if (this.quests.accept(p, msg.id, this)) this.send(p, { t: 'questStart', id: msg.id });
+        return;
+      }
+      case 'qabandon': {
+        const q = this.quests.state(p);
+        q.side = q.side.filter((x) => x.id !== msg.id);
+        return this.quests.evaluate(p, this);
+      }
+      case 'travel': return this.onTravel(p, msg);
+      case 'waystones': this.send(p, { t: 'waystones', list: this.world.waystones() }); return;
+      case 'upgrade': {
+        const r = this.auth.upgrade(p.user, msg.pass);
+        if (r.error) this.send(p, { t: 'toast', m: r.error, bad: true });
+        else { p.user = r.user; this.send(p, { t: 'upgraded' }); this.quests.evaluate(p, this); this.send(p, { t: 'toast', m: 'Account created — your progress is saved. Welcome!' }); this.rosterDirty = true; }
+        return;
+      }
+      default: return this.bad(conn);
+    }
+  }
+
+  onEdit(p, msg) {
+    if (!Array.isArray(msg.list) || msg.list.length === 0 || msg.list.length > 64) return;
+    const ptx = p.s.x / TILE, pty = p.s.y / TILE;
+    const byChunk = new Map();
+    const rejected = [];
+    let err = null;
+    let placed = 0;
+    let placedOnClaim = 0;
+    for (const e of msg.list) {
+      if (!Array.isArray(e) || e.length !== 4) continue;
+      const [x, y, layer, v] = e;
+      if (!Number.isInteger(x) || !Number.isInteger(y) || Math.abs(x) > 4096 || Math.abs(y) > 4096) continue;
+      if (!take(p.edits)) { err = 'Slow down a little!'; rejected.push([x, y]); continue; }
+      if (Math.hypot(x + 0.5 - ptx, y + 0.5 - pty) > BUILD_RANGE + 1 && !p.user.admin) { err = 'Too far away — walk closer to build.'; rejected.push([x, y]); continue; }
+      const def = layer === 'o' && v ? OBJ_BY_ID[v] : null;
+      if (p.prog.level < BUILD_LEVEL && !p.user.admin) { err = `Building unlocks at level ${BUILD_LEVEL}. Elder Rowan will show you how.`; rejected.push([x, y]); continue; }
+      if (def && unlockLevel(def) > p.prog.level && !p.user.admin) { err = `${def.name} unlocks at level ${unlockLevel(def)}.`; rejected.push([x, y]); continue; }
+      const r = this.world.edit(p.user, x, y, layer, v, { text: msg.text, name: msg.name });
+      if (r.error) { err = r.error; rejected.push([x, y]); continue; }
+      this.collect(byChunk, r.changes);
+      if (def && r.changes?.length) {
+        placed++;
+        const cl = this.world.claims.get(`${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`);
+        const onClaim = !!cl && cl.owner === p.id;
+        if (onClaim) placedOnClaim++;
+        this.quests.event(p, 'place', { key: def.key, onClaim }, this);
+      }
+    }
+    for (const { c, list } of byChunk.values()) this.broadcastTiles(c, list);
+    // undo the sender's optimistic local edits that the server refused
+    const fix = new Map();
+    for (const [x, y] of rejected) {
+      if (Math.abs(x) >= 2047 || Math.abs(y) >= 2047) continue;
+      const { c, g, o } = this.world.tile(x, y);
+      const k = ckey(c.cx, c.cy);
+      if (!fix.has(k)) fix.set(k, { c, list: [] });
+      fix.get(k).list.push([x, y, g, o]);
+    }
+    for (const { c, list } of fix.values()) this.send(p, { t: 'tiles', cx: c.cx, cy: c.cy, list, signs: c.signs, ways: c.ways });
+    if (err) this.send(p, { t: 'toast', m: err, bad: true });
+    if (placed) {
+      // building earns a little XP (capped per minute so it can't be farmed)
+      const now = Date.now();
+      if (!p.buildWin || now - p.buildWin.t > 60000) p.buildWin = { t: now, n: 0 };
+      const n = Math.min(placed, 15 - p.buildWin.n);
+      if (n > 0) { p.buildWin.n += n; this.giveXp(p, n * 3, 'Building'); }
+      this.bountyEvent(p, 'build', { n: placed });
+      this.quests.event(p, 'build', { n: placed - placedOnClaim, onClaim: false }, this);
+      if (placedOnClaim) this.quests.event(p, 'build', { n: placedOnClaim, onClaim: true }, this);
+    }
+  }
+
+  onUndo(p) {
+    const since = Date.now() - 30 * 60 * 1000;
+    const edits = this.s.editsByUserSince.all(p.id, since);
+    const e = edits.find((x) => !p.undone.has(x.id));
+    if (!e) { this.send(p, { t: 'toast', m: 'Nothing to undo.' }); return; }
+    p.undone.add(e.id);
+    const { g, o } = this.world.tile(e.x, e.y);
+    const cur = e.layer === 'g' ? g : o;
+    if (cur !== e.after) { this.send(p, { t: 'toast', m: 'Someone changed that tile since.' }); return; }
+    const before = e.layer === 'g' ? (e.before ?? 0) : (e.before ?? 0);
+    const extra = {};
+    if (e.layer === 'o' && OBJ_BY_ID[before]?.sign) extra.text = '…';
+    if (e.layer === 'o' && OBJ_BY_ID[before]?.waystone) extra.name = 'Waystone';
+    const r = this.world.edit(p.user, e.x, e.y, e.layer, before, extra);
+    if (r.error) { this.send(p, { t: 'toast', m: r.error, bad: true }); return; }
+    // the undo itself is logged as an edit; mark it so repeated undo walks further back
+    const latest = this.s.editsByUserSince.all(p.id, since)[0];
+    if (latest) p.undone.add(latest.id);
+    const by = new Map();
+    this.collect(by, r.changes);
+    for (const { c, list } of by.values()) this.broadcastTiles(c, list);
+  }
+
+  onTravel(p, msg) {
+    const now = Date.now();
+    if (now - p.travelAt < 3000) return;
+    // must stand next to a waystone
+    const tx = Math.floor(p.s.x / TILE), ty = Math.floor(p.s.y / TILE);
+    let near = false;
+    for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const { o } = this.world.tile(tx + dx, ty + dy);
+      if (OBJ_BY_ID[o]?.waystone) { near = true; break; }
+    }
+    if (!near && !p.user.admin) { this.send(p, { t: 'toast', m: 'Stand next to a waystone to travel.', bad: true }); return; }
+    const target = this.world.waystones().find((w) => w.x === msg.x && w.y === msg.y);
+    if (!target) { this.send(p, { t: 'toast', m: 'That waystone is gone.', bad: true }); return; }
+    p.travelAt = now;
+    this.teleport(p, target.x, target.y + 1, `Travelled to ${target.name}`);
+  }
+
+  teleport(p, tx, ty, note) {
+    const pos = this.world.findOpen(tx, ty);
+    p.s.x = pos.x; p.s.y = pos.y;
+    p.inputs.length = 0;
+    this.updateSubscriptions(p, true);
+    this.send(p, { t: 'teleport', x: pos.x, y: pos.y, note });
+  }
+
+  onChat(p, raw) {
+    const text = cleanText(raw, 200);
+    if (!text || !take(p.chat)) return;
+    if (text.startsWith('/')) return this.command(p, text);
+    this.broadcastAll({ t: 'chat', id: p.id, m: text });
+  }
+
+  command(p, text) {
+    const [cmd, ...args] = text.slice(1).split(' ');
+    const reply = (m, bad = false) => this.send(p, { t: 'toast', m, bad });
+    const tx = Math.floor(p.s.x / TILE), ty = Math.floor(p.s.y / TILE);
+    const cx = Math.floor(tx / CHUNK), cy = Math.floor(ty / CHUNK);
+    switch (cmd.toLowerCase()) {
+      case 'help':
+        return reply('/who · /invite <name> · /accept · /leave · /p <msg> · /top · /stats · /claim · /unclaim · /spawn · /me' + (p.user.admin ? ' · admin: /tp <name> · /rollback <name> <minutes>' : ''));
+      case 'setlevel': {
+        if (!p.user.admin) return reply('Admins only.', true);
+        const n = Math.max(1, Math.min(MAX_LEVEL, parseInt(args[0], 10) || 1));
+        if (args[1]) { const who = [...this.players.values()].find((x) => x.name.toLowerCase() === args[1].toLowerCase()); if (!who) return reply('No such player.', true); p = who; }
+        p.prog.level = n; p.prog.xp = 0;
+        this.ensureTree(p);
+        p.prog.sp = Math.max(0, n - 1 - Object.values(p.prog.tree).reduce((x, y) => x + y, 0));
+        this.quests.state(p);
+        for (const id of ['m1', 'm2', 'm3']) if (n > 3 && !p.prog.q.done.includes(id)) p.prog.q.done.push(id);
+        this.gearChanged(p); this.sendInv(p); this.quests.evaluate(p, this); this.rosterDirty = true;
+        return reply(`Level set to ${n}.`);
+      }
+      case 'god':
+        if (!p.user.admin) return reply('Admins only.', true);
+        p.god = !p.god;
+        return reply(p.god ? 'God mode on.' : 'God mode off.');
+      case 'summon': {
+        if (!p.user.admin) return reply('Admins only.', true);
+        if (!CREEPS[args[0]] || CREEPS[args[0]].worldBoss) return reply('Unknown creature.', true);
+        const c = this.creeps.spawn(args[0], tx + 3, ty, this.isNight(), { elite: args[1] === 'elite' });
+        c.x = p.s.x + 90 + Math.random() * 160; c.y = p.s.y - 100 + Math.random() * 200; c.hx = c.x; c.hy = c.y;
+        return reply(`Summoned ${CREEPS[args[0]].name}.`);
+      }
+      case 'giverune': {
+        if (!p.user.admin) return reply('Admins only.', true);
+        this.dropElRune(p, args[0], { x: p.s.x, y: p.s.y });
+        return this.sendInv(p);
+      }
+      case 'give': {
+        if (!p.user.admin) return reply('Admins only.', true);
+        if (!BASES[args[0]]) return reply('Unknown item.', true);
+        this.giveItem(p, makeItem(args[0], { rarity: Math.min(4, parseInt(args[1], 10) || 0), ilvl: p.prog.level }), 'an admin');
+        this.sendInv(p);
+        return reply('Given.');
+      }
+      case 'goto': {
+        if (!p.user.admin) return reply('Admins only.', true);
+        const pos = this.quests.npcPos[args[0]] || (this.bosses.state[args[0]] && { x: this.bosses.state[args[0]].lair.x + 200, y: this.bosses.state[args[0]].lair.y }) || this.world.findOpen(parseInt(args[0], 10) || 0, parseInt(args[1], 10) || 0);
+        p.s.x = pos.x; p.s.y = pos.y + 20;
+        this.send(p, { t: 'teleport', x: p.s.x, y: p.s.y });
+        return reply('Whoosh.');
+      }
+      case 'who':
+        return reply([...this.players.values()].map((q) => q.name + (q.user.guest ? '*' : '')).join(', '));
+      case 'invite': {
+        const q = [...this.players.values()].find((x) => x.name.toLowerCase() === args.join(' ').toLowerCase());
+        return this.invite(p, q);
+      }
+      case 'accept': {
+        const id = [...p.invites].pop();
+        if (!id) return reply('No pending invites.', true);
+        p.invites.delete(id);
+        const from = this.players.get(id);
+        return from ? this.joinParty(p, from) : reply('That invite expired.', true);
+      }
+      case 'leave': return this.leaveParty(p);
+      case 'p': {
+        const pt = this.partyOf(p);
+        if (!pt) return reply('You are not in a party. /invite <name>', true);
+        for (const id of pt.members) { const q = this.players.get(id); if (q) this.send(q, { t: 'chat', id: p.id, m: args.join(' '), party: true }); }
+        return;
+      }
+      case 'top': {
+        const rows = this.progress.leaderboard();
+        return reply(rows.map((r, i) => `${i + 1}. ${r.name} (Lv ${r.level})`).join(' · ') || 'Nobody yet!');
+      }
+      case 'stats': {
+        const pr = p.prog;
+        return reply(`Level ${pr.level} · ${pr.killsTotal} creatures defeated · best combo ${pr.bestCombo}× · ${pr.explored} places discovered · ${pr.deaths} knockouts · ${pr.streak.n}-day streak`);
+      }
+      case 'claim': {
+        const r = this.world.claim(p.user, cx, cy, claimsFor(p.prog.level));
+        if (r.error) return reply(r.error, true);
+        this.broadcastAll({ t: 'claims', list: this.world.claimsList() });
+        this.quests.evaluate(p, this);
+        return reply('This plot is yours! Only you can build here now.');
+      }
+      case 'unclaim': {
+        const r = this.world.unclaim(p.user, cx, cy);
+        if (r.error) return reply(r.error, true);
+        this.broadcastAll({ t: 'claims', list: this.world.claimsList() });
+        return reply('Plot released.');
+      }
+      case 'claims': {
+        const mine = this.s.claimsOf.all(p.id);
+        return reply(mine.length ? `Your plots: ${mine.map((c) => `(${c.cx * CHUNK}, ${c.cy * CHUNK})`).join(' ')}` : 'You have no plots. Stand somewhere and type /claim.');
+      }
+      case 'spawn':
+        if (Date.now() - p.travelAt < 10000) return reply('Wait a moment before travelling again.', true);
+        p.travelAt = Date.now();
+        return this.teleport(p, 0, 1, 'Back in Riverhub');
+      case 'me':
+        if (args.length) this.broadcastAll({ t: 'chat', id: p.id, m: args.join(' '), action: true });
+        return;
+      case 'bring': {
+        if (!p.user.admin) return reply('Admins only.', true);
+        const q = [...this.players.values()].find((x) => x.name.toLowerCase() === args.join(' ').toLowerCase());
+        if (!q) return reply('No such player online.', true);
+        return this.teleport(q, Math.floor(p.s.x / TILE) + 3, Math.floor(p.s.y / TILE), `${p.name} brought you here.`);
+      }
+      case 'tp': {
+        if (!p.user.admin) return reply('Admins only.', true);
+        const q = [...this.players.values()].find((x) => x.name.toLowerCase() === args.join(' ').toLowerCase());
+        if (!q) return reply('No such player online.', true);
+        return this.teleport(p, Math.floor(q.s.x / TILE), Math.floor(q.s.y / TILE), `Teleported to ${q.name}`);
+      }
+      case 'rollback': {
+        if (!p.user.admin) return reply('Admins only.', true);
+        const minutes = Number(args[args.length - 1]);
+        const name = args.slice(0, -1).join(' ');
+        const u = this.s.userByName.get(name);
+        if (!u || !Number.isFinite(minutes)) return reply('Usage: /rollback <name> <minutes>', true);
+        const changed = this.world.rollback(u.id, Date.now() - minutes * 60000);
+        const by = new Map();
+        for (const { c, change } of changed) {
+          const k = ckey(c.cx, c.cy);
+          if (!by.has(k)) by.set(k, { c, list: [] });
+          by.get(k).list.push(change);
+        }
+        for (const { c, list } of by.values()) this.broadcastTiles(c, list);
+        return reply(`Rolled back ${changed.length} tiles by ${u.name}.`);
+      }
+      default:
+        return reply('Unknown command. Try /help', true);
+    }
+  }
+
+  system(m) { this.broadcastAll({ t: 'sys', m }); }
+
+  broadcastAll(obj) {
+    const m = JSON.stringify(obj);
+    for (const p of this.players.values()) this.send(p, m);
+  }
+
+  broadcastNear(src, obj) {
+    const m = JSON.stringify(obj);
+    for (const p of this.players.values()) if (Math.hypot(p.s.x - src.s.x, p.s.y - src.s.y) < AOI * 1.5) this.send(p, m);
+  }
+
+  collect(byChunk, changes) {
+    for (const ch of changes || []) {
+      const c = this.world.tile(ch[0], ch[1]).c;
+      const k = ckey(c.cx, c.cy);
+      if (!byChunk.has(k)) byChunk.set(k, { c, list: [] });
+      byChunk.get(k).list.push(ch);
+    }
+  }
+
+  broadcastTiles(c, list) {
+    const k = ckey(c.cx, c.cy);
+    const m = JSON.stringify({ t: 'tiles', cx: c.cx, cy: c.cy, list, signs: c.signs, ways: c.ways });
+    for (const p of this.players.values()) if (p.subs.has(k)) this.send(p, m);
+  }
+
+  // ---- chunk streaming -----------------------------------------------------
+  updateSubscriptions(p, force = false) {
+    const cx = Math.floor(p.s.x / TILE / CHUNK), cy = Math.floor(p.s.y / TILE / CHUNK);
+    const k = ckey(cx, cy);
+    if (!force && k === p.chunkKey) return;
+    p.chunkKey = k;
+    if (p.prog && this.progress.explore(p, cx, cy)) {
+      this.giveXp(p, p.prog.level < 5 ? 4 : 8, 'Discovered new land');
+      this.bountyEvent(p, 'explore', { n: 1 });
+      this.quests.event(p, 'explore', { n: 1 }, this);
+    }
+    const want = new Set();
+    for (let dy = -VIEW_CHUNKS; dy <= VIEW_CHUNKS; dy++) for (let dx = -VIEW_CHUNKS; dx <= VIEW_CHUNKS; dx++) want.add(ckey(cx + dx, cy + dy));
+    const fresh = [];
+    for (const w of want) if (!p.subs.has(w)) fresh.push(w);
+    // keep one ring of hysteresis so walking along a border doesn't thrash
+    for (const s of p.subs) {
+      const [sx, sy] = s.split(',').map(Number);
+      if (Math.abs(sx - cx) > VIEW_CHUNKS + 1 || Math.abs(sy - cy) > VIEW_CHUNKS + 1) p.subs.delete(s);
+    }
+    // nearest first
+    fresh.sort((a, b) => {
+      const [ax, ay] = a.split(',').map(Number), [bx, by] = b.split(',').map(Number);
+      return Math.hypot(ax - cx, ay - cy) - Math.hypot(bx - cx, by - cy);
+    });
+    for (const f of fresh) {
+      const [fx, fy] = f.split(',').map(Number);
+      p.subs.add(f);
+      this.send(p, { t: 'chunk', c: this.world.serializeChunk(this.world.chunk(fx, fy)) });
+    }
+  }
+
+  // ---- simulation loop -------------------------------------------------------
+  step() {
+    this.tick++;
+    for (const p of this.players.values()) {
+      const runs = p.inputs.length > CATCHUP ? 2 : 1;
+      for (let r = 0; r < runs; r++) {
+        const inp = p.inputs.shift();
+        if (inp) {
+          p.lastSeq = inp.seq;
+          p.lastB = inp.b;
+          p.starved = 0;
+          if (!p.dead) {
+            const tnow = Date.now();
+            const held = p.st?.root > tnow || p.st?.freeze > tnow;
+            const b = held ? 0 : (p.st?.chill > tnow ? inp.b | 32 : inp.b); // chilled: half speed
+            stepPlayer(p.s, b, this.world.solid);
+          }
+        } else {
+          // late packet: pause rather than guess (keeps prediction exact);
+          // a silent client (hidden tab) just stands still
+          p.starved++;
+          if (p.starved > STARVE_PAUSE) p.s.moving = false;
+          break;
+        }
+      }
+      this.updateSubscriptions(p);
+      if (this.tick % 30 === p.id % 30 && this.quests.activeList(p).some((a) => a && (ALL_STEPS_VISIT(a)))) this.quests.evaluate(p, this);
+    }
+    const now = Date.now();
+    const dt = 1 / TICK_RATE;
+    for (const ev of this.creeps.step(dt, [...this.players.values()], this.isNight())) {
+      const p = this.players.get(ev.pid);
+      const c = this.creeps.list.get(ev.cid);
+      if (ev.type === 'dot') { if (p) this.creepHits(p, ev.hits); else for (const h of ev.hits) if (h.killed && CREEPS[h.kind]?.worldBoss) this.bosses.killed(h); continue; }
+      // creatures above your level hit harder (+10% per level, up to double)
+      if (p && c && !ev.dot) ev.dmg *= Math.min(2, 1 + 0.1 * Math.max(0, c.level - p.prog.level));
+      if (p) this.hurt(p, ev.dmg, { name: ev.src || (c ? `a level ${c.level} ${CREEPS[c.kind]?.name || c.kind}` : 'a creature'), el: ev.el, dot: ev.dot, status: ev.status, cid: ev.cid });
+    }
+    this.stepPlayerStatus(now);
+    this.skills.step();
+    if (this.tick % 30 === 0) this.bosses.step();
+    if (this.tick % (30 * 30) === 0) this.broadcastAll({ t: 'bosses', list: this.bosses.list() });
+    if (this.creeps.fx.length) {
+      const list = this.creeps.fx; this.creeps.fx = [];
+      for (const f of list) {
+        const m = JSON.stringify(f);
+        for (const p of this.players.values()) if (Math.abs(p.s.x - f.x) < 1100 && Math.abs(p.s.y - f.y) < 800) this.send(p, m);
+      }
+    }
+    this.merchants.step(now);
+    if (this.merchants.dirty) { this.merchants.dirty = false; this.broadcastAll({ t: 'npcs', list: this.npcList() }); }
+    for (const p of this.players.values()) {
+      if (p.dead) { if (now >= p.respawnAt) this.respawn(p); continue; }
+      if (p.hp < p.maxHp && now - p.hurtAt > 5000) {
+        p.hp = Math.min(p.maxHp, p.hp + p.maxHp * (this.playerSafe(p) ? 0.08 : 0.025) * (p.der?.regen || 1) * dt);
+        if (this.tick % 15 === 0) this.stats(p);
+      }
+    }
+    this.broadcastState();
+  }
+
+  broadcastState() {
+    if (this.rosterDirty) {
+      this.rosterDirty = false;
+      this.broadcastAll({ t: 'roster', list: [...this.players.values()].map((p) => [p.id, p.name, p.look, p.user.guest ? 1 : 0, p.user.admin ? 1 : 0, p.prog.level, p.party, p.prog.cls || null, p.prog.title || null, p.auraKey || '']) });
+    }
+    const all = [...this.players.values()];
+    const now = Date.now();
+    for (const p of all) {
+      const others = [];
+      for (const q of all) {
+        if (q === p) continue;
+        if (Math.abs(q.s.x - p.s.x) > AOI || Math.abs(q.s.y - p.s.y) > AOI) continue;
+        others.push([q.id, Math.round(q.s.x * 10) / 10, Math.round(q.s.y * 10) / 10, q.s.face, q.s.moving ? 1 : 0, Math.round((q.hp / q.maxHp) * 100), q.dead ? 1 : 0, this.stBits(q, now)]);
+      }
+      const creeps = this.creeps.snapshot(p.s.x, p.s.y, AOI, now);
+      this.send(p, JSON.stringify(['s', this.tick, p.lastSeq, [p.s.x, p.s.y, p.s.face, p.s.moving ? 1 : 0], others, creeps]));
+    }
+  }
+
+  saveAll() {
+    for (const p of this.players.values()) { this.s.savePos.run(p.s.x, p.s.y, JSON.stringify(p.look), Date.now(), p.id); this.progress.save(p); this.s.setInv.run(JSON.stringify(p.inv), p.id); }
+  }
+
+  keepChunks() {
+    const keep = new Set();
+    for (const p of this.players.values()) for (const k of p.subs) keep.add(k);
+    return keep;
+  }
+}

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Riverworlds: Build a Cozy Pixel World Together, Free in Your Browser</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Riverworlds is a free, cozy multiplayer world-building game in your browser. Wander a pixel-art river valley, build houses, gardens and bridges together, claim land, chat and travel by waystone. No download, play as a guest.">
+  <meta name="theme-color" content="#2b5a3f">
+  <link rel="canonical" href="https://riverworlds.thecout.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://riverworlds.thecout.com/">
+  <meta property="og:title" content="Riverworlds — build a cozy pixel world together">
+  <meta property="og:description" content="A tiny multiplayer valley everyone shapes together: detailed LPC pixel art, cottages, forests, creatures. Free in your browser, guests welcome.">
+  <meta property="og:image" content="https://riverworlds.thecout.com/assets/og.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="/assets/icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="preload" href="/assets/fonts/pixelify.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"VideoGame","name":"Riverworlds","url":"https://riverworlds.thecout.com/","image":"https://riverworlds.thecout.com/assets/og.jpg","description":"Free cozy multiplayer world-building game in the browser: build houses, gardens and bridges together in a pixel-art river valley.","genre":["Sandbox","Simulation","Social"],"gamePlatform":["Web browser","Desktop","Mobile"],"playMode":"MultiPlayer","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"anon767","url":"https://github.com/anon767"}}
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- ============ TITLE ============ -->
+  <main id="title-screen">
+    <div class="title-card">
+      <h1>Riverworlds</h1>
+      <p class="tagline">A tiny valley everyone builds together.</p>
+      <p id="online-now" class="online-now"></p>
+
+      <button id="continue" class="continue" hidden>Continue as <b id="continue-name"></b></button>
+
+      <form id="auth" autocomplete="on">
+        <div id="auth-tabs" class="tabs">
+          <button type="button" data-mode="guest">Guest</button>
+          <button type="button" data-mode="login">Log in</button>
+          <button type="button" data-mode="register">Sign up</button>
+        </div>
+        <label class="field"><span>Name</span><input id="name" maxlength="16" autocomplete="username" placeholder="Your name" spellcheck="false" required></label>
+        <label class="field" id="pass-row"><span>Password</span><input id="pass" type="password" maxlength="200" placeholder="••••••"></label>
+        <div class="field" id="avatar-row"><span>Your character</span><div id="creator"></div></div>
+        <button id="auth-go" class="go" type="submit">Start exploring</button>
+        <p id="auth-note" class="note"></p>
+        <p id="auth-error" class="error" role="alert"></p>
+      </form>
+    </div>
+    <section class="about">
+      <h2>Build a world together</h2>
+      <p>Riverworlds is a free multiplayer sandbox in a pixel-art river valley. Plant forests, dig ponds, lay roads, raise cottages and castles, bridge the river, and leave signs for whoever wanders by next. Everything you build stays in the shared world.</p>
+      <ul>
+        <li><b>Build anything</b>: 10 ground types and dozens of pieces: trees, cottages, fences, gates, crops, torches, campfires.</li>
+        <li><b>Claim land</b>: accounts can claim up to four plots that only they can change.</li>
+        <li><b>Waystones</b>: name a waystone and anyone can travel to your place.</li>
+        <li><b>Day &amp; night</b>: lanterns glow, fireflies come out, the river keeps flowing.</li>
+      </ul>
+      <p class="credits">Art: <a href="https://lpc.opengameart.org" rel="noopener">Liberated Pixel Cup</a> artists (CC-BY-SA / GPL, see CREDITS) · <a href="https://github.com/anon767/riverworlds" rel="noopener">source on GitHub</a> · started in 2016, rebuilt in 2026</p>
+    </section>
+  </main>
+
+  <!-- ============ HUD ============ -->
+  <div id="hud" hidden>
+    <div id="topbar">
+      <div id="me-avatar" class="me-av"></div>
+      <div class="me-info">
+        <div><b id="me-name"></b> <em id="me-badge"></em></div>
+        <div class="sub"><span id="location" class="loc">Wilderness</span> · <span id="coords"></span></div>
+      </div>
+      <div class="clock" id="clock"></div>
+    </div>
+    <div id="vitals">
+      <div class="lvl" id="lvl">1</div>
+      <div class="bars">
+        <div class="bar hp"><i id="hp-fill"></i><span id="hp-text">100 / 100</span></div>
+        <div class="bar xp"><i id="xp-fill"></i><span id="xp-text">0 / 40 XP</span></div>
+      </div>
+      <div class="coins">🪙 <b id="coins">0</b></div>
+    </div>
+    <div id="status" hidden></div>
+    <div id="party" hidden></div>
+    <button id="guest-cta" class="guest-cta" hidden>Save your progress</button>
+    <div id="quest" hidden></div>
+    <div id="skillbar" hidden></div>
+    <div id="bossbar" hidden></div>
+    <div id="zone" hidden></div>
+    <div id="bounties" hidden></div>
+    <div id="combo" hidden><b id="combo-n">2×</b><span>combo</span></div>
+    <div id="levelup" hidden></div>
+    <div id="down" hidden><div class="ko">Knocked out</div><div id="down-by"></div><div id="down-t"></div></div>
+    <div id="hurt-flash"></div>
+
+    <div id="mini">
+      <canvas id="minimap" width="96" height="96" class="pix"></canvas>
+      <div class="mini-row"><button id="online">● <span id="online-count">1</span> online</button><span id="ping"></span></div>
+    </div>
+
+    <div id="chat">
+      <div id="chat-log"></div>
+      <input id="chat-input" maxlength="200" placeholder="Say hello… (/help for commands)">
+    </div>
+
+    <div id="toasts"></div>
+
+    <div id="hint" class="hint">
+      <span><kbd>WASD</kbd> walk</span><span><kbd>Click</kbd>/<kbd>F</kbd> attack</span><span><kbd>C</kbd> character</span><span><kbd>T</kbd> skills</span><span><kbd>B</kbd> build</span><span><kbd>E</kbd> talk/use</span><span><kbd>Enter</kbd> chat</span>
+    </div>
+    <button id="act-btn" hidden></button>
+    <div class="side-btns">
+      <button id="party-btn" title="Party & invites (P)">👥</button>
+      <button id="tree-btn" title="Skill tree (T)">📖</button>
+      <button id="boss-btn" title="World bosses (K)">☠️</button>
+      <button id="char-btn" title="Character (C)">🎒</button>
+      <button id="build-btn" title="Build (B)">🔨</button>
+      <button id="chat-btn" title="Chat (Enter)">💬</button>
+      <button id="menu-btn" title="Menu (Esc)">☰</button>
+    </div>
+
+    <div id="palette" hidden>
+      <div class="pal-head">
+        <div id="pal-tabs" class="pal-tabs"></div>
+        <button id="pal-close" class="x" title="Close (B)">✕</button>
+      </div>
+      <div id="pal-grid" class="pal-grid"></div>
+      <div class="pal-tools">
+        <button id="tool-paint" title="Place">✎ Place</button>
+        <button id="tool-erase" title="Erase (X / right-click)">⌫ Erase</button>
+        <button id="tool-pick" title="Pick (Q / Alt-click)">⌖ Pick</button>
+        <span id="sizes"><button id="size-1">1</button><button id="size-2">3</button><button id="size-3">5</button></span>
+        <button id="tool-undo" title="Undo (Ctrl+Z)">↶ Undo</button>
+        <button id="tool-claim" title="Claim this plot">⚑ Claim plot</button>
+        <span id="pal-sel" class="sel"></span>
+      </div>
+    </div>
+
+    <div id="stick" class="stick" hidden><div class="knob"></div></div>
+    <div id="modal-root" hidden></div>
+  </div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

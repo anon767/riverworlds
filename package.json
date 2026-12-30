@@ -1,0 +1,13 @@
+{
+  "name": "riverworlds",
+  "version": "2.0.0",
+  "description": "A cozy multiplayer world everyone builds together",
+  "type": "module",
+  "main": "server/index.js",
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+  },
+  "dependencies": { "ws": "^8.18.0" }
+}
