@@ -21,7 +21,8 @@ export class Quests {
 
   state(p) {
     const pr = p.prog;
-    pr.q ||= { main: null, side: [], done: [], items: {} };
+    // players from before the story existed skip the intro quests they've outgrown
+    pr.q ||= { main: null, side: [], done: pr.level > 3 ? ['m1', 'm2'] : [], items: {} };
     pr.q.items ||= {};
     return pr.q;
   }
