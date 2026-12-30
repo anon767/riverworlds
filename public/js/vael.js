@@ -171,3 +171,33 @@ export function drawBanner(ctx, x, bottom, t, tx, ty) {
   ctx.beginPath(); ctx.moveTo(px - 3 + sw * 0.5, bottom - 76); ctx.lineTo(px + 7 + sw * 0.6, bottom - 60); ctx.moveTo(px + 7 + sw * 0.5, bottom - 76); ctx.lineTo(px - 3 + sw * 0.6, bottom - 60); ctx.stroke();
   ctx.fillStyle = '#f4ead2'; ctx.fillRect(Math.round(px - 4 + sw * 0.6), bottom - 63, 4, 1.5); ctx.fillRect(Math.round(px + 4 + sw * 0.6), bottom - 63, 4, 1.5);
 }
+
+// ---- heal wells: a stone well with a little roof; its water glows ------------------------
+export function drawWell(ctx, x, bottom, t) {
+  const cx = x + 32;
+  ctx.fillStyle = 'rgba(30,20,40,0.3)'; ctx.beginPath(); ctx.ellipse(cx, bottom - 3, 30, 7, 0, 0, Math.PI * 2); ctx.fill();
+  // posts and roof
+  ctx.fillStyle = '#5a3e2c'; ctx.fillRect(cx - 24, bottom - 74, 4, 60); ctx.fillRect(cx + 20, bottom - 74, 4, 60);
+  ctx.fillStyle = '#8a3e34'; ctx.beginPath(); ctx.moveTo(cx - 32, bottom - 70); ctx.lineTo(cx, bottom - 90); ctx.lineTo(cx + 32, bottom - 70); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#6a2e28'; ctx.fillRect(cx - 32, bottom - 71, 64, 4);
+  ctx.strokeStyle = '#c8b890'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx, bottom - 70); ctx.lineTo(cx, bottom - 44 + Math.sin(t * 1.5) * 2); ctx.stroke();
+  ctx.fillStyle = '#7a5838'; ctx.fillRect(cx - 4, bottom - 44 + Math.sin(t * 1.5) * 2, 8, 6);
+  // stone ring
+  ctx.fillStyle = '#7a7584'; ctx.fillRect(cx - 26, bottom - 30, 52, 24);
+  ctx.fillStyle = '#5a5563'; for (let i = 0; i < 4; i++) ctx.fillRect(cx - 26 + i * 13, bottom - 19, 1, 11);
+  ctx.fillRect(cx - 26, bottom - 19, 52, 1);
+  ctx.fillStyle = '#8c8796'; ctx.beginPath(); ctx.ellipse(cx, bottom - 30, 27, 8, 0, 0, Math.PI * 2); ctx.fill();
+  // glowing water
+  const w = ctx.createLinearGradient(0, bottom - 36, 0, bottom - 25);
+  w.addColorStop(0, '#5fd8a8'); w.addColorStop(1, '#bff8e0');
+  ctx.fillStyle = w; ctx.beginPath(); ctx.ellipse(cx, bottom - 30, 21, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const gl = ctx.createRadialGradient(cx, bottom - 32, 2, cx, bottom - 32, 34);
+  gl.addColorStop(0, `rgba(120,255,190,${0.35 + 0.1 * Math.sin(t * 2)})`); gl.addColorStop(1, 'rgba(120,255,190,0)');
+  ctx.fillStyle = gl; ctx.fillRect(cx - 34, bottom - 66, 68, 68);
+  ctx.restore();
+  // little rising bubbles of light
+  ctx.fillStyle = 'rgba(220,255,240,0.8)';
+  for (let i = 0; i < 3; i++) { const k = (t * 0.6 + i / 3) % 1; ctx.fillRect(Math.round(cx - 10 + i * 10 + Math.sin(t + i) * 2), Math.round(bottom - 32 - k * 26), 1, 1); }
+}
+export const wellLight = (ax, ay) => ({ x: ax * 32 + 32, y: (ay + 1) * 32 - 32, r: 2.6 * 32, c: '#8affc8', night: false, fire: false, seed: 9 });

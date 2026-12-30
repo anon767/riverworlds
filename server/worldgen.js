@@ -2,6 +2,7 @@
 // player edits are stored as overrides on top.
 import { CHUNK, T, OBJ, OBJ_BY_ID, occupiedOffsets, terrainWalkable } from '../shared/catalog.js';
 import { ARENA_DEFS, ARENA_HALF, arenaAt } from '../shared/arenas.js';
+import { TOWN_DEFS, townAt } from '../shared/towns.js';
 
 function hash(x, y, seed) {
   let h = (x * 374761393 + y * 668265263 + seed * 2147483647) | 0;
@@ -27,7 +28,10 @@ export class WorldGen {
     this.seed = seed;
     this.village = buildVillage(this);
     this.arenas = buildArenas(this, this.village);
+    this.towns = buildTowns(this, this.village);
   }
+
+  townAt(tx, ty) { return townAt(this.towns, tx, ty); }
 
   arenaAt(tx, ty) { return arenaAt(this.arenas, tx, ty); }
 
@@ -145,6 +149,59 @@ export class WorldGen {
 }
 
 // ---------------------------------------------------------------------------
+// Outpost towns (shared/towns.js): a palisade, cross streets, a few houses, a market stall,
+// a heal well and a waystone; plus a road from Riverhub's east gate.
+function buildTowns(gen, m) {
+  const wet = (x, y) => { const t = gen.naturalTerrain(x, y); return t === T.water || t === T.deep; };
+  const set = (x, y, g, o = 0) => { const k = `${x},${y}`; const cur = m.get(k) || {}; if (g != null) cur.g = g; cur.o = o; m.set(k, cur); };
+  const place = (x, y, key, g) => { const def = OBJ[key]; set(x, y, g, def.id); for (const [dx, du] of occupiedOffsets(def)) if (dx || du) set(x + dx, y - du, null, 0); };
+  const out = [];
+  for (const d of TOWN_DEFS) {
+    const H = d.half;
+    const wetCount = (cx, cy) => { let n = 0; for (let y = cy - H - 2; y <= cy + H + 2; y += 2) for (let x = cx - H - 2; x <= cx + H + 2; x += 2) if (wet(x, y)) n++; return n; };
+    let cx = d.at[0], cy = d.at[1], best = 1e9;
+    for (let r = 0; r <= 40; r += 5) for (let a = 0; a < 12; a++) {
+      const x = Math.round(d.at[0] + Math.cos(a / 12 * Math.PI * 2) * r), y = Math.round(d.at[1] + Math.sin(a / 12 * Math.PI * 2) * r);
+      const n = wetCount(x, y);
+      if (n < best) { best = n; cx = x; cy = y; }
+      if (r === 0) break;
+    }
+    // ground: clear everything, grass inside, cobble streets and plaza (planks where water was)
+    for (let y = -H - 3; y <= H + 3; y++) for (let x = -H - 3; x <= H + 3; x++) set(cx + x, cy + y, wet(cx + x, cy + y) ? (Math.abs(x) <= H && Math.abs(y) <= H ? T.grass : null) : (Math.abs(x) <= H && Math.abs(y) <= H ? T.grass : null), 0);
+    const street = (x, y) => set(cx + x, cy + y, T.cobble, 0);
+    for (let i = -H; i <= H; i++) for (const j of [-1, 0]) { street(i, j); street(j, i); }
+    for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) if (Math.hypot(x + 0.5, y + 0.5) <= 3.6) street(x, y);
+    // palisade with four gates
+    for (let i = -H; i <= H; i++) for (const [x, y] of [[i, -H], [i, H], [-H, i], [H, i]]) {
+      if ((Math.abs(y) === H && (x === -1 || x === 0)) || (Math.abs(x) === H && (y === -1 || y === 0))) continue;
+      const corner = Math.abs(x) === H && Math.abs(y) === H;
+      place(cx + x, cy + y, corner ? 'pillar' : 'fence', T.grass);
+    }
+    // houses along the north row, market stall and garden to the south
+    for (const hx of [-9, -5, 3, 7]) place(cx + hx, cy - 4, hx === -5 || hx === 7 ? 'stonehouse' : 'cottage', T.grass);
+    for (let y = 3; y <= 6; y++) for (let x = 3; x <= 8; x++) set(cx + x, cy + y, T.tiles, 0);
+    for (const [x, y, k] of [[3, 6, 'barrels'], [6, 6, 'barrel'], [8, 6, 'chest']]) place(cx + x, cy + y, k, T.tiles);
+    for (let y = 4; y <= 8; y++) for (let x = -9; x <= -5; x++) set(cx + x, cy + y, T.meadow, 0);
+    place(cx - 7, cy + 7, 'young_tree', T.meadow);
+    for (const [x, y] of [[-3, -3], [2, -3], [-3, 3], [2, 3], [-H + 1, -2], [H - 1, -2], [-2, -H + 1], [1, H - 1]]) place(cx + x, cy + y, 'torch', null);
+    // the important bits
+    const spots = { well: [cx - 4, cy + 2], waystone: [cx + 2, cy - 2], sign: [cx - 2, cy + 2], merchant: [cx + 5, cy + 2], runes: [cx + 4, cy - 2], stylist: [cx - 6, cy - 1] };
+    place(spots.well[0], spots.well[1], 'well', T.cobble);
+    place(spots.waystone[0], spots.waystone[1], 'waystone', T.cobble);
+    m.extras.waystones.push({ x: spots.waystone[0], y: spots.waystone[1], name: d.name });
+    place(spots.sign[0], spots.sign[1], 'sign', T.cobble);
+    m.extras.signs.push({ x: spots.sign[0], y: spots.sign[1], text: d.sign });
+    // a road home: from Riverhub's east road to the west gate (bridges over water)
+    for (let x = 41; x < cx - H; x++) {
+      const y0 = Math.round((x - 41) / Math.max(1, cx - H - 41) * cy);
+      for (const y of [y0 - 1, y0]) { if (m.get(`${x},${y}`)?.o) continue; set(x, y, wet(x, y) ? T.planks : T.dirt, 0); }
+    }
+    out.push({ key: d.key, name: d.name, x: cx, y: cy, half: H, spots });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // The arenas: stamped into the same override map as the village.
 function buildArenas(gen, m) {
   const H = ARENA_HALF, R = H + 1;
@@ -259,11 +316,11 @@ function buildVillage(gen) {
   place(-1, 1, 'vael', T.cobble); // the statue of Vael, Lord of Riverworlds
   place(2, -2, 'waystone', T.cobble);
   m.extras.waystones.push({ x: 2, y: -2, name: 'Riverhub' });
-  place(-3, 2, 'birdbath', T.cobble);
+  place(-4, 2, 'well', T.cobble); // the heal well: drink to be whole again
 
   // 7. market (south-east): stalls of barrels, crates and hay
-  for (let y = 2; y <= Math.min(7, south - 2); y++) for (let x = 7; x <= 12; x++) set(x, y, T.planks, 0);
-  for (const [x, y, k] of [[7, 3, 'barrels'], [10, 3, 'barrel'], [12, 3, 'chest'], [7, 6, 'hay'], [9, 6, 'barrels'], [12, 6, 'chest2'], [11, 5, 'bucket']]) if (y < south - 1) place(x, y, k, T.planks);
+  for (let y = 2; y <= Math.min(7, south - 2); y++) for (let x = 7; x <= 12; x++) set(x, y, T.tiles, 0);
+  for (const [x, y, k] of [[7, 3, 'barrels'], [10, 3, 'barrel'], [12, 3, 'chest'], [7, 6, 'hay'], [9, 6, 'barrels'], [12, 6, 'chest2'], [11, 5, 'bucket']]) if (y < south - 1) place(x, y, k, T.tiles);
   // 8. gardens (south-west): fenced vegetable rows
   const crops = ['lettuce', 'tomato', 'carrots', 'potatoes', 'corn', 'sprout'];
   for (let y = 2; y <= Math.min(7, south - 2); y++) for (let x = -12; x <= -6; x++) {

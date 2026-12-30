@@ -20,6 +20,8 @@ No download. Play as a guest, or make an account to keep your name and claim lan
 - **Standard attack:** the slot left of the hotbar is what a click, a tap on an enemy or F does: a weapon swing by default, or any learned skill (falls back to a swing on cooldown or without mana).
 - **Skill tree cards:** tapping a skill shows what it does (damage at your stats, cooldown, mana, scaling, effects, rank bonuses, requirements); learning takes a button press.
 - **Looks:** a character keeps the look it was created with; Liora the Stylist on the main street changes it for coins. Runed weapons glow in their element's colour.
+- **Healing:** health comes back slowly on its own; potions, the heal wells (Riverhub plaza and Lanternrest) and the Shrine of Waking are how you recover.
+- **Lanternrest:** an outpost town far east (around tile 460, creatures ~level 11) at the end of the road from Riverhub's east gate, with a heal well, waystone, Bertram the Trader, Corvin the Runesmith and Pim the Barber. A safe haven like Riverhub.
 - **Trading:** stand next to another player and trade items and coins (👥 → Trade, or `/trade name`). Changing an offer clears both accepts and locks accepting for a moment; the server re-checks everything and swaps in one go.
 - **One shared, persistent world**, generated from a seed and extending up to ±2048 tiles in each direction: a winding river with sandbanks, lakes, oak and pine forests, flower meadows, dark earth. Player edits are saved on top.
 - **Building with multi-tile objects.**

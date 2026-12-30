@@ -1111,3 +1111,29 @@ test('shooters: archers keep their distance and fire; melee packs bring ranged e
   const adds = [...g.creeps.list.values()].filter((c) => c.summoner === s.id);
   assert.ok(adds.length > before && adds.every((c) => CREEPS[c.kind].ranged), 'summoned shooters');
 });
+
+test('heal wells, slow regen, and the outpost town of Lanternrest', () => {
+  const { g, join, wild } = harness();
+  const p = join('Thirsty');
+  const conn = { ws: p.ws, player: p };
+  // slow regeneration out in the wild
+  wild(p); p.hp = 50; p.hurtAt = 0;
+  for (let i = 0; i < 30; i++) g.step();
+  assert.ok(p.hp < 50 + p.maxHp * 0.01, `barely any regen in a second (${p.hp.toFixed(1)})`);
+  // the Riverhub well heals and restores mana instantly
+  p.s = makeState(-4 * TILE + 32, 3 * TILE + 8);
+  p.hp = 10; p.mana = 0;
+  g.onMessage(conn, { t: 'well' });
+  assert.equal(p.hp, p.maxHp); assert.equal(p.mana, p.maxMana);
+  // Lanternrest: safe, protected, with its own merchant, runesmith, stylist, well and waystone
+  const T = g.world.gen.towns.find((t) => t.key === 'lanternrest');
+  assert.ok(T && g.isSafe(T.x, T.y), 'the town is a safe haven');
+  assert.ok(g.world.canEdit(p.user, T.x + 3, T.y + 3), 'no building in town');
+  const npcs = g.npcList();
+  for (const kind of ['shop', 'runes', 'stylist']) assert.ok(npcs.some((n) => n.kind === kind && Math.abs(n.x / TILE - T.x) < T.half && Math.abs(n.y / TILE - T.y) < T.half), `${kind} in Lanternrest`);
+  assert.ok(g.world.gen.villageExtras().waystones.some((w) => w.name === 'Lanternrest'));
+  p.s = makeState((T.spots.well[0] + 1) * TILE, (T.spots.well[1] + 1) * TILE + 8);
+  p.hp = 1;
+  g.onMessage(conn, { t: 'well' });
+  assert.equal(p.hp, p.maxHp, 'the Lanternrest well heals too');
+});

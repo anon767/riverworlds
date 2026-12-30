@@ -217,4 +217,5 @@ test('everyone and everything important can be walked to from the plaza (no bloc
   // the east and west gates are open
   for (const x of [-26, 26]) assert.ok([-1, 0].some((y) => !world.solid(x, y)), `gate at x=${x} is open`);
   for (const a of world.gen.arenas.slice(0, 3)) assert.ok(reach(a.x, a.y - 9), `${a.name} is reachable`);
+  for (const t of world.gen.towns) assert.ok(reach(t.x, t.y, 520), `${t.name} can be walked to from Riverhub`);
 });

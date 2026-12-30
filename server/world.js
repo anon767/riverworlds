@@ -102,6 +102,7 @@ export class World {
     const cx = floorDiv(x, CHUNK), cy = floorDiv(y, CHUNK);
     if (Math.abs(cx + 0.5) <= SPAWN_PROTECT + 0.5 && Math.abs(cy + 0.5) <= SPAWN_PROTECT + 0.5) return 'Riverhub is protected.';
     if (arenaAt(this.gen.arenas, x, y) || arenaAt(this.gen.arenas, x, y + 1) || arenaAt(this.gen.arenas, x + 1, y)) return 'The arenas belong to everyone: no building here.';
+    if (this.gen.townAt(x, y) || this.gen.townAt(x, y + 3) || this.gen.townAt(x + 2, y)) return 'The town is protected.';
     const cl = this.claims.get(key(cx, cy));
     if (cl && cl.owner !== user.id) return `This land belongs to ${cl.ownerName}.`;
     return null;
@@ -221,6 +222,7 @@ export class World {
   claim(user, cx, cy, limit = MAX_CLAIMS) {
     if (user.guest) return { error: 'Create an account to claim land.' };
     if (Math.abs(cx + 0.5) <= SPAWN_PROTECT + 1.5 && Math.abs(cy + 0.5) <= SPAWN_PROTECT + 1.5) return { error: 'Too close to Riverhub — this land stays public.' };
+    if (this.gen.towns.some((t) => Math.abs(t.x - (cx * CHUNK + CHUNK / 2)) <= CHUNK / 2 + t.half + 4 && Math.abs(t.y - (cy * CHUNK + CHUNK / 2)) <= CHUNK / 2 + t.half + 4)) return { error: 'Too close to a town: this land stays public.' };
     if (this.gen.arenas.some((a) => Math.abs(a.x - (cx * CHUNK + CHUNK / 2)) <= CHUNK / 2 + ARENA_HALF + 1 && Math.abs(a.y - (cy * CHUNK + CHUNK / 2)) <= CHUNK / 2 + ARENA_HALF + 1)) return { error: 'An arena stands here: this land stays public.' };
     const k = key(cx, cy);
     const cl = this.claims.get(k);

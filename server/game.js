@@ -81,6 +81,20 @@ export class Game {
     this.trades = new Trades(this);
     this.creeps.levelOf = (pid) => this.players.get(pid)?.prog.level ?? null;
     { const pos = world.findOpen(4, 2); RUNESMITH.x = pos.x; RUNESMITH.y = pos.y; }
+    // outpost towns get their own merchant, runesmith and stylist; every town has a heal well
+    this.runesmiths = [RUNESMITH];
+    this.stylists = [STYLIST];
+    this.wells = [[-4, 2]];
+    for (const [i, t] of world.gen.towns.entries()) {
+      const at = (k) => world.findOpen(t.spots[k][0], t.spots[k][1]);
+      const m = at('merchant');
+      this.merchants.npcs.set(900 + i, { id: 900 + i, kind: 'shop', name: 'Bertram the Trader', x: m.x, y: m.y + 10, face: 0, look: { bt: 'male', skin: 'bronze', head: 'human', hair: 'messy', hairColor: 'chestnut', torso: 'leather', torsoColor: 'brown', legs: 'pants', legsColor: 'tan', feet: 'boots', feetColor: 'brown', weapon: null } });
+      const r = at('runes');
+      this.runesmiths.push({ id: 310 + i, key: `runes_${t.key}`, kind: 'runes', name: 'Corvin the Runesmith', x: r.x, y: r.y, face: 0, look: { bt: 'male', skin: 'light', head: 'human', hair: 'long', hairColor: 'gray', hat: 'wizard', hatColor: 'navy', torso: 'cardigan', torsoColor: 'navy', legs: 'pants', legsColor: 'black', feet: 'shoes', feetColor: 'black', weapon: null } });
+      const st = at('stylist');
+      this.stylists.push({ id: 320 + i, key: `stylist_${t.key}`, kind: 'stylist', name: 'Pim the Barber', x: st.x, y: st.y, face: 0, look: { bt: 'male', skin: 'brown', head: 'human', hair: 'swoop', hairColor: 'pink', torso: 'longsleeve', torsoColor: 'white', legs: 'pants', legsColor: 'navy', feet: 'shoes', feetColor: 'black', weapon: null } });
+      this.wells.push(t.spots.well);
+    }
     this.bosses = new Bosses(this);
   }
 
@@ -93,6 +107,7 @@ export class Game {
 
   // Riverhub and claimed land: no creep spawns, no attacks, no PvP.
   isSafe(tx, ty) {
+    if (this.world.gen.townAt(tx, ty)) return true; // outpost towns are havens too
     const cx = Math.floor(tx / CHUNK), cy = Math.floor(ty / CHUNK);
     if (Math.abs(cx + 0.5) <= SPAWN_PROTECT + 0.5 && Math.abs(cy + 0.5) <= SPAWN_PROTECT + 0.5) return true;
     return this.world.claims.has(`${cx},${cy}`);
@@ -156,7 +171,8 @@ export class Game {
     this.send(p, { t: 'stats', hp: Math.round(p.hp), maxHp: p.maxHp, mana: Math.floor(p.mana || 0), maxMana: p.maxMana || 0, level: pr.level, xp: pr.xp, next: xpForLevel(pr.level), dead: p.dead, respawn: p.dead ? Math.max(0, p.respawnAt - Date.now()) : 0 });
   }
 
-  npcList() { return [...this.merchants.list(), ...this.quests.npcs(), RUNESMITH, MOTH, STYLIST]; }
+  npcList() { return [...this.merchants.list(), ...this.quests.npcs(), ...this.runesmiths, MOTH, ...this.stylists]; }
+  nearOf(list, p) { return list.find((n) => Math.hypot(n.x - p.s.x, n.y - p.s.y) <= 3 * TILE) || null; }
 
   // the super-rare elemental runes (they take after the creature that dropped them)
   dropElRune(p, el, at) {
@@ -756,7 +772,7 @@ export class Game {
       t: 'welcome', id: p.id, name: p.name, guest: !!user.guest, admin: !!user.admin, look, v: BOOT_ID, kinds: CREEP_KINDS_LIST, partyToken: this.inviteToken(p.id),
       x: p.s.x, y: p.s.y, tick: this.tick, tickRate: TICK_RATE, classic: this.classic,
       day: { len: DAY_MS, phase: ((Date.now() - this.epoch) % DAY_MS) / DAY_MS },
-      claims: this.world.claimsList(), arenas: this.world.gen.arenas,
+      claims: this.world.claimsList(), arenas: this.world.gen.arenas, towns: this.world.gen.towns,
     });
     this.updateSubscriptions(p, true);
     this.rosterDirty = true;
@@ -836,7 +852,7 @@ export class Game {
         return;
       case 'look': return this.send(p, { t: 'toast', m: 'Visit Liora the Stylist in Riverhub to change your look.', bad: true });
       case 'restyle': {
-        if (Math.hypot(p.s.x - STYLIST.x, p.s.y - STYLIST.y) > 3 * TILE) return this.send(p, { t: 'toast', m: 'Walk closer to Liora.', bad: true });
+        if (!this.nearOf(this.stylists, p)) return this.send(p, { t: 'toast', m: 'Walk closer to the stylist.', bad: true });
         const cost = restyleCost(p.prog.level);
         if (p.inv.coins < cost) return this.send(p, { t: 'toast', m: `A new look costs ${cost} coins.`, bad: true });
         p.inv.coins -= cost;
@@ -899,6 +915,16 @@ export class Game {
         if (p.hp < p.maxHp || p.st) { p.hp = p.maxHp; p.st = null; this.sendStatus?.(p); this.stats(p); lines.push('You touch the water. Every ache washes out of you.'); }
         return this.send(p, { t: 'dialog', npc: 'shrine', name: 'The Shrine of Waking', title: 'Vael’s pool', portrait: 'vael', lines });
       }
+      case 'well': {
+        const w = this.wells.find(([x, y]) => Math.hypot(p.s.x - (x + 1) * TILE, p.s.y - (y + 0.5) * TILE) <= 3 * TILE);
+        if (!w) return this.send(p, { t: 'toast', m: 'Walk closer to the well.', bad: true });
+        if (p.dead) return;
+        p.hp = p.maxHp; p.mana = p.maxMana; p.st = null;
+        this.sendStatus?.(p); this.stats(p);
+        this.send(p, { t: 'toast', m: '💧 The cool water washes every ache away. Health and mana restored.' });
+        this.broadcastNear(p, { t: 'fx', k: 'rally', id: p.id, x: p.s.x, y: p.s.y, f: p.s.face });
+        return;
+      }
       case 'woke': { if (p.prog.origin) this.wake(p); return; }
       case 'statue': {
         if (Math.hypot(p.s.x - (STATUE_AT[0] + 1) * TILE, p.s.y - (STATUE_AT[1] + 0.5) * TILE) > 3.5 * TILE) return this.send(p, { t: 'toast', m: 'Walk closer to the statue.', bad: true });
@@ -919,7 +945,7 @@ export class Game {
       }
       case 'shop': {
         const n = this.merchants.near(p, msg.id);
-        if (msg.id === RUNESMITH.id) return this.send(p, { t: 'toast', m: 'A new version of Riverworlds is out: please refresh the page (F5) to talk to Ysolde.', bad: true });
+        if (this.runesmiths.some((r) => r.id === msg.id)) return this.send(p, { t: 'toast', m: 'A new version of Riverworlds is out: please refresh the page (F5) to talk to Ysolde.', bad: true });
         if (!n) return this.send(p, { t: 'toast', m: 'Walk closer to the merchant.', bad: true });
         return this.send(p, { t: 'shopOpen', id: n.id, name: n.name, kind: n.kind, stock: this.stockFor(p, n), until: n.until || 0 });
       }
@@ -968,7 +994,7 @@ export class Game {
       case 'leaveParty': return this.leaveParty(p);
       case 'joinLink': return this.joinByLink(p, msg.token);
       case 'inscribe': {
-        if (Math.hypot(RUNESMITH.x - p.s.x, RUNESMITH.y - p.s.y) > 3 * TILE) return this.send(p, { t: 'toast', m: 'Ysolde the Runesmith in Riverhub does the inscribing.', bad: true });
+        if (!this.nearOf(this.runesmiths, p)) return this.send(p, { t: 'toast', m: 'A runesmith does the inscribing: Ysolde in Riverhub or Corvin in Lanternrest.', bad: true });
         const rune = p.inv.bag.find((x) => x.uid === msg.rune && x.base === 'elrune');
         const w = p.inv.eq.weapon?.uid === msg.weapon ? p.inv.eq.weapon : p.inv.bag.find((x) => x.uid === msg.weapon && BASES[x.base].slot === 'weapon');
         if (!rune || !w) return this.send(p, { t: 'toast', m: 'Pick a weapon and a rune.', bad: true });
@@ -1452,8 +1478,9 @@ export class Game {
     if (this.merchants.dirty) { this.merchants.dirty = false; this.broadcastAll({ t: 'npcs', list: this.npcList() }); }
     for (const p of this.players.values()) {
       if (p.dead) { if (now >= p.respawnAt) this.respawn(p); continue; }
-      if (p.hp < p.maxHp && now - p.hurtAt > 5000) {
-        p.hp = Math.min(p.maxHp, p.hp + p.maxHp * (this.playerSafe(p) ? 0.08 : 0.025) * (p.der?.regen || 1) * dt);
+      if (p.hp < p.maxHp && now - p.hurtAt > 8000) {
+        // slow on purpose: potions, heal wells and the shrine are how you recover quickly
+        p.hp = Math.min(p.maxHp, p.hp + p.maxHp * (this.playerSafe(p) ? 0.01 : 0.004) * (p.der?.regen || 1) * dt);
         if (this.tick % 15 === 0) this.stats(p);
       }
       // mana flows back on its own (three times as fast in town and on your land)

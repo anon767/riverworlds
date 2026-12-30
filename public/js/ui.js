@@ -8,6 +8,7 @@ import { MYSTERIES, FRAGMENTS, PLAQUE } from '/shared/lore.js';
 import { BOSSES as BOSS_DEFS } from '/shared/bosses.js';
 import { MAIN } from '/shared/quests.js';
 import { arenaAt, ARENA_HALF } from '/shared/arenas.js';
+import { townAt } from '/shared/towns.js';
 import { CLASSES, CLASS_LEVEL, classScale, skillMana } from '/shared/classes.js';
 import { zoneAt } from '/shared/bosses.js';
 import { RUNES, EL_ICON, EL_NAME, WHEEL_TEXT, STATUS, runeMana, runeScale } from '/shared/elements.js';
@@ -872,6 +873,8 @@ export class UI {
     } else {
       loc.textContent = zoneAt(tx, ty);
     }
+    const town = townAt(g.towns, tx, ty);
+    if (town) { loc.textContent = town.name; loc.className = 'loc hub'; }
     // the arenas: the only places where players fight each other
     const ar = arenaAt(g.arenas, tx, ty);
     if (ar) { loc.textContent = `⚔ ${ar.name}`; loc.className = 'loc pvp'; }
@@ -881,11 +884,11 @@ export class UI {
       else this.toast('🕊 You leave the arena. No player fights out here.');
     }
     this.arenaNow = arKey;
-    const zone = ar ? ar.name : owner === 'protected' ? 'Riverhub' : zoneAt(tx, ty);
+    const zone = ar ? ar.name : town ? town.name : owner === 'protected' ? 'Riverhub' : zoneAt(tx, ty);
     if (zone !== this.zone) {
       const first = this.zone == null;
       this.zone = zone;
-      if (!first) this.zoneBanner(zone, ar ? 'Arena · PvP from level 5' : owner === 'protected' ? 'Safe haven' : `Creatures level ${creepLevelAt(tx, ty)}–${creepLevelAt(tx, ty) + 1}`);
+      if (!first) this.zoneBanner(zone, ar ? 'Arena · PvP from level 5' : town || owner === 'protected' ? 'Safe haven' : `Creatures level ${creepLevelAt(tx, ty)}–${creepLevelAt(tx, ty) + 1}`);
     }
   }
 
@@ -976,6 +979,13 @@ export class UI {
       img.data[p] = col[0]; img.data[p + 1] = col[1]; img.data[p + 2] = col[2]; img.data[p + 3] = 255;
     }
     g.putImageData(img, 0, 0);
+    // towns: a warm outline and a little house
+    for (const t of this.game?.towns || []) {
+      const ax = t.x - tx0, ay = t.y - ty0;
+      if (ax < -t.half || ay < -t.half || ax > R * 2 + t.half || ay > R * 2 + t.half) continue;
+      g.strokeStyle = '#ffd76a'; g.lineWidth = 2; g.strokeRect(ax - t.half, ay - t.half, t.half * 2 + 1, t.half * 2 + 1);
+      g.fillStyle = '#fff'; g.font = '700 10px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('⌂', ax + 0.5, ay + 1);
+    }
     // arenas: an outline in their colour with crossed swords
     for (const a of this.game?.arenas || []) {
       const ax = a.x - tx0, ay = a.y - ty0;
