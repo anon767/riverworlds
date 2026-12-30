@@ -94,6 +94,11 @@ export function createServer({ dbFile = path.join(ROOT, 'data', 'world.db'), cla
     else if (route === 'guest') r = auth.guest(typeof body.name === 'string' ? body.name.trim() : '', avatar);
     else if (route === 'logout') { auth.logout(body.token); return json(res, 200, { ok: true }); } else return json(res, 404, { error: 'Not found' });
     if (r.error) return json(res, 400, { error: r.error });
+    // invite links: remember who brought a new player in (never yourself)
+    if ((route === 'register' || route === 'guest') && typeof body.ref === 'string') {
+      const inviter = store.st.userByName.get(body.ref.trim());
+      if (inviter && inviter.id !== r.user.id && !inviter.guest) { store.st.setRef.run(inviter.id, r.user.id); r.user.ref = inviter.id; }
+    }
     return json(res, 200, { token: r.token, name: r.user.name, guest: !!r.user.guest });
   }
 

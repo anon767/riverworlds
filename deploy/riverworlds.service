@@ -7,7 +7,7 @@ Wants=network-online.target
 Type=simple
 User=tom
 Group=tom
-WorkingDirectory=/home/tom/riverworlds
+WorkingDirectory=/home/tom/riverworlds-live
 Environment=PORT=8760
 Environment=NODE_ENV=production
 Environment=ADMINS=tom

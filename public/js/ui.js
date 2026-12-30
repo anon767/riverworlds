@@ -1,4 +1,4 @@
-import { TILE, CHUNK, OBJECTS, OBJ_BY_ID, TERRAIN, CATEGORIES } from '/shared/catalog.js';
+import { TILE, CHUNK, OBJECTS, OBJ_BY_ID, TERRAIN, CATEGORIES, unlockLevel } from '/shared/catalog.js';
 import { ClientWorld } from './chunks.js';
 import { objectIcon, terrainIcon } from './sprites.js';
 import { mountCreator, portrait } from './creator.js';
@@ -50,6 +50,131 @@ export class UI {
   }
 
   setGuest(g) { $('guest-cta').hidden = !g; }
+
+  // ---- combat & progression ----------------------------------------------
+  setStats(st) {
+    const prevLevel = this.level;
+    this.level = st.level;
+    $('lvl').textContent = st.level;
+    if (prevLevel && st.level > prevLevel) { $('lvl').classList.remove('pop'); void $('lvl').offsetWidth; $('lvl').classList.add('pop'); }
+    const hpf = Math.max(0, st.hp / st.maxHp);
+    $('hp-fill').style.transform = `scaleX(${hpf})`;
+    $('hp-text').textContent = `${st.hp} / ${st.maxHp}`;
+    $('hp-fill').parentElement.classList.toggle('low', hpf < 0.3);
+    $('xp-fill').style.transform = `scaleX(${Math.min(1, st.xp / st.next)})`;
+    $('xp-text').textContent = `${st.xp} / ${st.next} XP`;
+    $('down').hidden = !st.dead;
+    if (st.dead) {
+      const until = performance.now() + st.respawn;
+      clearInterval(this.downT);
+      this.downT = setInterval(() => {
+        const s = Math.max(0, Math.ceil((until - performance.now()) / 1000));
+        $('down-t').textContent = s ? `Waking up in ${s}…` : 'Waking up…';
+        if (!s) clearInterval(this.downT);
+      }, 200);
+    }
+    if (this.game && prevLevel !== st.level) this.updateLocks();
+  }
+
+  xpGain() {
+    const b = $('xp-fill').parentElement;
+    b.classList.add('gain');
+    clearTimeout(this.xpT);
+    this.xpT = setTimeout(() => b.classList.remove('gain'), 250);
+  }
+
+  combo(n) {
+    const c = $('combo');
+    if (n < 2) { c.hidden = true; return; }
+    $('combo-n').textContent = `${n}×`;
+    c.hidden = false;
+    c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump');
+    clearTimeout(this.comboT);
+    this.comboT = setTimeout(() => { c.hidden = true; }, 6000);
+  }
+
+  levelUp(level, unlocks) {
+    const el2 = $('levelup');
+    el2.textContent = '';
+    el2.append(el('div', 't', `LEVEL ${level}!`));
+    if (unlocks.length) {
+      const u = el('div', 'u');
+      u.append(el('em', '', 'Unlocked'));
+      for (const x of unlocks) u.append(el('span', '', x));
+      el2.append(u);
+    }
+    el2.hidden = false;
+    el2.style.animation = 'none'; void el2.offsetWidth; el2.style.animation = '';
+    clearTimeout(this.lvlT);
+    this.lvlT = setTimeout(() => { el2.hidden = true; }, 4200);
+  }
+
+  setBounties(list, streak) {
+    const b = $('bounties');
+    b.textContent = '';
+    const h = el('h4', '', 'Daily bounties');
+    h.append(el('em', '', streak > 1 ? `🔥 ${streak}-day streak` : ''));
+    b.append(h);
+    for (const x of list) {
+      const row = el('div', `b${x.done ? ' done' : ''}`);
+      row.append(el('span', '', `${x.done ? '✔ ' : ''}${x.text}`), el('small', '', `+${x.xp} XP`));
+      const pb = el('div', 'pb');
+      const bar = el('i');
+      bar.style.width = `${Math.round((x.have / x.need) * 100)}%`;
+      pb.append(bar);
+      row.append(pb);
+      b.append(row);
+    }
+    b.hidden = false;
+  }
+
+  hurtFlash() {
+    const f = $('hurt-flash');
+    f.classList.add('on');
+    requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on')));
+  }
+
+  downBy(name) { $('down-by').textContent = `by ${name}`; }
+
+  setParty(leader, list, myId) {
+    const box = $('party');
+    box.textContent = '';
+    if (!list.length) { box.hidden = true; return; }
+    box.append(el('div', '', '⚔ Party'));
+    for (const [id, name, level, hp] of list) {
+      const r = el('div', 'pm');
+      r.append(el('b', '', `${id === leader ? '★ ' : ''}${name}`), el('span', '', `Lv ${level}`));
+      const ph = el('div', 'ph'); const i = el('i'); i.style.width = `${hp}%`; ph.append(i); r.append(ph);
+      box.append(r);
+    }
+    const lv = el('button', '', 'Leave party');
+    lv.onclick = () => this.onLeaveParty && this.onLeaveParty();
+    box.append(lv);
+    box.hidden = false;
+  }
+
+  inviteToast(from, name) {
+    const t = el('div', 'toast', `${name} invites you to their party`);
+    const acts = el('span', 'acts');
+    const yes = el('button', '', 'Join'), no = el('button', 'no', 'No');
+    yes.onclick = () => { this.onAccept && this.onAccept(from); t.remove(); };
+    no.onclick = () => t.remove();
+    acts.append(yes, no);
+    t.append(acts);
+    $('toasts').append(t);
+    setTimeout(() => t.remove(), 20000);
+  }
+
+  updateLocks() {
+    for (const it of document.querySelectorAll('#pal-grid .item')) {
+      if (it.dataset.layer !== 'o') continue;
+      const lv = unlockLevel(OBJ_BY_ID[Number(it.dataset.id)]);
+      const locked = lv > (this.level || 1) && !(this.game && this.game.admin);
+      it.classList.toggle('locked', locked);
+      it.dataset.lv = `Lv ${lv}`;
+      it.title = `${OBJ_BY_ID[Number(it.dataset.id)].name}${locked ? ` (unlocks at level ${lv})` : ''}`;
+    }
+  }
 
   // ---- HUD ------------------------------------------------------------------
   frame({ x, y, day, rtt, world }) {
@@ -199,6 +324,7 @@ export class UI {
     for (const s of [1, 2, 3]) $(`size-${s}`).onclick = () => this.game.setSize(s);
     $('pal-close').onclick = () => this.game.toggleBuild(false);
     if (this.game) this.updatePalette(this.game.build);
+    this.updateLocks();
   }
 
   updatePalette(b, follow = false) {
@@ -271,9 +397,14 @@ export class UI {
     const g = this.game;
     const rows = [...g.roster.values()].map((p) => {
       const r = el('div', 'player');
-      r.append(portrait(p.look, 28), el('b', '', p.name));
+      r.append(portrait(p.look, 28), el('b', '', p.name), el('span', 'badge', `Lv ${p.level || 1}`));
       if (p.admin) r.append(el('em', 'badge gold', 'admin'));
       else if (p.guest) r.append(el('em', 'badge', 'guest'));
+      if (p.id !== g.myId && (!p.party || p.party !== g.roster.get(g.myId)?.party)) {
+        const inv = el('button', '', 'Invite');
+        inv.onclick = () => { this.onInvite && this.onInvite(p.id); inv.disabled = true; inv.textContent = 'Invited'; };
+        r.append(inv);
+      }
       return r;
     });
     this.openModal('players', [el('h2', '', `Online (${g.roster.size})`), ...rows]);
@@ -300,6 +431,15 @@ export class UI {
     const help = el('div', 'help');
     help.innerHTML = '<b>WASD</b> walk · <b>Shift</b> run · <b>B</b> build · <b>E</b> use · <b>Enter</b> chat · <b>1–8</b> emotes · <b>F</b> swing sword · <b>Q</b> pick · <b>Ctrl+Z</b> undo · <b>M</b> music · <b>wheel</b> zoom<br>Commands: <code>/claim</code> <code>/unclaim</code> <code>/who</code> <code>/spawn</code> <code>/me</code>';
     const out = [el('h2', '', 'Riverworlds'), el('p', 'sub', 'Your look'), grid, volRow, musRow, help];
+    if (!g.guest) {
+      const link = `${location.origin}/?ref=${encodeURIComponent(g.myName)}`;
+      const box = el('div', 'invite-link');
+      const inp = el('input'); inp.value = link; inp.readOnly = true;
+      const cp = el('button', 'primary', 'Copy');
+      cp.onclick = () => { inp.select(); (navigator.clipboard?.writeText(link) || Promise.reject()).then(() => { cp.textContent = 'Copied!'; }).catch(() => document.execCommand('copy')); };
+      box.append(inp, cp);
+      out.push(el('p', 'sub', 'Invite a friend: they start with a boost and join your party. When they reach level 5 you both celebrate (+400 XP for you).'), box);
+    }
     if (g.guest) {
       const up = el('button', 'primary', 'Create an account (keep your stuff)');
       up.onclick = () => this.openUpgrade();

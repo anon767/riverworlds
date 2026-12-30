@@ -70,7 +70,20 @@
       </div>
       <div class="clock" id="clock"></div>
     </div>
+    <div id="vitals">
+      <div class="lvl" id="lvl">1</div>
+      <div class="bars">
+        <div class="bar hp"><i id="hp-fill"></i><span id="hp-text">100 / 100</span></div>
+        <div class="bar xp"><i id="xp-fill"></i><span id="xp-text">0 / 40 XP</span></div>
+      </div>
+    </div>
+    <div id="party" hidden></div>
     <button id="guest-cta" class="guest-cta" hidden>Save your progress</button>
+    <div id="bounties" hidden></div>
+    <div id="combo" hidden><b id="combo-n">2×</b><span>combo</span></div>
+    <div id="levelup" hidden></div>
+    <div id="down" hidden><div class="ko">Knocked out</div><div id="down-by"></div><div id="down-t"></div></div>
+    <div id="hurt-flash"></div>
 
     <div id="mini">
       <canvas id="minimap" width="96" height="96" class="pix"></canvas>
@@ -85,7 +98,7 @@
     <div id="toasts"></div>
 
     <div id="hint" class="hint">
-      <span><kbd>WASD</kbd> walk</span><span><kbd>B</kbd> build</span><span><kbd>E</kbd> use</span><span><kbd>Enter</kbd> chat</span><span><kbd>1–8</kbd> emotes</span>
+      <span><kbd>WASD</kbd> walk</span><span><kbd>Click</kbd>/<kbd>F</kbd> attack</span><span><kbd>B</kbd> build</span><span><kbd>E</kbd> use</span><span><kbd>Enter</kbd> chat</span>
     </div>
     <div class="side-btns">
       <button id="build-btn" title="Build (B)">🔨</button>

@@ -28,6 +28,9 @@ export class Game {
     this.build = { on: false, sel: { layer: 'o', id: OBJ_BY_ID.find((o) => o && o.key === 'oak').id }, tool: 'paint', size: 1, stroke: new Set(), queue: [] };
     this.rustle = new Map();
     this.running = false;
+    this.fx = { floaters: [], orbs: [], bursts: [] };
+    this.hitstop = 0;
+    this.party = [];
   }
 
   // ---- lifecycle -------------------------------------------------------------
@@ -81,7 +84,7 @@ export class Game {
       }
       case 'roster': {
         const prev = this.roster;
-        this.roster = new Map(m.list.map(([id, name, look, guest, admin]) => [id, { id, name, look, guest: !!guest, admin: !!admin }]));
+        this.roster = new Map(m.list.map(([id, name, look, guest, admin, level, party]) => [id, { id, name, look, guest: !!guest, admin: !!admin, level, party }]));
         const me = this.roster.get(this.myId);
         if (me) this.look = me.look;
         this.ui.setRoster(this.roster, this.myId);
@@ -92,7 +95,7 @@ export class Game {
         const p = this.roster.get(m.id);
         const v = this.visFor(m.id);
         v.bubble = { text: m.m, age: 0, action: !!m.action };
-        this.ui.chat(p ? p.name : '?', m.m, !!m.action, m.id === this.myId);
+        this.ui.chat((m.party ? '[party] ' : '') + (p ? p.name : '?'), m.m, !!m.action, m.id === this.myId);
         this.audio.play('chat');
         break;
       }
@@ -113,9 +116,70 @@ export class Game {
       }
       case 'waystones': this.ui.openWaystones(m.list, (w) => this.net.send({ t: 'travel', x: w.x, y: w.y })); break;
       case 'act': {
-        if (m.id !== this.myId) { const v = this.visFor(m.id); v.slashT = 0; this.audio.play('swish'); }
+        if (m.id !== this.myId) { const v = this.visFor(m.id); v.slashT = 0; v.slashFace = m.f; this.audio.play('swish'); }
         break;
       }
+      case 'stats':
+        this.st = m;
+        this.dead = m.dead;
+        this.ui.setStats(m);
+        break;
+      case 'xp': {
+        const at = m.x != null ? { x: m.x, y: m.y - 20 } : { x: this.me.x, y: this.me.y - 70 };
+        this.fx.floaters.push({ x: at.x, y: at.y, text: `+${m.n} XP`, color: '#9fe6ff', size: m.n >= 50 ? 18 : 14, t: 0, max: 1.4, vy: -26 });
+        if (m.x != null) for (let i = 0; i < Math.min(14, 3 + Math.floor(m.n / 8)); i++) this.fx.orbs.push({ x: m.x + (Math.random() - 0.5) * 20, y: m.y - 10 + (Math.random() - 0.5) * 20, vx: (Math.random() - 0.5) * 220, vy: -120 - Math.random() * 120, t: 0, delay: 0.25 + i * 0.03 });
+        if (m.combo) this.ui.combo(m.combo);
+        if (m.combo >= 3) this.audio.play('combo', Math.min(m.combo, 8));
+        this.ui.xpGain();
+        if (m.reason && !/^(Defeated|Building|Party)/.test(m.reason)) this.ui.toast(`${m.reason}  +${m.n} XP`);
+        break;
+      }
+      case 'levelup':
+        this.ui.levelUp(m.level, m.unlocks);
+        this.audio.play('levelup');
+        this.fx.bursts.push({ x: this.me.x, y: this.me.y - 30, t: 0, max: 1.2, gold: true });
+        this.r.shake(6);
+        break;
+      case 'hit': {
+        const me = m.by === this.myId;
+        this.fx.floaters.push({ x: m.x + (Math.random() - 0.5) * 16, y: m.y - 30, text: `${m.a}${m.c ? '!' : ''}`, color: m.pid === this.myId ? '#ff6b6b' : m.c ? '#ffd23f' : '#ffffff', size: m.c ? 22 : 15, t: 0, max: 0.9, vy: -60, crit: !!m.c });
+        if (me) { this.audio.play(m.c ? 'crit' : 'hit'); this.hitstop = m.c ? 0.09 : 0.05; this.r.shake(m.c ? 5 : 2.5); }
+        if (m.k) {
+          this.fx.bursts.push({ x: m.x, y: m.y - 10, t: 0, max: 0.6, gold: !!m.e });
+          this.audio.play('poof');
+          if (m.e) { this.r.shake(7); this.audio.play('levelup'); }
+        }
+        break;
+      }
+      case 'hurt':
+        this.ui.hurtFlash();
+        this.r.shake(5);
+        this.audio.play('hurt');
+        this.fx.floaters.push({ x: this.me.x, y: this.me.y - 60, text: `-${m.dmg}`, color: '#ff5d6c', size: 17, t: 0, max: 0.9, vy: -50 });
+        break;
+      case 'phit': { const v = this.visFor(m.id); v.flash = 0.15; break; }
+      case 'down':
+        this.ui.downBy(m.by);
+        this.audio.play('down');
+        this.ui.combo(0);
+        break;
+      case 'pdown': break;
+      case 'bounties': this.ui.setBounties(m.list, m.streak); break;
+      case 'bountyDone':
+        this.audio.play('bounty');
+        this.ui.levelUp('★', [`Bounty complete: ${m.text}`, `+${m.xp} XP`]);
+        break;
+      case 'daily':
+        if (m.streak > 1) this.ui.toast(`🔥 Day ${m.streak} streak! Come back tomorrow for more.`);
+        break;
+      case 'party':
+        this.party = m.list.map((x) => x[0]);
+        this.ui.setParty(m.leader, m.list, this.myId);
+        break;
+      case 'invite':
+        this.ui.inviteToast(m.from, m.name);
+        this.audio.play('chat');
+        break;
       case 'upgraded': this.guest = false; this.ui.setGuest(false); break;
       default:
     }
@@ -157,6 +221,8 @@ export class Game {
   frame(now) {
     let dt = Math.max(0, (now - this.last) / 1000);
     this.last = now;
+    this.fxDt = dt;
+    if (this.hitstop > 0) { this.hitstop -= dt; this.fxDt = dt * 0.15; }
     if (dt > 0.25) { dt = DT; this.acc = 0; }
     this.acc += dt;
     let n = 0;
@@ -185,7 +251,7 @@ export class Game {
     const { players, creeps } = this.sampleEntities(dt);
     const mev = this.visFor(this.myId);
     mev.walkT += dt;
-    players.push({ ...this.playerInfo(this.myId), x: mx, y: my, face: this.me.face, moving: this.me.moving, ...this.animOf(mev, dt), bubble: mev.bubble, emote: mev.emote, isMe: true });
+    players.push({ ...this.playerInfo(this.myId), x: mx, y: my, face: mev.slashT != null && mev.slashFace != null ? mev.slashFace : this.me.face, moving: this.me.moving && !this.dead, ...this.animOf(mev, dt), bubble: mev.bubble, emote: mev.emote, isMe: true, hp: this.st ? Math.round((this.st.hp / this.st.maxHp) * 100) : 100, dead: !!this.dead, party: false });
     for (const v of this.vis.values()) {
       if (v.bubble) { v.bubble.age += dt; if (v.bubble.age > 7) v.bubble = null; }
       if (v.emote) { v.emote.age += dt; if (v.emote.age > 2.2) v.emote = null; }
@@ -195,13 +261,13 @@ export class Game {
     const day = this.dayState();
     const interact = this.findInteract(mx, my);
     const scene = {
-      world: this.world, players, creeps, night: day.night, dusk: day.dusk, rain: day.rain, rustle: this.rustle,
+      world: this.world, players, creeps, fx: this.fx, me: this.myRender, night: day.night, dusk: day.dusk, rain: day.rain, rustle: this.rustle,
       build: this.build.on ? this.buildScene(mx, my) : null,
       signPopup: !this.build.on && interact && interact.kind === 'sign' ? interact : null,
       hint: !this.build.on && interact && interact.kind === 'way' ? { x: interact.x * TILE + 16, y: (interact.y - 1) * TILE - 4, text: `Travel from ${interact.name}` } : null,
     };
     this.interact = interact;
-    this.r.draw(scene, dt);
+    this.r.draw(scene, this.fxDt ?? dt);
 
     this.audio.listener(this.world, mx, my, day.night, this.me.moving);
     if (this.music) this.music.setRain(day.rain);
@@ -224,13 +290,24 @@ export class Game {
     return { anim: null, animT: v.walkT };
   }
 
-  slash() {
-    if (!this.look || !this.look.weapon || this.ui.blocking()) return;
+  slash(face = null) {
+    if (!this.look || !this.look.weapon || this.ui.blocking() || this.dead) return;
     const v = this.visFor(this.myId);
-    if (v.slashT != null) return;
+    if (v.slashT != null && v.slashT < 0.42) return;
+    if (face == null) face = this.me.face;
     v.slashT = 0;
+    v.slashFace = face;
     this.audio.play('swish');
-    this.net.send({ t: 'act', a: 'slash' });
+    this.net.send({ t: 'act', a: 'slash', f: face });
+  }
+
+  // click to attack toward the cursor
+  attackAtCursor() {
+    const m = this.input.mouse;
+    const w = this.r.screenToWorld(m.x, m.y);
+    const dx = w.x - this.me.x, dy = w.y - (this.me.y - 20);
+    const face = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 0);
+    this.slash(face);
   }
 
   sampleEntities(dt) {
@@ -251,12 +328,13 @@ export class Game {
       const v = this.visFor(id);
       v.walkT += dt;
       if (src[4] && Math.random() < dt * 3) this.rustleAt(x, y);
-      players.push({ ...this.playerInfo(id), x, y, face: src[3], moving: !!src[4], ...this.animOf(v, dt), bubble: v.bubble, emote: v.emote, isMe: false });
+      if (v.flash) v.flash = Math.max(0, v.flash - dt);
+      players.push({ ...this.playerInfo(id), x, y, face: v.slashT != null && v.slashFace != null ? v.slashFace : src[3], moving: !!src[4], ...this.animOf(v, dt), bubble: v.bubble, emote: v.emote, isMe: false, hp: src[5], dead: !!src[6], flash: v.flash, party: this.party.includes(id) });
     }
     for (const [id, ca] of a.creeps || []) {
       const cb = b && b.creeps ? b.creeps.get(id) : null;
       const src = cb && t > 0.5 ? cb : ca;
-      creeps.push({ id, kind: CREEP_KIND_LIST[ca[1]], x: lerp(ca, cb, 2), y: lerp(ca, cb, 3), face: src[4], moving: !!src[5], hit: !!src[6] });
+      creeps.push({ id, kind: CREEP_KIND_LIST[ca[1]], x: lerp(ca, cb, 2), y: lerp(ca, cb, 3), face: src[4], moving: !!src[5], hit: !!(src[6] & 1), windup: !!(src[6] & 2), elite: !!(src[6] & 4), angry: !!(src[6] & 8), level: src[7], hp: src[8] });
     }
     return { players, creeps };
   }
@@ -271,7 +349,7 @@ export class Game {
 
   fixedStep() {
     this.seq++;
-    const b = this.ui.blocking() ? 0 : this.input.buttons();
+    const b = this.ui.blocking() || this.dead ? 0 : this.input.buttons();
     this.net.input(this.seq, b);
     this.prev = copyState(this.me, this.prev);
     const wasMoving = this.me.moving;

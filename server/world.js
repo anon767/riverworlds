@@ -211,13 +211,13 @@ export class World {
   }
 
   // ---- claims ------------------------------------------------------------
-  claim(user, cx, cy) {
+  claim(user, cx, cy, limit = MAX_CLAIMS) {
     if (user.guest) return { error: 'Create an account to claim land.' };
     if (Math.abs(cx + 0.5) <= SPAWN_PROTECT + 1.5 && Math.abs(cy + 0.5) <= SPAWN_PROTECT + 1.5) return { error: 'Too close to Riverhub — this land stays public.' };
     const k = key(cx, cy);
     const cl = this.claims.get(k);
     if (cl) return { error: cl.owner === user.id ? 'You already own this land.' : `Already claimed by ${cl.ownerName}.` };
-    if (!user.admin && this.s.claimsOf.all(user.id).length >= MAX_CLAIMS) return { error: `You can claim ${MAX_CLAIMS} plots. /unclaim one first.` };
+    if (!user.admin && this.s.claimsOf.all(user.id).length >= limit) return { error: limit < MAX_CLAIMS ? `You can claim ${limit} plot${limit > 1 ? 's' : ''} at your level — more unlock as you level up.` : `You can claim ${MAX_CLAIMS} plots. /unclaim one first.` };
     this.s.insertClaim.run(cx, cy, user.id, Date.now());
     this.claims.set(k, { owner: user.id, ownerName: user.name });
     return { ok: true };

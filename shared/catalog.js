@@ -118,9 +118,42 @@ export const CLASSIC_AVATARS = [
 // Data-driven creatures. sheet frames are `fw`×`fh`, `frames` per row, rows in
 // LPC direction order (up, left, down, right). Behaviour is chosen by `ai`.
 export const CREEPS = {
-  slime: { name: 'Slime', sheet: 'slime', fw: 32, fh: 32, frames: 3, speed: 34, ai: 'wander', hop: true, where: ['grass', 'meadow'], density: 0.5, flee: false, hp: 20 },
-  bee: { name: 'Bee', sheet: 'bee', fw: 32, fh: 32, frames: 3, speed: 60, ai: 'flutter', fly: true, where: ['meadow'], density: 0.7, day: true, hp: 6 },
-  bat: { name: 'Bat', sheet: 'bat', fw: 32, fh: 32, frames: 3, speed: 80, ai: 'flutter', fly: true, where: ['grass', 'meadow', 'dirt'], density: 0.5, night: true, hp: 8 },
-  snake: { name: 'Snake', sheet: 'snake', fw: 32, fh: 32, frames: 3, speed: 40, ai: 'wander', where: ['sand', 'dirt', 'mud'], density: 0.35, hp: 15 },
-  ghost: { name: 'Ghost', sheet: 'ghost', fw: 40, fh: 46, frames: 3, speed: 30, ai: 'flutter', fly: true, where: ['grass', 'dirt', 'mud'], density: 0.15, night: true, hp: 30 },
+  // hp/dmg/xp are level-1 values; creeps scale with distance from Riverhub.
+  // aggro: tiles at which they start chasing (0 = only fight back when hit).
+  slime: { name: 'Slime', sheet: 'slime', fw: 32, fh: 32, frames: 3, speed: 34, chase: 52, ai: 'wander', hop: true, where: ['grass', 'meadow'], density: 0.5, hp: 22, dmg: 6, xp: 8, aggro: 0, reach: 26 },
+  bee: { name: 'Bee', sheet: 'bee', fw: 32, fh: 32, frames: 3, speed: 60, chase: 95, ai: 'flutter', fly: true, where: ['meadow'], density: 0.7, day: true, hp: 10, dmg: 4, xp: 6, aggro: 0, reach: 24 },
+  bat: { name: 'Bat', sheet: 'bat', fw: 32, fh: 32, frames: 3, speed: 80, chase: 105, ai: 'flutter', fly: true, where: ['grass', 'meadow', 'dirt'], density: 0.6, night: true, hp: 14, dmg: 7, xp: 12, aggro: 5, reach: 24 },
+  snake: { name: 'Snake', sheet: 'snake', fw: 32, fh: 32, frames: 3, speed: 40, chase: 70, ai: 'wander', where: ['sand', 'dirt', 'mud'], density: 0.35, hp: 26, dmg: 9, xp: 14, aggro: 3.5, reach: 26 },
+  ghost: { name: 'Ghost', sheet: 'ghost', fw: 40, fh: 46, frames: 3, speed: 30, chase: 62, ai: 'flutter', fly: true, where: ['grass', 'dirt', 'mud'], density: 0.18, night: true, hp: 45, dmg: 12, xp: 30, aggro: 6, reach: 30 },
 };
+
+// ---- progression ---------------------------------------------------------------
+export const MAX_LEVEL = 30;
+export const xpForLevel = (L) => Math.round(40 * Math.pow(L, 1.55)); // xp needed to go from L to L+1
+export const maxHpFor = (L) => 100 + (L - 1) * 12;
+export const swordDamage = (L) => 10 + (L - 1) * 2.5;
+export const claimsFor = (L) => Math.min(4, 1 + Math.floor(L / 5));
+export const creepLevelAt = (x, y) => 1 + Math.floor(Math.hypot(x, y) / 45); // x, y in tiles
+
+// Build pieces unlock as you level up (everything else is available from level 1).
+export const UNLOCKS = {
+  torch: 2, barrels: 2, chest: 2,
+  cottage: 3, campfire: 3, corn: 3,
+  stonehouse: 4, chest2: 4, great_oak: 4,
+  picket: 5, menhir: 5, ivy_pillar: 6, pillar: 6,
+  lion: 8, birdbath: 7, torii: 10,
+};
+export const unlockLevel = (def) => UNLOCKS[def.key] || 1;
+
+// Daily bounties: each player gets three, picked deterministically per day.
+export const BOUNTIES = [
+  { id: 'slimes', text: 'Squish {n} slimes', kind: 'kill', target: 'slime', n: [5, 8], xp: 120 },
+  { id: 'bees', text: 'Shoo {n} bees', kind: 'kill', target: 'bee', n: [4, 6], xp: 110 },
+  { id: 'snakes', text: 'Defeat {n} snakes', kind: 'kill', target: 'snake', n: [3, 5], xp: 160 },
+  { id: 'night', text: 'Defeat {n} night creatures', kind: 'killNight', n: [4, 6], xp: 220 },
+  { id: 'elite', text: 'Defeat a golden creature', kind: 'elite', n: [1, 1], xp: 260 },
+  { id: 'combo', text: 'Reach a {n}× combo', kind: 'combo', n: [3, 4], xp: 150 },
+  { id: 'build', text: 'Place {n} objects', kind: 'build', n: [15, 25], xp: 100 },
+  { id: 'explore', text: 'Discover {n} new places', kind: 'explore', n: [3, 5], xp: 140 },
+  { id: 'far', text: 'Defeat a level {n}+ creature', kind: 'killLevel', n: [3, 4], xp: 200 },
+];

@@ -223,7 +223,7 @@ function drawClassic(ctx, img, x, y, st) {
 }
 
 // ---- creeps ---------------------------------------------------------------
-export function drawCreep(ctx, kind, x, y, face, moving, t, hit) {
+export function drawCreep(ctx, kind, x, y, face, moving, t, hit, elite = false, windup = false) {
   const def = CREEPS[kind];
   const img = sheets.creeps[kind];
   if (!def || !img) return;
@@ -232,9 +232,12 @@ export function drawCreep(ctx, kind, x, y, face, moving, t, hit) {
   const lift = def.fly ? 14 + Math.sin(t * 3) * 3 : def.hop && moving ? Math.abs(Math.sin(t * 6)) * 6 : 0;
   ctx.fillStyle = 'rgba(20,20,30,0.25)';
   ctx.beginPath(); ctx.ellipse(x, y, def.fw * 0.3, 4, 0, 0, Math.PI * 2); ctx.fill();
-  if (hit) ctx.filter = 'brightness(2.2)';
-  ctx.drawImage(img, frame * def.fw, row * def.fh, def.fw, def.fh, Math.round(x - def.fw / 2), Math.round(y - def.fh + 4 - lift), def.fw, def.fh);
-  if (hit) ctx.filter = 'none';
+  const sc = elite ? 1.3 : 1;
+  const shake = windup ? (Math.random() - 0.5) * 3 : 0;
+  ctx.filter = hit ? 'brightness(2.4)' : windup ? 'brightness(1.3) saturate(1.6) hue-rotate(-20deg)' : elite ? 'sepia(1) saturate(3.5) hue-rotate(-5deg) brightness(1.15)' : 'none';
+  const w = def.fw * sc, h = def.fh * sc;
+  ctx.drawImage(img, frame * def.fw, row * def.fh, def.fw, def.fh, Math.round(x - w / 2 + shake), Math.round(y - h + 4 - lift), w, h);
+  ctx.filter = 'none';
 }
 
 export { TERRAIN, OBJ_BY_ID };

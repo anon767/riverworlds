@@ -60,6 +60,9 @@ export function openDb(file) {
   // migrations
   const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!cols.includes('look')) db.exec('ALTER TABLE users ADD COLUMN look TEXT');
+  if (!cols.includes('prog')) db.exec('ALTER TABLE users ADD COLUMN prog TEXT');
+  if (!cols.includes('ref')) db.exec('ALTER TABLE users ADD COLUMN ref INTEGER');
+  db.exec('CREATE TABLE IF NOT EXISTS explored (user_id INTEGER NOT NULL, cx INTEGER NOT NULL, cy INTEGER NOT NULL, PRIMARY KEY (user_id, cx, cy))');
   const q = (sql) => db.prepare(sql);
   const st = {
     userByName: q('SELECT * FROM users WHERE name = ?'),
@@ -96,6 +99,10 @@ export function openDb(file) {
     editsByUserSince: q('SELECT * FROM edits WHERE user_id = ? AND ts >= ? ORDER BY id DESC'),
     countTiles: q('SELECT COUNT(*) AS n FROM tiles'),
     countUsers: q('SELECT COUNT(*) AS n FROM users WHERE guest = 0'),
+    setProg: q('UPDATE users SET prog = ? WHERE id = ?'),
+    setRef: q('UPDATE users SET ref = ? WHERE id = ? AND ref IS NULL'),
+    explore: q('INSERT OR IGNORE INTO explored (user_id, cx, cy) VALUES (?, ?, ?)'),
+    topLevels: q("SELECT name, json_extract(prog, '$.level') AS level, json_extract(prog, '$.xpTotal') AS xp FROM users WHERE prog IS NOT NULL ORDER BY xp DESC LIMIT 10"),
   };
   return { db, st, tx: (fn) => { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } } };
 }

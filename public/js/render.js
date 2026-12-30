@@ -97,11 +97,15 @@ export class Renderer {
   }
 
   // top-left of the view in world px, snapped to the device pixel grid
+  shake(a) { this.shakeAmt = Math.max(this.shakeAmt || 0, a); }
+
   origin() {
     const s = this.scale;
+    const k = this.shakeAmt || 0;
+    const sx = k ? (Math.random() - 0.5) * k : 0, sy = k ? (Math.random() - 0.5) * k : 0;
     return {
-      x: Math.round((this.cam.x - this.viewW / 2) * s) / s,
-      y: Math.round((this.cam.y - this.viewH / 2) * s) / s,
+      x: Math.round((this.cam.x - this.viewW / 2 + sx) * s) / s,
+      y: Math.round((this.cam.y - this.viewH / 2 + sy) * s) / s,
     };
   }
 
@@ -119,6 +123,7 @@ export class Renderer {
   draw(scene, dt) {
     dt = Math.max(0, Math.min(0.1, dt || 0));
     this.time += dt;
+    if (this.shakeAmt) { this.shakeAmt *= Math.exp(-dt * 14); if (this.shakeAmt < 0.3) this.shakeAmt = 0; }
     const { ctx, scale } = this;
     const world = scene.world;
     const o = this.origin();
@@ -194,7 +199,7 @@ export class Renderer {
     const t = this.time;
     for (const it of items) {
       if (it.player) { this.drawPlayer(it.player, scene); continue; }
-      if (it.creep) { const c = it.creep; drawCreep(ctx, c.kind, c.x, c.y, c.face, c.moving, t + c.id, c.hit); continue; }
+      if (it.creep) { const c = it.creep; drawCreep(ctx, c.kind, c.x, c.y, c.face, c.moving, t + c.id, c.hit, c.elite, c.windup); continue; }
       const { def, tx, ty } = it;
       if (def.sway) {
         const base = (ty + 1) * TILE;
@@ -212,6 +217,7 @@ export class Renderer {
 
     // particles (world space)
     this.updateParticles(dt, scene);
+    if (scene.fx) this.drawFx(scene, dt);
 
     if (scene.rain > 0.01) this.drawRain(scene, o, dt);
 
@@ -224,6 +230,8 @@ export class Renderer {
     // 5. screen-space text: names, bubbles, signs
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     for (const p of scene.players) this.drawLabels(p);
+    for (const c of scene.creeps || []) this.drawCreepPlate(c);
+    if (scene.fx) this.drawFloaters(scene.fx.floaters, dt);
     if (scene.signPopup) this.drawSign(scene.signPopup);
     if (scene.hint) this.drawHint(scene.hint);
   }
@@ -234,7 +242,15 @@ export class Renderer {
     ctx.beginPath();
     ctx.ellipse(p.x, p.y + 1, 11, 4, 0, 0, Math.PI * 2);
     ctx.fill();
+    if (p.dead) {
+      ctx.globalAlpha = 0.75;
+      drawCharacter(ctx, p.look, p.x, p.y, { anim: 'hurt', t: 1, face: 0, moving: false });
+      ctx.globalAlpha = 1;
+      return;
+    }
+    if (p.flash) ctx.filter = 'brightness(2.4)';
     drawCharacter(ctx, p.look, p.x, p.y, { anim: p.anim, t: p.animT, face: p.face, moving: p.moving });
+    if (p.flash) ctx.filter = 'none';
     if (p.moving && Math.random() < 0.15) this.particles.push({ kind: 'dust', x: p.x + rand(-5, 5), y: p.y, life: 0.4, max: 0.4 });
   }
 
@@ -250,8 +266,12 @@ export class Renderer {
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(30,20,40,0.75)';
       ctx.strokeText(label, s.x, s.y - 2);
-      ctx.fillStyle = p.admin ? '#ffd76b' : p.guest ? '#dfe8f0' : '#ffffff';
+      ctx.fillStyle = p.party ? '#8cff8a' : p.admin ? '#ffd76b' : p.guest ? '#dfe8f0' : '#ffffff';
       ctx.fillText(label, s.x, s.y - 2);
+      if (!p.isMe && p.hp != null && p.hp < 100) {
+        ctx.fillStyle = 'rgba(30,20,40,0.8)'; ctx.fillRect(s.x - 21, s.y + 1, 42, 6);
+        ctx.fillStyle = p.hp > 50 ? '#5fe06a' : p.hp > 25 ? '#ffd23f' : '#ff5d5d'; ctx.fillRect(s.x - 20, s.y + 2, 40 * p.hp / 100, 4);
+      }
     }
     if (p.bubble) this.drawBubble(s.x, s.y - fs - 6, p.bubble.text, p.bubble.age, p.bubble.action);
     if (p.emote) this.drawEmote(s.x, s.y - fs - 8, p.emote);
@@ -381,8 +401,10 @@ export class Renderer {
         ctx.fillRect(Math.round(p.x) + 1, Math.round(p.y) - 1, 1, 1);
       } else if (p.kind === 'spark') {
         p.x += p.vx * dt; p.y += p.vy * dt;
-        ctx.fillStyle = `rgba(255,${180 + Math.floor(Math.random() * 60)},90,${a})`;
-        ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+        ctx.fillStyle = p.color || `rgba(255,${180 + Math.floor(Math.random() * 60)},90,${a})`;
+        if (p.color) ctx.globalAlpha = a;
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), p.color ? 2 : 1, p.color ? 2 : 1);
+        ctx.globalAlpha = 1;
       } else if (p.kind === 'dust') {
         p.y -= dt * 6;
         ctx.fillStyle = `rgba(240,225,200,${a * 0.5})`;
@@ -553,6 +575,92 @@ export class Renderer {
         ctx.strokeRect(x + 0.5, y + 0.5, d.w * TILE - 1, d.h * TILE - 1);
       } else ctx.strokeRect(c.tx * TILE + 0.5, c.ty * TILE + 0.5, TILE - 1, TILE - 1);
     }
+  }
+
+  drawCreepPlate(c) {
+    if (!c.elite && !c.angry && c.hp >= 100) return;
+    const ctx = this.ctx;
+    const s = this.worldToScreen(c.x, c.y - 38);
+    const name = `${c.elite ? 'Golden ' : ''}${c.kind[0].toUpperCase()}${c.kind.slice(1)}`;
+    ctx.font = '800 11px Nunito, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(30,20,40,0.8)';
+    const label = `Lv ${c.level} ${name}`;
+    ctx.strokeText(label, s.x, s.y - 4);
+    ctx.fillStyle = c.elite ? '#ffd23f' : c.angry ? '#ff9a8a' : '#ffffff';
+    ctx.fillText(label, s.x, s.y - 4);
+    ctx.fillStyle = 'rgba(30,20,40,0.85)'; ctx.fillRect(s.x - 19, s.y - 2, 38, 6);
+    ctx.fillStyle = c.elite ? '#ffd23f' : '#ff5d5d'; ctx.fillRect(s.x - 18, s.y - 1, 36 * c.hp / 100, 4);
+    if (c.windup) {
+      ctx.font = '700 20px Pixelify, monospace';
+      ctx.fillStyle = '#ff4040';
+      ctx.strokeText('!', s.x, s.y - 18);
+      ctx.fillText('!', s.x, s.y - 18);
+    }
+  }
+
+  drawFx(scene, dt) {
+    const ctx = this.ctx;
+    const fx = scene.fx;
+    // XP orbs: pop out, then home in on the player
+    for (let i = fx.orbs.length - 1; i >= 0; i--) {
+      const o = fx.orbs[i];
+      o.t += dt;
+      if (o.t < o.delay) { o.vx *= Math.exp(-dt * 4); o.vy += 300 * dt; o.x += o.vx * dt; o.y += o.vy * dt; } else if (scene.me) {
+        const dx = scene.me.x - o.x, dy = scene.me.y - 24 - o.y, d = Math.hypot(dx, dy);
+        const sp = 260 + (o.t - o.delay) * 900;
+        if (d < 10) { fx.orbs.splice(i, 1); this.orbTick = (this.orbTick || 0) + 1; if (this.onOrb) this.onOrb(); continue; }
+        o.x += (dx / d) * sp * dt; o.y += (dy / d) * sp * dt;
+      }
+      if (o.t > 3) { fx.orbs.splice(i, 1); continue; }
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(this.glowSprite('#7fd8ff'), o.x - 7, o.y - 7, 14, 14);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = '#e8fbff';
+      ctx.fillRect(Math.round(o.x) - 1, Math.round(o.y) - 1, 3, 3);
+    }
+    // bursts: ring + sparkles (gold for elites / level ups)
+    for (let i = fx.bursts.length - 1; i >= 0; i--) {
+      const b = fx.bursts[i];
+      if (!b.init) {
+        b.init = true;
+        for (let k = 0; k < (b.gold ? 28 : 14); k++) {
+          const a = Math.random() * Math.PI * 2, sp = 60 + Math.random() * 140;
+          this.particles.push({ kind: 'spark', x: b.x, y: b.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40, life: 0.5 + Math.random() * 0.5, max: 1, color: b.gold ? '#ffd23f' : '#ffffff' });
+        }
+      }
+      b.t += dt;
+      if (b.t > b.max) { fx.bursts.splice(i, 1); continue; }
+      const k = b.t / b.max;
+      ctx.strokeStyle = b.gold ? `rgba(255,210,63,${1 - k})` : `rgba(255,255,255,${0.8 - k * 0.8})`;
+      ctx.lineWidth = 3 * (1 - k) + 1;
+      ctx.beginPath(); ctx.arc(b.x, b.y, 6 + k * (b.gold ? 60 : 34), 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+
+  drawFloaters(list, dt) {
+    const ctx = this.ctx;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let i = list.length - 1; i >= 0; i--) {
+      const f = list[i];
+      f.t += dt;
+      if (f.t > f.max) { list.splice(i, 1); continue; }
+      f.y += f.vy * dt;
+      f.vy *= Math.exp(-dt * 2.5);
+      const s = this.worldToScreen(f.x, f.y);
+      const pop = f.t < 0.12 ? 0.6 + (f.t / 0.12) * 0.7 : 1.3 - Math.min(0.3, (f.t - 0.12) * 1.5);
+      ctx.globalAlpha = Math.min(1, (f.max - f.t) / 0.3);
+      ctx.font = `700 ${Math.round(f.size * pop)}px Pixelify, monospace`;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(30,20,40,0.85)';
+      ctx.strokeText(f.text, s.x, s.y);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, s.x, s.y);
+    }
+    ctx.globalAlpha = 1;
   }
 }
 

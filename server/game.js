@@ -1,7 +1,14 @@
 import { TICK_RATE, BTN_MASK, makeState, stepPlayer } from '../shared/sim.js';
-import { CHUNK, TILE, OBJ_BY_ID, sanitizeLook } from '../shared/catalog.js';
+import { CHUNK, TILE, OBJ_BY_ID, sanitizeLook, maxHpFor, swordDamage, xpForLevel, unlockLevel, claimsFor, UNLOCKS, OBJ } from '../shared/catalog.js';
+import { Progress } from './progress.js';
+import { SPAWN_PROTECT } from './world.js';
 import { BUILD_RANGE, cleanText } from './world.js';
 import { Creeps } from './creeps.js';
+
+const PARTY_MAX = 5;
+const SHARE_RANGE = 30 * TILE;
+export const PVP_LEVEL = 5;
+const REF_LEVEL = 5; // friend must reach this level before the inviter is rewarded
 
 const VIEW_CHUNKS = 2; // chunk radius streamed around each player
 const AOI = 46 * TILE; // players within this distance are in your snapshots
@@ -34,7 +41,10 @@ export class Game {
     this.tick = 0;
     this.rosterDirty = false;
     this.epoch = Date.now();
-    this.creeps = new Creeps(world);
+    this.progress = new Progress(store);
+    this.creeps = new Creeps(world, (tx, ty) => this.isSafe(tx, ty));
+    this.parties = new Map();
+    this.nextParty = 1;
   }
 
   dayHour() {
@@ -43,6 +53,197 @@ export class Game {
   }
 
   isNight() { const h = this.dayHour(); return h >= 20.5 || h < 5; }
+
+  // Riverhub and claimed land: no creep spawns, no attacks, no PvP.
+  isSafe(tx, ty) {
+    const cx = Math.floor(tx / CHUNK), cy = Math.floor(ty / CHUNK);
+    if (Math.abs(cx + 0.5) <= SPAWN_PROTECT + 0.5 && Math.abs(cy + 0.5) <= SPAWN_PROTECT + 0.5) return true;
+    return this.world.claims.has(`${cx},${cy}`);
+  }
+
+  playerSafe(p) { return this.isSafe(Math.floor(p.s.x / TILE), Math.floor(p.s.y / TILE)); }
+
+  // ---- progression helpers ------------------------------------------------
+  stats(p) {
+    const pr = p.prog;
+    const key = `${Math.round(p.hp)}|${p.maxHp}|${pr.level}|${pr.xp}|${p.dead ? 1 : 0}`;
+    if (key === p.statsKey) return;
+    p.statsKey = key;
+    this.send(p, { t: 'stats', hp: Math.round(p.hp), maxHp: p.maxHp, level: pr.level, xp: pr.xp, next: xpForLevel(pr.level), dead: p.dead, respawn: p.dead ? Math.max(0, p.respawnAt - Date.now()) : 0 });
+  }
+
+  giveXp(p, amount, reason, at = null, extra = {}) {
+    if (!amount) return;
+    const r = this.progress.addXp(p, amount);
+    this.send(p, { t: 'xp', n: r.gained, reason, x: at?.x, y: at?.y, ...extra });
+    for (const L of r.levels) {
+      const unlocks = Object.entries(UNLOCKS).filter(([, l]) => l === L).map(([k]) => OBJ[k]?.name).filter(Boolean);
+      if (claimsFor(L) > claimsFor(L - 1)) unlocks.push(`Land claim #${claimsFor(L)}`);
+      if (L === PVP_LEVEL) unlocks.push('PvP in the wilds');
+      if (L === 10) unlocks.push('Class choice (coming soon)');
+      this.send(p, { t: 'levelup', level: L, unlocks, maxHp: p.maxHp });
+      this.broadcastAll({ t: 'sys', m: `🎉 ${p.name} reached level ${L}!` });
+      this.rosterDirty = true;
+      if (L === REF_LEVEL) this.payReferral(p);
+    }
+    this.stats(p);
+  }
+
+  sendBounties(p) { this.send(p, { t: 'bounties', list: p.prog.bounties.list, streak: p.prog.streak.n }); }
+
+  bountyEvent(p, kind, data) {
+    const done = this.progress.bounty(p, kind, data);
+    if (!done.length && !['kill', 'build', 'explore'].includes(kind)) return;
+    for (const b of done) {
+      this.send(p, { t: 'bountyDone', text: b.text, xp: b.xp });
+      this.giveXp(p, b.xp, `Bounty: ${b.text}`);
+    }
+    this.sendBounties(p);
+  }
+
+  payReferral(p) {
+    const pr = p.prog;
+    if (!p.user.ref || pr.refPaid) return;
+    pr.refPaid = true;
+    const inviter = this.s.userById.get(p.user.ref);
+    if (!inviter) return;
+    const online = this.players.get(inviter.id);
+    if (online) {
+      this.giveXp(online, 400, `Your friend ${p.name} reached level ${REF_LEVEL}!`);
+    } else {
+      // offline: bank it in their progress
+      const ip = this.progress.load(inviter);
+      ip.pendingXp = (ip.pendingXp || 0) + 400;
+      this.s.setProg.run(JSON.stringify(ip), inviter.id);
+    }
+    this.broadcastAll({ t: 'sys', m: `🤝 ${inviter.name} and ${p.name} earned the friend bonus!` });
+  }
+
+  // ---- parties ------------------------------------------------------------
+  partyOf(p) { return p.party ? this.parties.get(p.party) : null; }
+
+  partyMembers(p) {
+    const pt = this.partyOf(p);
+    return pt ? [...pt.members].map((id) => this.players.get(id)).filter(Boolean) : [p];
+  }
+
+  sendParty(pt) {
+    const list = [...pt.members].map((id) => { const q = this.players.get(id); return q ? [q.id, q.name, q.prog.level, Math.round((q.hp / q.maxHp) * 100)] : null; }).filter(Boolean);
+    for (const id of pt.members) { const q = this.players.get(id); if (q) this.send(q, { t: 'party', leader: pt.leader, list }); }
+  }
+
+  joinParty(p, leader) {
+    if (p.party) this.leaveParty(p);
+    let pt = this.partyOf(leader);
+    if (!pt) {
+      pt = { id: this.nextParty++, leader: leader.id, members: new Set([leader.id]) };
+      this.parties.set(pt.id, pt);
+      leader.party = pt.id;
+    }
+    if (pt.members.size >= PARTY_MAX) return this.send(p, { t: 'toast', m: 'That party is full.', bad: true });
+    pt.members.add(p.id);
+    p.party = pt.id;
+    this.sendParty(pt);
+    for (const id of pt.members) { const q = this.players.get(id); if (q) this.send(q, { t: 'sys', m: `${p.name} joined the party.` }); }
+    this.rosterDirty = true;
+  }
+
+  leaveParty(p) {
+    const pt = this.partyOf(p);
+    p.party = 0;
+    this.send(p, { t: 'party', leader: 0, list: [] });
+    if (!pt) return;
+    pt.members.delete(p.id);
+    if (pt.members.size <= 1) {
+      for (const id of pt.members) { const q = this.players.get(id); if (q) { q.party = 0; this.send(q, { t: 'party', leader: 0, list: [] }); this.send(q, { t: 'sys', m: 'Your party disbanded.' }); } }
+      this.parties.delete(pt.id);
+    } else {
+      if (pt.leader === p.id) pt.leader = [...pt.members][0];
+      this.sendParty(pt);
+      for (const id of pt.members) { const q = this.players.get(id); if (q) this.send(q, { t: 'sys', m: `${p.name} left the party.` }); }
+    }
+    this.rosterDirty = true;
+  }
+
+  invite(p, q) {
+    if (!q || q === p) return this.send(p, { t: 'toast', m: 'No such player online.', bad: true });
+    if (p.party && p.party === q.party) return this.send(p, { t: 'toast', m: `${q.name} is already in your party.` });
+    q.invites.add(p.id);
+    this.send(q, { t: 'invite', from: p.id, name: p.name });
+    this.send(p, { t: 'toast', m: `Invited ${q.name} to your party.` });
+  }
+
+  // ---- combat ---------------------------------------------------------------
+  hurt(p, dmg, source) {
+    if (p.dead || this.playerSafe(p)) return;
+    p.hp = Math.max(0, p.hp - dmg);
+    p.hurtAt = Date.now();
+    this.send(p, { t: 'hurt', dmg, src: source.name });
+    this.broadcastNear(p, { t: 'phit', id: p.id, a: dmg });
+    if (p.hp <= 0) this.knockOut(p, source);
+    this.stats(p);
+    const pt = this.partyOf(p);
+    if (pt) this.sendParty(pt);
+  }
+
+  knockOut(p, source) {
+    p.dead = true;
+    p.respawnAt = Date.now() + 4000;
+    p.prog.deaths++;
+    p.combo = 0;
+    this.send(p, { t: 'down', by: source.name });
+    this.broadcastNear(p, { t: 'pdown', id: p.id });
+    this.broadcastAll({ t: 'sys', m: `💫 ${p.name} was knocked out by ${source.name}.` });
+  }
+
+  respawn(p) {
+    p.dead = false;
+    p.hp = p.maxHp;
+    this.teleport(p, 0, 1, 'You wake up in Riverhub, safe and sound.');
+    this.stats(p);
+  }
+
+  onSlash(p, face) {
+    const now = Date.now();
+    if (p.dead || !p.look.weapon || now - p.slashAt < 420) return;
+    p.slashAt = now;
+    if (Number.isInteger(face) && face >= 0 && face < 4) p.s.face = face;
+    this.broadcastNear(p, { t: 'act', id: p.id, a: 'slash', f: p.s.face });
+    const dmg = swordDamage(p.prog.level);
+    const night = this.isNight();
+    for (const h of this.creeps.slash(p, p.s.face, dmg, now)) {
+      this.broadcastNear(p, { t: 'hit', id: h.id, a: h.amount, c: h.crit ? 1 : 0, k: h.killed ? 1 : 0, x: h.x, y: h.y, by: p.id, e: h.elite ? 1 : 0 });
+      if (!h.killed) continue;
+      const { combo, mult } = this.progress.onKill(p, h.kind);
+      const members = this.partyMembers(p).filter((q) => !q.dead && Math.hypot(q.s.x - p.s.x, q.s.y - p.s.y) < SHARE_RANGE);
+      const partyBonus = 1 + 0.15 * (members.length - 1);
+      const base = h.xp * (night ? 1.25 : 1) * partyBonus;
+      this.giveXp(p, base * mult, h.elite ? `Golden ${h.kind}!` : `Defeated a level ${h.level} ${h.kind}`, { x: h.x, y: h.y }, { combo, elite: h.elite ? 1 : 0 });
+      for (const q of members) if (q !== p) this.giveXp(q, base * 0.6, `Party: ${p.name} defeated a ${h.kind}`, { x: h.x, y: h.y });
+      this.bountyEvent(p, 'kill', { kind: h.kind, night, elite: h.elite, level: h.level });
+      if (combo > 1) this.bountyEvent(p, 'combo', { combo });
+    }
+    // PvP: outside safe zones, both level 5+, not in the same party
+    if (p.prog.level < PVP_LEVEL || this.playerSafe(p)) return;
+    const dirs = [[0, 1], [-1, 0], [1, 0], [0, -1]];
+    const [fx, fy] = dirs[p.s.face];
+    for (const q of this.players.values()) {
+      if (q === p || q.dead || q.prog.level < PVP_LEVEL || this.playerSafe(q) || (p.party && p.party === q.party)) continue;
+      const dx = q.s.x - p.s.x, dy = q.s.y - p.s.y, d = Math.hypot(dx, dy);
+      if (d > 52 || (d > 12 && (dx * fx + dy * fy) / d < 0.15)) continue;
+      const crit = Math.random() < 0.1;
+      const amount = Math.round(dmg * 0.6 * (crit ? 1.8 : 1));
+      this.broadcastNear(p, { t: 'hit', pid: q.id, a: amount, c: crit ? 1 : 0, x: q.s.x, y: q.s.y - 20, by: p.id });
+      this.hurt(q, amount, { name: p.name, player: true });
+      if (q.dead) {
+        const last = (p.pvpKills ||= new Map()).get(q.id) || 0;
+        if (now - last > 5 * 60000) {
+          p.pvpKills.set(q.id, now);
+          this.giveXp(p, 30 + q.prog.level * 12, `Won a duel against ${q.name}`, { x: q.s.x, y: q.s.y });
+        }
+      }
+    }
+  }
 
   lookFor(user, raw) {
     let saved = null;
@@ -86,11 +287,12 @@ export class Game {
     }
     if (!user.guest && this.admins.has(user.name.toLowerCase()) && !user.admin) { this.s.setAdmin.run(1, user.id); user.admin = 1; }
     const look = this.lookFor(user, rawLook);
+    const prog = this.progress.load(user);
     let pos;
     if (user.x != null && !this.world.solid(Math.floor(user.x / TILE), Math.floor(user.y / TILE))) pos = { x: user.x, y: user.y };
     else pos = this.world.findOpen(0, 1);
     const p = {
-      id: user.id, user, ws: conn.ws, name: user.name, look, slashAt: 0,
+      id: user.id, user, ws: conn.ws, name: user.name, look, slashAt: 0, prog, maxHp: maxHpFor(prog.level), hp: maxHpFor(prog.level), dead: false, hurtAt: 0, party: 0, invites: new Set(),
       s: makeState(pos.x, pos.y), inputs: [], lastSeq: 0, starved: 0, lastB: 0,
       subs: new Set(), chunkKey: null, undone: new Set(),
       edits: bucket(25, 60), chat: bucket(0.8, 4), emotes: bucket(1, 3), travelAt: 0,
@@ -106,6 +308,20 @@ export class Game {
     this.updateSubscriptions(p, true);
     this.rosterDirty = true;
     this.system(`${p.name} arrived${user.guest ? ' (guest)' : ''}.`);
+    // daily bounties, login streak, banked rewards
+    const d = this.progress.daily(p);
+    this.stats(p);
+    this.sendBounties(p);
+    if (d.fresh) this.send(p, { t: 'daily', streak: d.streak, bonus: d.bonus });
+    if (d.bonus) this.giveXp(p, d.bonus, `Day ${d.streak} login streak`);
+    if (prog.pendingXp) { const n = prog.pendingXp; prog.pendingXp = 0; this.giveXp(p, n, 'Friend bonus while you were away'); }
+    // friends who joined through your invite link start in your party
+    if (user.ref && !prog.refJoined) {
+      prog.refJoined = true;
+      const inviter = this.players.get(user.ref);
+      if (inviter) this.joinParty(p, inviter);
+      this.giveXp(p, 60, 'Friend starter boost');
+    }
     console.log(`[join] ${p.name}${user.guest ? ' (guest)' : ''} — ${this.players.size} online`);
   }
 
@@ -113,6 +329,8 @@ export class Game {
     if (this.players.get(p.id) !== p) return;
     this.players.delete(p.id);
     this.s.savePos.run(p.s.x, p.s.y, JSON.stringify(p.look), Date.now(), p.id);
+    this.progress.save(p);
+    if (p.party) this.leaveParty(p);
     this.rosterDirty = true;
     if (!replaced) this.system(`${p.name} left.`);
     console.log(`[leave] ${p.name} — ${this.players.size} online`);
@@ -159,15 +377,17 @@ export class Game {
         this.s.savePos.run(p.s.x, p.s.y, JSON.stringify(p.look), Date.now(), p.id);
         this.rosterDirty = true;
         return;
-      case 'act': {
-        // sword swing: cosmetic for players, knocks creeps back
-        const now = Date.now();
-        if (msg.a !== 'slash' || !p.look.weapon || now - p.slashAt < 450) return;
-        p.slashAt = now;
-        this.creeps.slash(p.s.x, p.s.y, p.s.face, now);
-        this.broadcastNear(p, { t: 'act', id: p.id, a: 'slash', f: p.s.face });
+      case 'act':
+        if (msg.a === 'slash') this.onSlash(p, msg.f);
         return;
+      case 'invite': return this.invite(p, this.players.get(msg.id));
+      case 'accept': {
+        const from = this.players.get(msg.id);
+        if (!from || !p.invites.has(from.id)) return this.send(p, { t: 'toast', m: 'That invite expired.', bad: true });
+        p.invites.delete(from.id);
+        return this.joinParty(p, from);
       }
+      case 'leaveParty': return this.leaveParty(p);
       case 'travel': return this.onTravel(p, msg);
       case 'waystones': this.send(p, { t: 'waystones', list: this.world.waystones() }); return;
       case 'upgrade': {
@@ -186,15 +406,19 @@ export class Game {
     const byChunk = new Map();
     const rejected = [];
     let err = null;
+    let placed = 0;
     for (const e of msg.list) {
       if (!Array.isArray(e) || e.length !== 4) continue;
       const [x, y, layer, v] = e;
       if (!Number.isInteger(x) || !Number.isInteger(y) || Math.abs(x) > 4096 || Math.abs(y) > 4096) continue;
       if (!take(p.edits)) { err = 'Slow down a little!'; rejected.push([x, y]); continue; }
       if (Math.hypot(x + 0.5 - ptx, y + 0.5 - pty) > BUILD_RANGE + 1 && !p.user.admin) { err = 'Too far away — walk closer to build.'; rejected.push([x, y]); continue; }
+      const def = layer === 'o' && v ? OBJ_BY_ID[v] : null;
+      if (def && unlockLevel(def) > p.prog.level && !p.user.admin) { err = `${def.name} unlocks at level ${unlockLevel(def)}.`; rejected.push([x, y]); continue; }
       const r = this.world.edit(p.user, x, y, layer, v, { text: msg.text, name: msg.name });
       if (r.error) { err = r.error; rejected.push([x, y]); continue; }
       this.collect(byChunk, r.changes);
+      if (def && r.changes?.length) placed++;
     }
     for (const { c, list } of byChunk.values()) this.broadcastTiles(c, list);
     // undo the sender's optimistic local edits that the server refused
@@ -208,6 +432,14 @@ export class Game {
     }
     for (const { c, list } of fix.values()) this.send(p, { t: 'tiles', cx: c.cx, cy: c.cy, list, signs: c.signs, ways: c.ways });
     if (err) this.send(p, { t: 'toast', m: err, bad: true });
+    if (placed) {
+      // building earns a little XP (capped per minute so it can't be farmed)
+      const now = Date.now();
+      if (!p.buildWin || now - p.buildWin.t > 60000) p.buildWin = { t: now, n: 0 };
+      const n = Math.min(placed, 15 - p.buildWin.n);
+      if (n > 0) { p.buildWin.n += n; this.giveXp(p, n * 3, 'Building'); }
+      this.bountyEvent(p, 'build', { n: placed });
+    }
   }
 
   onUndo(p) {
@@ -272,11 +504,37 @@ export class Game {
     const cx = Math.floor(tx / CHUNK), cy = Math.floor(ty / CHUNK);
     switch (cmd.toLowerCase()) {
       case 'help':
-        return reply('/who · /claim · /unclaim · /claims · /spawn · /me <action>' + (p.user.admin ? ' · admin: /tp <name> · /rollback <name> <minutes>' : ''));
+        return reply('/who · /invite <name> · /accept · /leave · /p <msg> · /top · /stats · /claim · /unclaim · /spawn · /me' + (p.user.admin ? ' · admin: /tp <name> · /rollback <name> <minutes>' : ''));
       case 'who':
         return reply([...this.players.values()].map((q) => q.name + (q.user.guest ? '*' : '')).join(', '));
+      case 'invite': {
+        const q = [...this.players.values()].find((x) => x.name.toLowerCase() === args.join(' ').toLowerCase());
+        return this.invite(p, q);
+      }
+      case 'accept': {
+        const id = [...p.invites].pop();
+        if (!id) return reply('No pending invites.', true);
+        p.invites.delete(id);
+        const from = this.players.get(id);
+        return from ? this.joinParty(p, from) : reply('That invite expired.', true);
+      }
+      case 'leave': return this.leaveParty(p);
+      case 'p': {
+        const pt = this.partyOf(p);
+        if (!pt) return reply('You are not in a party. /invite <name>', true);
+        for (const id of pt.members) { const q = this.players.get(id); if (q) this.send(q, { t: 'chat', id: p.id, m: args.join(' '), party: true }); }
+        return;
+      }
+      case 'top': {
+        const rows = this.progress.leaderboard();
+        return reply(rows.map((r, i) => `${i + 1}. ${r.name} (Lv ${r.level})`).join(' · ') || 'Nobody yet!');
+      }
+      case 'stats': {
+        const pr = p.prog;
+        return reply(`Level ${pr.level} · ${pr.killsTotal} creatures defeated · best combo ${pr.bestCombo}× · ${pr.explored} places discovered · ${pr.deaths} knockouts · ${pr.streak.n}-day streak`);
+      }
       case 'claim': {
-        const r = this.world.claim(p.user, cx, cy);
+        const r = this.world.claim(p.user, cx, cy, claimsFor(p.prog.level));
         if (r.error) return reply(r.error, true);
         this.broadcastAll({ t: 'claims', list: this.world.claimsList() });
         return reply('This plot is yours! Only you can build here now.');
@@ -358,6 +616,10 @@ export class Game {
     const k = ckey(cx, cy);
     if (!force && k === p.chunkKey) return;
     p.chunkKey = k;
+    if (p.prog && this.progress.explore(p, cx, cy)) {
+      this.giveXp(p, 8, 'Discovered new land');
+      this.bountyEvent(p, 'explore', { n: 1 });
+    }
     const want = new Set();
     for (let dy = -VIEW_CHUNKS; dy <= VIEW_CHUNKS; dy++) for (let dx = -VIEW_CHUNKS; dx <= VIEW_CHUNKS; dx++) want.add(ckey(cx + dx, cy + dy));
     const fresh = [];
@@ -390,7 +652,7 @@ export class Game {
           p.lastSeq = inp.seq;
           p.lastB = inp.b;
           p.starved = 0;
-          stepPlayer(p.s, inp.b, this.world.solid);
+          if (!p.dead) stepPlayer(p.s, inp.b, this.world.solid);
         } else {
           // late packet: pause rather than guess (keeps prediction exact);
           // a silent client (hidden tab) just stands still
@@ -401,14 +663,27 @@ export class Game {
       }
       this.updateSubscriptions(p);
     }
-    this.creeps.step(1 / TICK_RATE, [...this.players.values()], this.isNight());
+    const now = Date.now();
+    const dt = 1 / TICK_RATE;
+    for (const ev of this.creeps.step(dt, [...this.players.values()], this.isNight())) {
+      const p = this.players.get(ev.pid);
+      const c = this.creeps.list.get(ev.cid);
+      if (p) this.hurt(p, ev.dmg, { name: c ? `a level ${c.level} ${c.kind}` : 'a creature' });
+    }
+    for (const p of this.players.values()) {
+      if (p.dead) { if (now >= p.respawnAt) this.respawn(p); continue; }
+      if (p.hp < p.maxHp && now - p.hurtAt > 5000) {
+        p.hp = Math.min(p.maxHp, p.hp + p.maxHp * (this.playerSafe(p) ? 0.08 : 0.025) * dt);
+        if (this.tick % 15 === 0) this.stats(p);
+      }
+    }
     this.broadcastState();
   }
 
   broadcastState() {
     if (this.rosterDirty) {
       this.rosterDirty = false;
-      this.broadcastAll({ t: 'roster', list: [...this.players.values()].map((p) => [p.id, p.name, p.look, p.user.guest ? 1 : 0, p.user.admin ? 1 : 0]) });
+      this.broadcastAll({ t: 'roster', list: [...this.players.values()].map((p) => [p.id, p.name, p.look, p.user.guest ? 1 : 0, p.user.admin ? 1 : 0, p.prog.level, p.party]) });
     }
     const all = [...this.players.values()];
     for (const p of all) {
@@ -416,16 +691,16 @@ export class Game {
       for (const q of all) {
         if (q === p) continue;
         if (Math.abs(q.s.x - p.s.x) > AOI || Math.abs(q.s.y - p.s.y) > AOI) continue;
-        others.push([q.id, Math.round(q.s.x * 10) / 10, Math.round(q.s.y * 10) / 10, q.s.face, q.s.moving ? 1 : 0]);
+        others.push([q.id, Math.round(q.s.x * 10) / 10, Math.round(q.s.y * 10) / 10, q.s.face, q.s.moving ? 1 : 0, Math.round((q.hp / q.maxHp) * 100), q.dead ? 1 : 0]);
       }
       const now = Date.now();
-      const creeps = this.creeps.snapshot(p.s.x, p.s.y, AOI).map((c) => { const cr = this.creeps.list.get(c[0]); c[6] = now - cr.hit < 300 ? 1 : 0; return c; });
+      const creeps = this.creeps.snapshot(p.s.x, p.s.y, AOI, now);
       this.send(p, JSON.stringify(['s', this.tick, p.lastSeq, [p.s.x, p.s.y, p.s.face, p.s.moving ? 1 : 0], others, creeps]));
     }
   }
 
   saveAll() {
-    for (const p of this.players.values()) this.s.savePos.run(p.s.x, p.s.y, JSON.stringify(p.look), Date.now(), p.id);
+    for (const p of this.players.values()) { this.s.savePos.run(p.s.x, p.s.y, JSON.stringify(p.look), Date.now(), p.id); this.progress.save(p); }
   }
 
   keepChunks() {

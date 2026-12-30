@@ -25,6 +25,9 @@ async function boot() {
   setTerrainSheet(sheets.terrain);
   if (document.fonts) await Promise.race([document.fonts.load('20px Pixelify'), new Promise((r) => setTimeout(r, 1200))]);
 
+  // remember who invited us (?ref=name) until we sign up
+  const ref = new URLSearchParams(location.search).get('ref');
+  if (ref) store.set('rw.ref', ref.slice(0, 16));
   const canvas = $('game');
   const renderer = new Renderer(canvas);
   const ui = new UI();
@@ -110,7 +113,7 @@ async function boot() {
     $('auth-error').textContent = '';
     $('auth-go').disabled = true;
     try {
-      const res = await fetch(`/api/${mode}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, pass }) });
+      const res = await fetch(`/api/${mode}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, pass, ref: store.get('rw.ref') || undefined }) });
       const r = await res.json();
       if (r.error) { $('auth-error').textContent = r.error; return; }
       store.set('rw.token', r.token);
@@ -160,6 +163,9 @@ async function boot() {
           ui.bind(game);
           ui.volume = audio.volume;
           game.start(m);
+          renderer.onOrb = () => { if (Math.random() < 0.5) audio.play('orb'); };
+          if (new URLSearchParams(location.search).has('debug')) window.__game = game;
+          store.del('rw.ref');
           ui.toast(`Welcome${m.guest ? '' : ' back'}, ${m.name}!`);
           audio.play('join');
           return;
@@ -195,6 +201,7 @@ async function boot() {
   input.on('down', (e) => {
     audio.unlock();
     if (!game || ui.blocking()) return;
+    if (!game.build.on && e.button === 0 && !ui.pointerOverUi() && !e.touch) { game.attackAtCursor(); return; }
     if (game.build.on && e.altKey) { game.pick(); input.mouse.left = false; return; }
     game.buildPointer(true);
   });
@@ -207,6 +214,9 @@ async function boot() {
   ui.onMusic = (v) => { music.setLevel(v); if (v > 0) music.start(); ui.music = v; };
   ui.music = music.level;
   ui.onUpgrade = (pass) => net && net.send({ t: 'upgrade', pass });
+  ui.onInvite = (id) => net && net.send({ t: 'invite', id });
+  ui.onAccept = (id) => net && net.send({ t: 'accept', id });
+  ui.onLeaveParty = () => net && net.send({ t: 'leaveParty' });
   ui.onLogout = () => {
     const tok = store.get('rw.token');
     store.del('rw.token');

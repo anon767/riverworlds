@@ -96,6 +96,15 @@ export class Audio {
       case 'chat': this.tone('sine', 880, 990, 0.08, 0.08); break;
       case 'emote': this.tone('triangle', 660, 990, 0.12, 0.12); this.tone('triangle', 990, 1320, 0.1, 0.1, 0.08); break;
       case 'whoosh': this.hiss(0.6, 600, 0.3, 'bandpass', 0.6); [523, 659, 784, 1046].forEach((f, i) => this.tone('sine', f, f, 0.25, 0.1, 0.1 + i * 0.07)); break;
+      case 'hit': this.hiss(0.07, 1800, 0.22, 'bandpass', 1.5); this.tone('square', 220, 110, 0.08, 0.1); break;
+      case 'crit': this.hiss(0.12, 2600, 0.3, 'bandpass', 1); this.tone('square', 660, 180, 0.15, 0.14); this.tone('triangle', 1320, 990, 0.12, 0.08, 0.03); break;
+      case 'poof': this.hiss(0.25, 900, 0.22, 'lowpass'); [784, 988, 1175].forEach((f, i) => this.tone('triangle', f, f, 0.09, 0.07, i * 0.04)); break;
+      case 'combo': { const b = 440 * Math.pow(2, Math.min(pitch, 8) / 12); [b, b * 1.25, b * 1.5].forEach((f, i) => this.tone('square', f, f, 0.07, 0.06, i * 0.05)); break; }
+      case 'levelup': [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone('triangle', f, f * 1.01, 0.22, 0.14, i * 0.08)); this.tone('sine', 1568, 2093, 0.5, 0.06, 0.4); break;
+      case 'bounty': [659, 784, 988, 1318].forEach((f, i) => this.tone('square', f, f, 0.12, 0.08, i * 0.07)); break;
+      case 'hurt': this.tone('sawtooth', 300, 120, 0.18, 0.12); this.hiss(0.1, 500, 0.15, 'lowpass'); break;
+      case 'down': [392, 330, 262, 196].forEach((f, i) => this.tone('triangle', f, f * 0.98, 0.25, 0.12, i * 0.14)); break;
+      case 'orb': this.tone('sine', 1400 + Math.random() * 600, 2200, 0.05, 0.035); break;
       case 'swish': this.hiss(0.16, 2600, 0.16, 'bandpass', 0.8); this.tone('sine', 520, 220, 0.12, 0.05); break;
       case 'error': this.tone('square', 220, 180, 0.12, 0.06); break;
       case 'join': [392, 523, 659].forEach((f, i) => this.tone('triangle', f, f, 0.2, 0.12, i * 0.09)); break;
