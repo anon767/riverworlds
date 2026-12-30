@@ -12,9 +12,9 @@ Riverworlds uses artwork from the Liberated Pixel Cup (LPC) family of assets. Th
 
 Layers from the [Universal LPC Spritesheet Character Generator](https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator).
 
-**Licences:** CC-BY 3.0, CC-BY 4.0, CC-BY-SA 3.0, CC0, GPL 2.0, GPL 3.0, OGA-BY 3.0
+**Licences:** CC-BY 3.0, CC-BY 4.0, CC-BY-SA 3.0, CC-BY-SA 4.0, CC0, GPL 2.0, GPL 3.0, OGA-BY 3.0
 
-**Artists:** Ahmad3366, AntumDeluge, Benjamin K. Smith (BenCreating), Bluecarrot16, Daniel Eddeland (daneeklu), DarkwallLKE, Dr. Jamgo, Durrani, Eliza Wyatt (ElizaWy), ElizaWy, ElizaWy; walk and down by JaidynReiman, Evert, Inboxninja, JaidynReiman, Joe White, Johannes Sjölund (wulax), Manuel Riecke (MrBeast), Matthew Krohn (makrohn), Michael Whitlock (bigbeargames), MuffinElZangano, Napsio, Napsio (Vitruvian Studio), Nila122, Page, Pierre Vigier (pvigier), Sander Frenken (castelonia), Stephen Challener (Redshrike), TheraHedwig, Tuomo Untinen (reemax), William.Thompsonj, William.Thomsponj, Zi Ye, bluecarrot16, dalonedrau
+**Artists:** Ahmad3366, AntumDeluge, Benjamin K. Smith (BenCreating), Bluecarrot16, Daniel Eddeland (daneeklu), DarkwallLKE, Dr. Jamgo, Durrani, Eliza Wyatt (ElizaWy), ElizaWy, ElizaWy; walk and down by JaidynReiman, Evert, Inboxninja, JaidynReiman, Joe White, Johannes Sjölund (wulax), Manuel Riecke (MrBeast), Matthew Krohn (makrohn), Michael Whitlock (bigbeargames), MuffinElZangano, Napsio, Napsio (Vitruvian Studio), Nila122, Page, Pierre Vigier (pvigier), Sander Frenken (castelonia), Shaun Williams, Stephen Challener (Redshrike), TheraHedwig, Tuomo Untinen (reemax), William.Thompsonj, William.Thomsponj, Zi Ye, bluecarrot16, dalonedrau
 
 **Sources:**
 
@@ -47,9 +47,12 @@ Layers from the [Universal LPC Spritesheet Character Generator](https://github.c
 - https://opengameart.org/content/lpc-extended-weapon-animations
 - https://opengameart.org/content/lpc-faun-and-minotaur
 - https://opengameart.org/content/lpc-folk
+- https://opengameart.org/content/lpc-full-plate-golden-armor
+- https://opengameart.org/content/lpc-full-plate-golden-armor-0
 - https://opengameart.org/content/lpc-goblin
 - https://opengameart.org/content/lpc-hair
 - https://opengameart.org/content/lpc-helmets
+- https://opengameart.org/content/lpc-helmets-mega-pack
 - https://opengameart.org/content/lpc-items-and-game-effects
 - https://opengameart.org/content/lpc-jump-expanded
 - https://opengameart.org/content/lpc-kite-shield
@@ -63,6 +66,7 @@ Layers from the [Universal LPC Spritesheet Character Generator](https://github.c
 - https://opengameart.org/content/lpc-muscular-swing-animation
 - https://opengameart.org/content/lpc-pirates
 - https://opengameart.org/content/lpc-pointed-hats
+- https://opengameart.org/content/lpc-realistic-helmet-pack
 - https://opengameart.org/content/lpc-revised-character-basics
 - https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle
 - https://opengameart.org/content/lpc-runcycle-for-male-muscular-and-pregnant-character-bases-with-modular-heads

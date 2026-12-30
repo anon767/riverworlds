@@ -250,6 +250,11 @@ WARDROBE = [
     ('hat', 'helm', 'Barbuta helm', 'headwear/helmets/helmets/hat_helmet_barbuta.json'),
     ('hat', 'hood', 'Hood', 'headwear/coverings/hoods/hat_hood_cloth.json'),
     ('hat', 'wizard', 'Wizard hat', 'headwear/hats/magic/hat_magic_wizard.json'),
+    # helmets anyone can wear
+    *[('hat', k, n, f'headwear/helmets/helmets/{f}') for k, n, f in [
+        ('mailcoif', 'Mail coif', 'hat_helmet_mail.json'), ('kettle', 'Kettle hat', 'hat_helmet_kettle.json'), ('nasal', 'Nasal helm', 'hat_helmet_nasal.json'),
+        ('norman', 'Norman helm', 'hat_helmet_norman.json'), ('horned', 'Horned helm', 'hat_helmet_horned.json'), ('armet', 'Armet', 'hat_helmet_armet.json'),
+        ('viking', 'Viking helm', 'hat_helmet_barbarian_viking.json')]],
 ]
 BODY_TYPES = ['male', 'female', 'muscular']
 PLAYER_BODY_TYPES = ['male', 'female']

@@ -71,6 +71,15 @@ export const BASES = {
   round_shield: { slot: 'offhand', name: 'Round Shield', ward: 'shield_round', family: 'shield', def: 6, hp: 15, speedPct: -12, dmgPct: -10, req: 2, value: 30, weight: 4 },
   kite_shield: { slot: 'offhand', name: 'Kite Shield', ward: 'shield_kite', family: 'shield', def: 12, hp: 35, speedPct: -14, dmgPct: -10, req: 10, value: 260, weight: 3 },
   tower_shield: { slot: 'offhand', name: 'Bulwark Shield', ward: 'shield_kite', family: 'shield', def: 22, hp: 70, speedPct: -18, dmgPct: -12, vit: 2, req: 22, value: 1100, weight: 2 },
+  // helmets anyone can wear (class headgear is stronger at the same level)
+  mail_coif: { slot: 'hat', name: 'Mail Coif', ward: 'mailcoif', metal: 'iron', def: 2, hp: 5, req: 3, value: 30, weight: 4 },
+  kettle_hat: { slot: 'hat', name: 'Kettle Hat', ward: 'kettle', def: 3, hp: 10, req: 6, value: 70, weight: 4 },
+  nasal_helm: { slot: 'hat', name: 'Nasal Helm', ward: 'nasal', metal: 'iron', def: 4, hp: 12, req: 9, value: 140, weight: 3 },
+  norman_helm: { slot: 'hat', name: 'Norman Helm', ward: 'norman', metal: 'steel', def: 6, hp: 18, req: 14, value: 300, weight: 3 },
+  horned_helm: { slot: 'hat', name: 'Horned Helm', ward: 'horned', metal: 'bronze', def: 6, hp: 15, str: 2, req: 18, value: 480, weight: 2 },
+  viking_helm: { slot: 'hat', name: 'Viking Helm', ward: 'viking', def: 8, hp: 25, vit: 1, req: 22, value: 800, weight: 2 },
+  silver_armet: { slot: 'hat', name: 'Silver Armet', ward: 'armet', metal: 'silver', def: 11, hp: 40, req: 28, value: 1500, weight: 1.5 },
+  golden_armet: { slot: 'hat', name: 'Golden Armet', ward: 'armet', metal: 'gold', def: 15, hp: 55, luk: 2, req: 36, value: 3000, weight: 1 },
   // tops
   shirt: { slot: 'torso', name: 'Linen Shirt', ward: 'longsleeve', cloth: true, def: 1, req: 1, value: 6, weight: 6 },
   tshirt: { slot: 'torso', name: 'T-shirt', ward: 'tshirt', cloth: true, def: 1, req: 1, value: 6, weight: 5 },
