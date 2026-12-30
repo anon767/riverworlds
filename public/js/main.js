@@ -26,8 +26,21 @@ async function boot() {
   if (document.fonts) await Promise.race([document.fonts.load('20px Pixelify'), new Promise((r) => setTimeout(r, 1200))]);
 
   // remember who invited us (?ref=name) until we sign up
-  const ref = new URLSearchParams(location.search).get('ref');
+  const qs = new URLSearchParams(location.search);
+  const ref = qs.get('ref');
   if (ref) store.set('rw.ref', ref.slice(0, 16));
+  // party invite link: greet on the title screen, join after login
+  const partyTok = qs.get('party');
+  if (partyTok) {
+    store.set('rw.party', partyTok.slice(0, 40));
+    fetch(`/api/invite?t=${encodeURIComponent(partyTok)}`).then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (!d) return;
+      const b = document.createElement('div');
+      b.className = 'invite-banner';
+      b.textContent = `👥 ${d.name} invited you to their party!${d.online ? ' Jump in below to join them.' : ' (They\u2019re offline right now.)'}`;
+      document.querySelector('#title-screen .tagline')?.after(b);
+    }).catch(() => {});
+  }
   const canvas = $('game');
   const renderer = new Renderer(canvas);
   const ui = new UI();
@@ -170,6 +183,8 @@ async function boot() {
           renderer.onOrb = () => { if (Math.random() < 0.5) audio.play('orb'); };
           if (new URLSearchParams(location.search).has('debug')) window.__game = game;
           store.del('rw.ref');
+          const pj = store.get('rw.party');
+          if (pj) { store.del('rw.party'); setTimeout(() => net.send({ t: 'joinLink', token: pj }), 600); history.replaceState(null, '', location.pathname); }
           ui.toast(`Welcome${m.guest ? '' : ' back'}, ${m.name}!`);
           audio.play('join');
           return;
@@ -238,6 +253,7 @@ async function boot() {
   ui.onLeaveParty = () => net && net.send({ t: 'leaveParty' });
   ui.onPartyRules = (r) => net && net.send({ t: 'partyRules', ...r });
   ui.onKick = (id) => net && net.send({ t: 'kick', id });
+  ui.onInscribe = (weapon, rune) => net && net.send({ t: 'inscribe', weapon, rune });
   ui.onLogout = () => {
     const tok = store.get('rw.token');
     store.del('rw.token');

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,7 +24,13 @@ export function createServer({ dbFile = path.join(ROOT, 'data', 'world.db'), cla
   const store = openDb(dbFile);
   const auth = new Auth(store);
   const world = new World(store, seed);
-  const game = new Game({ world, auth, store, classic, admins });
+  // secret for signing party invite links (kept next to the database so links survive restarts)
+  let inviteSecret = null;
+  if (dbFile !== ':memory:') {
+    const f = path.join(path.dirname(dbFile), 'invite.secret');
+    try { inviteSecret = fs.readFileSync(f, 'utf8').trim(); } catch { inviteSecret = crypto.randomBytes(24).toString('hex'); try { fs.writeFileSync(f, inviteSecret, { mode: 0o600 }); } catch {} }
+  }
+  const game = new Game({ world, auth, store, classic, admins, inviteSecret });
   const limits = new Map(); // ip -> bucket for auth endpoints
 
   const statics = [
@@ -71,6 +78,13 @@ export function createServer({ dbFile = path.join(ROOT, 'data', 'world.db'), cla
 
   let previewCache = null;
   async function api(req, res, route) {
+    if (route === 'invite' && req.method === 'GET') {
+      // title screen: who invited me?
+      const t = new URL(req.url, 'http://x').searchParams.get('t');
+      const uid = game.inviteOwner(t);
+      const u = uid && store.st.userById.get(uid);
+      return u ? json(res, 200, { name: u.name, online: game.players.has(uid) }) : json(res, 404, { error: 'Invalid invite' });
+    }
     if (route === 'preview' && req.method === 'GET') {
       // read-only view of the land around Riverhub for the title screen
       if (!previewCache || Date.now() - previewCache.at > 30000) {

@@ -52,6 +52,7 @@ export class Game {
   // ---- lifecycle -------------------------------------------------------------
   start(w) {
     this.kinds = w.kinds || null;
+    this.partyToken = w.partyToken;
     this.myId = w.id;
     this.myName = w.name;
     this.guest = w.guest;
@@ -205,6 +206,7 @@ export class Game {
         this.cls = m.cls; this.runes = m.runes || []; this.tree = m.tree || {}; this.sp = m.sp || 0;
         if (m.bar) { this.bar = m.bar; this.ui.setBar(m.bar, m.cls, m.level); }
         if (this.ui.modal === 'tree') this.ui.openTree(this.ui.treeShop);
+        if (this.ui.modal === 'forge') this.ui.openForge();
         break;
       case 'npcs': this.npcs = m.list; this.applyNpcMarks(); break;
       case 'quests':
@@ -285,6 +287,7 @@ export class Game {
         this.ui.setStatus(m.st);
         this.pstAt = performance.now();
         break;
+      case 'inscribed': this.audio.play('levelup'); this.ui.toast(`💠 ${m.name} now carries the power of ${m.el}!`); if (this.ui.modal === 'forge') this.ui.openForge(); break;
       case 'nodeLearned': this.audio.play('levelup'); this.ui.toast(`Learned ${ALL_NODES[m.id]?.name}${ALL_NODES[m.id]?.max > 1 ? ` (rank ${m.rank})` : ''}!`); break;
       case 'miss': this.fx.floaters.push({ x: m.x, y: m.y, text: 'MISS', color: '#c8c0ff', size: 14, t: 0, max: 0.8, vy: -40 }); break;
       case 'skillCd': this.skillCd[m.k] = performance.now() + m.cd; break;
@@ -355,7 +358,7 @@ export class Game {
       if (this.holdAttack && this.input.mouse.left && !this.build.on) this.attackAtCursor();
       if (!this.input.mouse.left) this.holdAttack = false;
       const it = this.interact, btn = document.getElementById('act-btn');
-      const label = it && !this.build.on && !this.ui.blocking() ? (it.kind === 'npc' ? (it.npc.kind === 'runes' ? '📖 Runes' : it.npc.kind === 'quest' ? '💬 Talk' : '🪙 Trade') : it.kind === 'way' ? '🧭 Travel' : '📜 Read') : '';
+      const label = it && !this.build.on && !this.ui.blocking() ? (it.kind === 'npc' ? (it.npc.kind === 'runes' ? '💠 Forge' : it.npc.kind === 'quest' ? '💬 Talk' : '🪙 Trade') : it.kind === 'way' ? '🧭 Travel' : '📜 Read') : '';
       if (btn && btn.dataset.l !== label) { btn.dataset.l = label; btn.textContent = label; btn.hidden = !label; }
     }
     let dt = Math.max(0, (now - this.last) / 1000);
@@ -404,7 +407,7 @@ export class Game {
       world: this.world, players, creeps, fx: this.fx, me: this.myRender, night: day.night, dusk: day.dusk, rain: day.rain, rustle: this.rustle,
       build: this.build.on ? this.buildScene(mx, my) : null,
       signPopup: !this.build.on && interact && interact.kind === 'sign' ? interact : null,
-      hint: this.build.on || !interact ? null : interact.kind === 'way' ? { x: interact.x * TILE + 16, y: (interact.y - 1) * TILE - 4, text: `Travel from ${interact.name}` } : interact.kind === 'npc' ? { x: interact.npc.x, y: interact.npc.y - 70, text: interact.npc.kind === 'quest' ? `Talk to ${interact.npc.name}` : interact.npc.kind === 'runes' ? `${interact.npc.name}: skill tree & reset` : `Trade with ${interact.npc.name}` } : null,
+      hint: this.build.on || !interact ? null : interact.kind === 'way' ? { x: interact.x * TILE + 16, y: (interact.y - 1) * TILE - 4, text: `Travel from ${interact.name}` } : interact.kind === 'npc' ? { x: interact.npc.x, y: interact.npc.y - 70, text: interact.npc.kind === 'quest' ? `Talk to ${interact.npc.name}` : interact.npc.kind === 'runes' ? `${interact.npc.name}: rune forge` : `Trade with ${interact.npc.name}` } : null,
       markers: this.markers(),
       npcs: this.npcs,
     };
@@ -683,7 +686,7 @@ export class Game {
   interactKey() {
     if (this.interact && this.interact.kind === 'way') this.net.send({ t: 'waystones' });
     if (this.interact && this.interact.kind === 'npc') {
-      if (this.interact.npc.kind === 'runes') { this.ui.openTree(true); this.audio.babble && [...'hello traveller'].forEach((ch, i) => { if (ch !== ' ' && i % 2 === 0) setTimeout(() => this.audio.babble(ch, { base: 300, wobble: 1.2, type: 'triangle' }), i * 70); }); }
+      if (this.interact.npc.kind === 'runes') { this.ui.openForge(); this.audio.babble && [...'hello traveller'].forEach((ch, i) => { if (ch !== ' ' && i % 2 === 0) setTimeout(() => this.audio.babble(ch, { base: 300, wobble: 1.2, type: 'triangle' }), i * 70); }); }
       else this.net.send(this.interact.npc.kind === 'quest' ? { t: 'talk', npc: this.interact.npc.key } : { t: 'shop', id: this.interact.npc.id });
     }
   }

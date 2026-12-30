@@ -112,14 +112,16 @@ export const BASES = {
   kragg_knuckle: { slot: 'ring', name: 'Kragg\u2019s Frozen Knuckle', icon: 'ring', gem: '#7fe7ff', unique: 'kragg', str: 6, hp: 100, def: 8, req: 37, value: 10000, weight: 0 },
   nightfall: { el: 'shadow', slot: 'weapon', name: 'Nightfall', ward: 'sword', metal: 'ceramic', unique: 'umbra', dmg: 52, crit: 10, skill: 20, speed: 1.1, req: 40, value: 20000, weight: 0 },
   // consumables
-  rune: { slot: 'use', name: 'Rune', icon: 'rune', req: 1, value: 120, weight: 0 },
+  rune: { slot: 'use', name: 'Tome of Insight', icon: 'tome', req: 1, value: 120, weight: 0 },
+  // super rare: inscribe into a weapon at Ysolde the Runesmith
+  elrune: { slot: 'use', name: 'Elemental Rune', icon: 'elrune', req: 1, value: 2500, weight: 0 },
   potion: { slot: 'use', name: 'Health Potion', icon: 'potion', gem: '#ff5d6c', heal: 0.5, req: 1, value: 15, weight: 0, stack: true },
   tonic: { slot: 'use', name: 'XP Tonic', icon: 'potion', gem: '#9fe6ff', buff: 'xp', req: 1, value: 60, weight: 0, stack: true },
 };
 
 // Affixes added by rarity: [stat, base amount, name prefix]
 const AFFIXES = [['str', 1, 'Mighty'], ['agi', 1, 'Swift'], ['vit', 1, 'Sturdy'], ['luk', 1, 'Lucky'], ['crit', 2, 'Keen'], ['hp', 8, 'Hale'], ['xp', 4, 'Wise'], ['coin', 5, 'Gilded'], ['fireRes', 6, 'Fireproof'], ['frostRes', 6, 'Fur-lined'], ['shockRes', 6, 'Grounded'], ['poisonRes', 6, 'Antivenom'], ['shadowRes', 6, 'Hallowed']];
-const WEAPON_EL = { fire: 'of Embers', frost: 'of Frost', shock: 'of Storms', poison: 'of Venom', shadow: 'of Shadows', holy: 'of Light' };
+export const WEAPON_EL = { fire: 'of Embers', frost: 'of Frost', shock: 'of Storms', poison: 'of Venom', shadow: 'of Shadows', holy: 'of Light' };
 const STAT_KEYS = ['dmg', 'def', 'hp', 'str', 'agi', 'vit', 'luk', 'crit', 'xp', 'coin', 'dmgPct', 'regen', 'skill', 'fireRes', 'frostRes', 'shockRes', 'poisonRes', 'shadowRes'];
 export const STAT_NAMES = { dmg: 'Damage', def: 'Defence', hp: 'Max HP', str: 'Strength', agi: 'Agility', vit: 'Vitality', luk: 'Luck', crit: 'Crit %', xp: 'XP %', coin: 'Coins %', dmgPct: 'Damage %', regen: 'Regen %', skill: 'Skill dmg %', speed: 'Swing speed', fireRes: '🔥 Fire resist %', frostRes: '❄️ Frost resist %', shockRes: '⚡ Lightning resist %', poisonRes: '☠️ Poison resist %', shadowRes: '🌑 Shadow resist %' };
 
@@ -216,6 +218,7 @@ export function derive(level, attrs, eq, cls = null, buffs = {}) {
     skillMult: 1 + ((g.skill || 0) + (P.skillPct || 0)) / 100,
     res: { fire: Math.min(0.6, (g.fireRes || 0) / 100), frost: Math.min(0.6, (g.frostRes || 0) / 100), shock: Math.min(0.6, (g.shockRes || 0) / 100), poison: Math.min(0.6, (g.poisonRes || 0) / 100), shadow: Math.min(0.6, (g.shadowRes || 0) / 100) },
     el: eq?.weapon?.el || null,
+    runed: !!eq?.weapon?.runed,
     regen: 1 + a.vit * 0.06 + (g.regen || 0) / 100,
     xpBonus: (g.xp || 0) / 100,
     coinBonus: a.luk * 0.03 + (g.coin || 0) / 100,

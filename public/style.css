@@ -434,3 +434,18 @@ body.touch .side-btns button { min-width: 46px; min-height: 46px; }
 @media (max-width: 520px) { .tarea { gap: 18px 6px; } .tarea .tnode { grid-template-columns: 1fr; text-align: center; padding: 4px; min-height: 58px; } .tarea .tnode .ico { grid-row: auto; } .tarea .tnode b { font-size: 10.5px; } .tnode .kind { display: none; } }
 
 .stick:not(.on) { opacity: 0; }
+
+.invite-box { background: #fff4d6; border: 3px dashed #e0a020; border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; }
+.invite-box b { font: 700 16px var(--pixel); }
+.invite-link { display: flex; gap: 6px; }
+.invite-link input { flex: 1; min-width: 0; font: 600 12px var(--ui); padding: 8px; border: 2px solid var(--outline); border-radius: 8px; }
+.invite-banner { margin: 6px auto 10px; max-width: 420px; background: var(--gold); border: 3px solid var(--outline); border-radius: 12px; padding: 8px 12px; font-weight: 800; box-shadow: 0 4px 0 rgba(62,39,49,.5); animation: pulse .9s infinite alternate; }
+
+.forge { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
+@media (max-width: 520px) { .forge { grid-template-columns: 1fr; } }
+.forge-col { display: flex; flex-direction: column; gap: 4px; max-height: 40vh; overflow-y: auto; }
+.forge-col h3 { margin: 0 0 2px; font: 700 15px var(--pixel); }
+.forge-item { display: flex; align-items: center; gap: 8px; text-align: left; border: 2px solid #d8c8a8; border-radius: 9px; background: #fbf3e2; padding: 4px 8px; font-weight: 700; font-size: 13px; }
+.forge-item canvas { width: 32px; height: 32px; flex: none; }
+.forge-item.sel { border-color: var(--outline); background: #fff0c8; box-shadow: 0 0 0 2px var(--gold) inset; }
+button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.4); }

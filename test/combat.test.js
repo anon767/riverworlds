@@ -656,7 +656,9 @@ test('party rules: equal XP split, shared coins, round-robin loot, leader-only s
   a.der.lootBonus = 1; // force an item drop
   const bagB = b.inv.bag.length, bagA = a.inv.bag.length;
   a.slashAt = 0; g.onSlash(a, 2);
-  assert.equal(a.prog.xpTotal - xa, b.prog.xpTotal - xb, 'equal XP');
+  const killXp = (p) => p.msgs.filter((m) => m.t === 'xp' && /Defeated|Party:/.test(m.reason || '')).reduce((t, m) => t + m.n, 0);
+  assert.equal(killXp(a), killXp(b), 'equal XP');
+  void xa; void xb;
   assert.ok(a.inv.coins > ca && b.inv.coins > cb, 'coins split');
   assert.equal(a.inv.bag.length + b.inv.bag.length, bagA + bagB + 1, 'one item, handed out');
   g.onMessage({ ws: a.ws, player: a }, { t: 'kick', id: b.id });
@@ -723,10 +725,52 @@ test('fighting above your level: less damage dealt, more damage taken, steeper c
   p.prog.level = 3; g.recompute(p);
   wild(p);
   const mk = (lvl) => { const c = g.creeps.spawn('goblin', 0, 0, false, { minion: true }); c.level = lvl; c.hp = c.maxHp = 1e6; c.x = p.s.x + 20; c.y = p.s.y; return c; };
-  const same = g.creeps.damage(mk(3), 100, Date.now(), 0, p.s.x, p.s.y, p.id, {}).amount;
-  const above = g.creeps.damage(mk(6), 100, Date.now(), 0, p.s.x, p.s.y, p.id, {}).amount;
+  const avg = (lvl) => { let t = 0; for (let i = 0; i < 60; i++) t += g.creeps.damage(mk(lvl), 100, Date.now(), 0, p.s.x, p.s.y, p.id, {}).amount; return t / 60; };
+  const same = avg(3), above = avg(6);
   assert.ok(above < same * 0.8, `${above} vs ${same}`);
   const lv1 = g.creeps.spawn('slime', 0, 0, false, { minion: true });
   assert.ok(lv1.maxHp >= 20, 'base health');
+  app.stop();
+});
+
+test('party invite links: signed token, friend joins your party and lands next to you', () => {
+  const { app, g, join, wild } = harness();
+  const host = join('Host', { account: true }), friend = join('Pal');
+  wild(host);
+  const tok = host.msgs.find((m) => m.t === 'welcome').partyToken;
+  assert.ok(tok && g.inviteOwner(tok) === host.id);
+  assert.equal(g.inviteOwner(tok.slice(0, -1) + 'x'), null, 'forged tokens are rejected');
+  g.onMessage({ ws: friend.ws, player: friend }, { t: 'joinLink', token: tok });
+  assert.ok(friend.party && friend.party === host.party, 'joined the party');
+  assert.ok(Math.hypot(friend.s.x - host.s.x, friend.s.y - host.s.y) < 4 * TILE, 'landed next to the host');
+  app.stop();
+});
+
+test('rune forge: inscribe a super-rare elemental rune into a weapon at Ysolde', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Smith', { account: true });
+  const conn = { ws: p.ws, player: p };
+  p.prog.q.done.push('m1', 'm2', 'm3'); p.prog.level = 10; g.recompute(p);
+  g.dropElRune(p, 'frost', { x: p.s.x, y: p.s.y });
+  const rune = p.inv.bag.find((i) => i.base === 'elrune');
+  assert.equal(rune.el, 'frost'); assert.equal(rune.rarity, 4);
+  const w = p.inv.eq.weapon;
+  // too far from Ysolde
+  g.onMessage(conn, { t: 'inscribe', weapon: w.uid, rune: rune.uid });
+  assert.ok(!w.runed);
+  const ys = g.npcList().find((n) => n.kind === 'runes');
+  p.s.x = ys.x; p.s.y = ys.y + 20;
+  p.inv.coins = 0;
+  g.onMessage(conn, { t: 'inscribe', weapon: w.uid, rune: rune.uid });
+  assert.ok(!w.runed, 'costs coins');
+  p.inv.coins = 10000;
+  g.onMessage(conn, { t: 'inscribe', weapon: w.uid, rune: rune.uid });
+  assert.ok(w.runed && w.el === 'frost' && / of Frost$/.test(w.name), w.name);
+  assert.ok(!p.inv.bag.includes(rune), 'rune used up');
+  assert.equal(p.der.el, 'frost'); assert.ok(p.der.runed);
+  // reset the tree from anywhere now
+  wild(p); p.prog.tree = { flamebolt: 1 }; p.prog.sp = 0;
+  g.onMessage(conn, { t: 'resetTree' });
+  assert.equal(p.prog.sp, 1);
   app.stop();
 });

@@ -654,7 +654,7 @@ export class Renderer {
     ctx.fillText(n.name, s.x, s.y - 2);
     const bob = Math.sin(this.time * 3 + n.id) * 3;
     ctx.font = '700 22px Pixelify, monospace';
-    const icon = n.kind === 'quest' ? (n.marker || '') : n.kind === 'wanderer' ? '🎒' : n.kind === 'runes' ? '📖' : '🪙';
+    const icon = n.kind === 'quest' ? (n.marker || '') : n.kind === 'wanderer' ? '🎒' : n.kind === 'runes' ? '💠' : '🪙';
     if (icon) { ctx.strokeText(icon, s.x, s.y - 18 + bob); ctx.fillStyle = n.kind === 'quest' ? '#ffd23f' : '#fff'; ctx.fillText(icon, s.x, s.y - 18 + bob); }
   }
 

@@ -1,14 +1,15 @@
+import crypto from 'node:crypto';
 import { TICK_RATE, BTN_MASK, makeState, stepPlayer } from '../shared/sim.js';
 import { MAX_LEVEL, CREEPS, CHUNK, TILE, OBJ_BY_ID, sanitizeLook, maxHpFor, swordDamage, xpForLevel, unlockLevel, claimsFor, UNLOCKS, OBJ } from '../shared/catalog.js';
 import { Progress } from './progress.js';
-import { derive, originResult, ATTR_KEYS, BASES, makeItem, randomBase } from '../shared/items.js';
+import { derive, originResult, ATTR_KEYS, BASES, makeItem, randomBase, WEAPON_EL } from '../shared/items.js';
 import { loadInv, starterKit, addItem, takeFromBag, equip, unequip, sellPrice, lookFromGear, rollLoot, shopStock } from './inventory.js';
 import { Merchants, SHOP_WINDOW } from './merchants.js';
 import { Quests } from './quests.js';
 import { Skills, treeOpts, masteryMult } from './skills.js';
 import { Bosses } from './bosses.js';
 import { CHAMPS } from '../shared/spells.js';
-import { RUNES, EL_STATUS } from '../shared/elements.js';
+import { RUNES, EL_STATUS, EL_NAME } from '../shared/elements.js';
 import { ALL_NODES, canLearn, rank, AURAS, auraRadius } from '../shared/tree.js';
 import { BOSSES } from '../shared/bosses.js';
 import { CLASSES, CLASS_LEVEL } from '../shared/classes.js';
@@ -20,6 +21,7 @@ import { Creeps } from './creeps.js';
 import { ALL_QUESTS } from '../shared/quests.js';
 const ALL_STEPS_VISIT = (a) => ALL_QUESTS[a.id]?.steps[a.step]?.t === 'visit';
 const PARTY_MAX = 5;
+export const inscribeCost = (w) => 150 + 60 * (w.req || 1);
 const PVP_MULT = 0.4; // player-vs-player damage scale
 export const BOOT_ID = Date.now().toString(36); // changes on every deploy
 const CREEP_KINDS_LIST = Object.keys(CREEPS);
@@ -50,8 +52,9 @@ function take(b, n = 1) {
 }
 
 export class Game {
-  constructor({ world, auth, store, classic = false, admins = [] }) {
+  constructor({ world, auth, store, classic = false, admins = [], inviteSecret = null }) {
     this.world = world;
+    this.inviteSecret = inviteSecret || crypto.randomBytes(16).toString('hex');
     this.auth = auth;
     this.s = store.st;
     this.classic = classic;
@@ -132,12 +135,23 @@ export class Game {
 
   npcList() { return [...this.merchants.list(), ...this.quests.npcs(), RUNESMITH]; }
 
+  // the super-rare elemental runes (they take after the creature that dropped them)
+  dropElRune(p, el, at) {
+    const els = ['fire', 'frost', 'shock', 'poison', 'shadow', 'holy'];
+    const e = els.includes(el) ? el : els[Math.floor(Math.random() * els.length)];
+    const it = makeItem('elrune', { rarity: 4, ilvl: 1 });
+    it.el = e; it.name = `${EL_NAME[e]} Rune`; it.req = 1;
+    this.giveItem(p, it, 'a pulsing elemental rune');
+    this.broadcastAll({ t: 'sys', m: `💠 ${p.name} found a ${it.name}!` });
+    this.creeps.fx.push({ t: 'lootbeam', x: Math.round(at.x), y: Math.round(at.y), r: 4 });
+  }
+
   dropRune(p, maxLevel, at) {
     const pool = Object.entries(RUNES).filter(([, r]) => r.level <= maxLevel);
     if (!pool.length) return;
     const [k, R] = pool[Math.floor(Math.random() * pool.length)];
     const it = makeItem('rune', { rarity: R.level >= 15 ? 3 : R.level >= 8 ? 2 : 1, ilvl: R.level });
-    it.rune = k; it.el = R.el; it.name = 'Rune of Insight'; it.req = 1;
+    it.rune = k; it.name = 'Tome of Insight'; it.req = 1;
     this.giveItem(p, it, 'a glowing rune');
     this.creeps.fx.push({ t: 'lootbeam', x: Math.round(at.x), y: Math.round(at.y), r: 3 });
   }
@@ -267,6 +281,35 @@ export class Game {
   // ---- parties ------------------------------------------------------------
   partyOf(p) { return p.party ? this.parties.get(p.party) : null; }
 
+  // Party invite links: "<user id>.<signature>": stable across sessions, can't be guessed.
+  inviteToken(uid) {
+    const sig = crypto.createHmac('sha256', this.inviteSecret).update(`party:${uid}`).digest('base64url').slice(0, 10);
+    return `${uid.toString(36)}.${sig}`;
+  }
+
+  inviteOwner(token) {
+    const [a] = String(token || '').split('.');
+    const uid = parseInt(a, 36);
+    if (!Number.isFinite(uid) || this.inviteToken(uid) !== token) return null;
+    return uid;
+  }
+
+  // a friend opened your link: join your party and land next to you
+  joinByLink(p, token) {
+    const uid = this.inviteOwner(token);
+    if (!uid || uid === p.id) return;
+    const host = this.players.get(uid);
+    const name = host?.name || this.s.userById.get(uid)?.name;
+    if (!name) return;
+    if (!host) return this.send(p, { t: 'toast', m: `${name} isn't online right now. Open the link again when they are!` });
+    if (p.party && p.party === host.party) return;
+    const pt = this.partyOf(host);
+    if (pt && pt.members.size >= PARTY_MAX) return this.send(p, { t: 'toast', m: `${name}'s party is full.`, bad: true });
+    this.joinParty(p, host);
+    if (!host.dead) this.teleport(p, Math.floor(host.s.x / TILE) + 1, Math.floor(host.s.y / TILE) + 1, `You joined ${name}'s party!`);
+    this.send(host, { t: 'toast', m: `🎉 ${p.name} joined you through your invite link!` });
+  }
+
   partyMembers(p) {
     const pt = this.partyOf(p);
     return pt ? [...pt.members].map((id) => this.players.get(id)).filter(Boolean) : [p];
@@ -394,7 +437,7 @@ export class Game {
     const el = imb ? imb.el : p.der.el;
     const critChance = p.stepCrit ? 1 : p.der.crit;
     p.stepCrit = false;
-    const proc = imb ? { burn: imb.burn, poison: imb.poison } : el && Math.random() < 0.3 ? { fire: { burn: 0.4 }, frost: { chill: 1.5 }, shock: { shock: 2 }, poison: { poison: 1 }, shadow: { curse: 3 }, holy: {} }[el] : {};
+    const proc = imb ? { burn: imb.burn, poison: imb.poison } : el && Math.random() < (p.der.runed ? 0.45 : 0.3) ? { fire: { burn: 0.4 }, frost: { chill: 1.5 }, shock: { shock: 2 }, poison: { poison: 1 }, shadow: { curse: 3 }, holy: {} }[el] : {};
     if (p.st?.blind > now && Math.random() < 0.5) this.broadcastNear(p, { t: 'miss', x: Math.round(p.s.x + [0, -30, 30, 0][p.s.face]), y: Math.round(p.s.y - 40 + [20, 0, 0, -20][p.s.face]) });
     else this.creepHits(p, this.creeps.slash(p, p.s.face, dmg * (el ? masteryMult(p, el) : 1) * (imb ? imb.mult : 1), now, critChance, treeOpts(p, el, { el, ...proc })));
     this.pvpSlash(p, dmg * (el ? masteryMult(p, el) : 1) * (imb ? imb.mult : 1), now, { el, crit: critChance, ...proc });
@@ -456,6 +499,7 @@ export class Game {
       }
       if (loot.item && loot.item.rarity >= 2) this.creeps.fx.push({ t: 'lootbeam', x: Math.round(h.x), y: Math.round(h.y), r: loot.item.rarity });
       if (h.elite && Math.random() < 0.1) this.dropRune(p, h.level + 2, h);
+      if (Math.random() < (h.elite ? 0.015 : 0.0006)) this.dropElRune(p, h.ref?.el, h);
       this.bountyEvent(p, 'kill', { kind: h.kind, night, elite: h.elite, level: h.level });
       this.quests.event(p, 'kill', { kind: h.kind, night, elite: h.elite, boss: !!CREEPS[h.kind]?.boss, x: h.x, y: h.y }, this);
       if (loot.item) this.sendInv(p);
@@ -481,6 +525,7 @@ export class Game {
     if (ub && (first || Math.random() < 0.25)) this.giveItem(p, makeItem(ub, { rarity: 4, ilvl: b.level }), `from ${b.short}`);
     if (first && b.title) { pr.title = b.title; this.rosterDirty = true; }
     if (Math.random() < 0.4) this.dropRune(p, b.level + 3, h);
+    if (Math.random() < 0.15) this.dropElRune(p, CREEPS[k]?.el, h);
     this.send(p, { t: 'bossDone', name: b.name, first, title: first ? b.title : null, final: !!b.final });
     this.bountyEvent(p, 'kill', { kind: k, night: this.isNight(), elite: true, level: b.level, boss: true });
     this.quests.event(p, 'kill', { kind: k, night: this.isNight(), elite: true, boss: true, worldBoss: true, x: h.x, y: h.y }, this);
@@ -643,7 +688,7 @@ export class Game {
     this.recompute(p);
     p.hp = p.maxHp;
     this.send(p, {
-      t: 'welcome', id: p.id, name: p.name, guest: !!user.guest, admin: !!user.admin, look, v: BOOT_ID, kinds: CREEP_KINDS_LIST,
+      t: 'welcome', id: p.id, name: p.name, guest: !!user.guest, admin: !!user.admin, look, v: BOOT_ID, kinds: CREEP_KINDS_LIST, partyToken: this.inviteToken(p.id),
       x: p.s.x, y: p.s.y, tick: this.tick, tickRate: TICK_RATE, classic: this.classic,
       day: { len: DAY_MS, phase: ((Date.now() - this.epoch) % DAY_MS) / DAY_MS },
       claims: this.world.claimsList(),
@@ -744,6 +789,7 @@ export class Game {
         const b = BASES[it.base];
         if (b.heal) { if (p.hp >= p.maxHp) return this.send(p, { t: 'toast', m: 'Already at full health.' }); p.hp = Math.min(p.maxHp, p.hp + p.maxHp * b.heal); }
         if (b.buff === 'xp') { p.tonicUntil = Date.now() + 10 * 60000; this.send(p, { t: 'toast', m: 'XP Tonic: +25% XP for 10 minutes!' }); }
+        if (it.base === 'elrune') return this.send(p, { t: 'toast', m: `Bring the ${it.name} to Ysolde the Runesmith in Riverhub to inscribe it into a weapon.` });
         if (it.base === 'rune') { p.prog.sp = (p.prog.sp || 0) + 1; this.send(p, { t: 'toast', m: 'The rune dissolves into light: +1 skill point! (T to open the skill tree)' }); this.send(p, { t: 'used', base: 'rune' }); }
         if ((it.qty || 1) > 1) it.qty--; else takeFromBag(p.inv, it.uid);
         this.send(p, { t: 'used', base: it.base });
@@ -812,6 +858,26 @@ export class Game {
         return this.joinParty(p, from);
       }
       case 'leaveParty': return this.leaveParty(p);
+      case 'joinLink': return this.joinByLink(p, msg.token);
+      case 'inscribe': {
+        if (Math.hypot(RUNESMITH.x - p.s.x, RUNESMITH.y - p.s.y) > 3 * TILE) return this.send(p, { t: 'toast', m: 'Ysolde the Runesmith in Riverhub does the inscribing.', bad: true });
+        const rune = p.inv.bag.find((x) => x.uid === msg.rune && x.base === 'elrune');
+        const w = p.inv.eq.weapon?.uid === msg.weapon ? p.inv.eq.weapon : p.inv.bag.find((x) => x.uid === msg.weapon && BASES[x.base].slot === 'weapon');
+        if (!rune || !w) return this.send(p, { t: 'toast', m: 'Pick a weapon and a rune.', bad: true });
+        const cost = inscribeCost(w);
+        if (p.inv.coins < cost) return this.send(p, { t: 'toast', m: `Inscribing costs ${cost} 🪙.`, bad: true });
+        p.inv.coins -= cost;
+        takeFromBag(p.inv, rune.uid);
+        const base = BASES[w.base];
+        w.name = w.name.replace(/ of (Embers|Frost|Storms|Venom|Shadows|Light)$/, '');
+        if (!base.unique) w.name += ` ${WEAPON_EL[rune.el]}`;
+        if (!w.runed) w.stats.dmgPct = (w.stats.dmgPct || 0) + 10;
+        w.el = rune.el; w.runed = true;
+        this.gearChanged(p);
+        this.creeps.fx.push({ t: 'lootbeam', x: Math.round(p.s.x), y: Math.round(p.s.y), r: 4 });
+        this.send(p, { t: 'inscribed', name: w.name, el: rune.el, cost });
+        return;
+      }
       case 'partyRules': {
         const pt = this.partyOf(p);
         if (!pt || pt.leader !== p.id) return this.send(p, { t: 'toast', m: 'Only the party leader can change the rules.', bad: true });
@@ -841,7 +907,6 @@ export class Game {
         return;
       }
       case 'resetTree': {
-        if (Math.hypot(RUNESMITH.x - p.s.x, RUNESMITH.y - p.s.y) > 3 * TILE) return this.send(p, { t: 'toast', m: 'Ysolde the Runesmith in Riverhub can reset your skill tree.', bad: true });
         const cost = 25 * p.prog.level;
         if (p.inv.coins < cost) return this.send(p, { t: 'toast', m: `Resetting costs ${cost} 🪙.`, bad: true });
         p.inv.coins -= cost;
@@ -1037,6 +1102,11 @@ export class Game {
         const c = this.creeps.spawn(args[0], tx + 3, ty, this.isNight(), { elite: args[1] === 'elite' });
         c.x = p.s.x + 110; c.y = p.s.y; c.hx = c.x; c.hy = c.y;
         return reply(`Summoned ${CREEPS[args[0]].name}.`);
+      }
+      case 'giverune': {
+        if (!p.user.admin) return reply('Admins only.', true);
+        this.dropElRune(p, args[0], { x: p.s.x, y: p.s.y });
+        return this.sendInv(p);
       }
       case 'give': {
         if (!p.user.admin) return reply('Admins only.', true);

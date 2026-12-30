@@ -5,6 +5,8 @@ import { mountCreator, portrait } from './creator.js';
 import { CLASSES, CLASS_LEVEL } from '/shared/classes.js';
 import { zoneAt } from '/shared/bosses.js';
 import { RUNES, EL_ICON, EL_NAME, WHEEL_TEXT, STATUS } from '/shared/elements.js';
+import { BASES } from '/shared/items.js';
+import { itemIcon as itemIconFor } from './rpg.js';
 import { BRANCHES, classNodes, ALL_NODES, AFFINITY, OPEN_TIERS, PATHS, prereqMissing } from '/shared/tree.js';
 import { ELEMENTS } from '/shared/spells.js';
 export const RUNE_ICONS = { flamebolt: '🔥', flamenova: '💥', inferno: '🌋', iceshard: '🔹', glacial: '🧊', frozenorb: '❄️', chainlight: '⚡', thunder: '⛈️', staticfield: '🌀', venomdart: '🎯', plaguecloud: '☁️', toxicburst: '🧪', shadowbolt: '🌑', souldrain: '🩸', smite: '✨', consecrate: '🕯️', entangle: '🌿', hex: '🔇', terror: '😱', blindinglight: '🌞', flamingsword: '🗡️', bulwark: '🛡️', venomblades: '🐍', shadowstep: '👣', arcanemissiles: '✴️', frostarmor: '🧊' };
@@ -164,6 +166,62 @@ export class UI {
     if (this.modal === 'party') this.openParty();
   }
 
+  // Ysolde's rune forge: inscribe a super-rare elemental rune into a weapon
+  openForge() {
+    const g = this.game, inv = g?.rpg?.inv;
+    if (!inv) return;
+    const weapons = [...(inv.eq.weapon ? [{ ...inv.eq.weapon, equipped: true }] : []), ...inv.bag.filter((i) => BASES[i.base]?.slot === 'weapon')];
+    const runes = inv.bag.filter((i) => i.base === 'elrune');
+    this.forgeSel ||= {};
+    if (!weapons.some((w) => w.uid === this.forgeSel.w)) this.forgeSel.w = weapons[0]?.uid;
+    if (!runes.some((r) => r.uid === this.forgeSel.r)) this.forgeSel.r = runes[0]?.uid;
+    const out = [el('h2', '', '💠 Ysolde\u2019s Rune Forge')];
+    out.push(el('p', 'sub', '“Elemental runes are rarer than dragon teeth, traveller. Bring me one and I\u2019ll bind its element into your blade.”'));
+    out.push(el('p', 'tip', 'A runed weapon deals that element\u2019s damage (strong against the element it counters), +10% damage, and inflicts its status far more often. Runes drop very rarely, mostly from world bosses and golden champions.'));
+    const pick = (title, list, key, render) => {
+      const box = el('div', 'forge-col');
+      box.append(el('h3', '', title));
+      if (!list.length) box.append(el('p', 'tip', key === 'r' ? 'No elemental runes yet… keep hunting champions and bosses.' : 'No weapons.'));
+      for (const it of list) {
+        const b = el('button', `forge-item${this.forgeSel[key] === it.uid ? ' sel' : ''}`);
+        b.append(itemIconFor(it), el('span', '', render(it)));
+        b.onclick = () => { this.forgeSel[key] = it.uid; this.openForge(); };
+        box.append(b);
+      }
+      return box;
+    };
+    const cols = el('div', 'forge');
+    cols.append(pick('Weapon', weapons, 'w', (w) => `${w.name}${w.equipped ? ' (equipped)' : ''}${w.runed ? ' 💠' : ''}`), pick('Rune', runes, 'r', (r) => r.name));
+    out.push(cols);
+    const w = weapons.find((x) => x.uid === this.forgeSel.w), r = runes.find((x) => x.uid === this.forgeSel.r);
+    if (w && r) {
+      const cost = 150 + 60 * (w.req || 1);
+      const go = el('button', 'primary', `Inscribe ${EL_ICON[r.el]} ${EL_NAME[r.el]} into ${w.name} — ${cost} 🪙`);
+      go.disabled = inv.coins < cost;
+      if (w.runed) out.push(el('p', 'tip', `This weapon already carries a ${EL_NAME[w.el]} rune. Inscribing replaces it.`));
+      go.onclick = () => this.onInscribe && this.onInscribe(w.uid, r.uid);
+      out.push(go);
+    }
+    this.openModal('forge', out);
+  }
+
+  partyLink() {
+    const g = this.game;
+    return `${location.origin}/?party=${encodeURIComponent(g.partyToken || '')}${g.guest ? '' : `&ref=${encodeURIComponent(g.myName)}`}`;
+  }
+
+  linkBox() {
+    const link = this.partyLink();
+    const box = el('div', 'invite-link');
+    const inp = el('input'); inp.value = link; inp.readOnly = true;
+    inp.onclick = () => inp.select();
+    const cp = el('button', 'primary', 'Copy');
+    cp.onclick = () => { inp.select(); (navigator.clipboard?.writeText(link) || Promise.reject()).then(() => { cp.textContent = 'Copied!'; }).catch(() => { document.execCommand('copy'); cp.textContent = 'Copied!'; }); };
+    box.append(inp, cp);
+    if (navigator.share) { const sh = el('button', '', 'Share'); sh.onclick = () => navigator.share({ title: 'Join my party in Riverworlds', text: 'Come play with me!', url: link }).catch(() => {}); box.append(sh); }
+    return box;
+  }
+
   // party screen: members, loot/XP rules (leader), invites
   openParty() {
     const g = this.game;
@@ -171,6 +229,11 @@ export class UI {
     const st = this.partyState || { list: [] };
     const out = [el('h2', '', '👥 Party')];
     const inParty = st.list.length > 0, lead = st.leader === st.myId;
+    // invite link first: send it to a friend, they open it and land in your party
+    const inv = el('div', 'invite-box');
+    inv.append(el('b', '', '🔗 Invite a friend'), el('p', 'tip', `Send this link to a friend. When they open it they join your party and appear right next to you${g.guest ? '' : '. If they create an account, you get +400 XP when they reach level 5'}.`), this.linkBox());
+    out.push(inv);
+    if (!inParty) out.push(el('p', 'sub', 'Play together: bonus XP for every member nearby, shared coins and fair loot.'));
     if (inParty) {
       const ml = el('div', 'plist');
       for (const [id, name, level, hp, cls, dead] of st.list) {
@@ -199,7 +262,7 @@ export class UI {
       }
       out.push(el('p', 'sub', lead ? 'You lead the party: set the rules.' : 'Only the leader can change the rules.'), rules);
       out.push(el('p', 'tip', 'Sharing only counts for members within 30 tiles. Party members can never hurt each other; outside Riverhub and claimed land, other players (level 5+) can.'));
-    } else out.push(el('p', 'sub', 'Play together: bonus XP for every member nearby, shared coins and fair loot.'));
+    }
     // invite players online
     const others = [...(this.roster?.values() || [])].filter((r) => r.id !== g.myId && !st.list.some((m) => m[0] === r.id));
     if (others.length) {
@@ -212,15 +275,6 @@ export class UI {
         il.append(row);
       }
       out.push(el('h3', '', 'Online now'), il);
-    }
-    if (!g.guest) {
-      const link = `${location.origin}/?ref=${encodeURIComponent(g.myName)}`;
-      const box = el('div', 'invite-link');
-      const inp = el('input'); inp.value = link; inp.readOnly = true;
-      const cp = el('button', 'primary', 'Copy');
-      cp.onclick = () => { inp.select(); (navigator.clipboard?.writeText(link) || Promise.reject()).then(() => { cp.textContent = 'Copied!'; }).catch(() => document.execCommand('copy')); };
-      box.append(inp, cp);
-      out.push(el('h3', '', 'Invite a friend'), el('p', 'tip', 'They start with a boost and join your party; you get +400 XP when they reach level 5.'), box);
     }
     if (inParty) { const lv = el('button', 'ghost', 'Leave party'); lv.onclick = () => { this.onLeaveParty && this.onLeaveParty(); this.closeModal(); }; out.push(lv); }
     this.openModal('party', out);
@@ -346,7 +400,7 @@ export class UI {
     const wrap = el('div', 'skilltree');
     const head = el('div', 'treehead');
     head.append(el('div', 'sp', `${sp} skill point${sp === 1 ? '' : 's'}`), el('div', 'tip', `1 point per level. Tap a glowing skill to learn it; tap a learned skill to put it on your hotbar. Everyone can learn the first ${OPEN_TIERS} rows of every element; ${g.cls ? `as a ${CLASSES[g.cls].name} you can master the ★ elements.` : 'pick a class at level 10 to master its elements.'}`));
-    if (shop) {
+    if (Object.keys(tree).length) {
       const cost = 25 * lvl;
       const rb = el('button', 'ghost', `Reset tree (${cost} 🪙)`);
       rb.onclick = () => { if (rb.dataset.sure) this.onResetTree && this.onResetTree(); else { rb.dataset.sure = 1; rb.textContent = 'Really reset? Tap again'; } };
@@ -420,7 +474,7 @@ export class UI {
         svg.append(path);
       }
     };
-    this.openModal('tree', [el('h2', '', shop ? '📖 Ysolde the Runesmith' : '📖 Skill tree'), wrap]);
+    this.openModal('tree', [el('h2', '', '📖 Skill tree'), wrap]);
     $('modal-root').querySelector('.card').classList.add('wide', 'treecard');
     requestAnimationFrame(() => requestAnimationFrame(draw));
     setTimeout(draw, 400);
@@ -920,15 +974,7 @@ export class UI {
       : '<b>WASD</b> walk · <b>Shift</b> run · <b>Click/F</b> attack · <b>1–8</b> hotbar · <b>Alt+1–8</b> emotes · <b>E</b> talk/use · <b>C</b> character · <b>T</b> skill tree · <b>K</b> bosses · <b>R</b> potion · <b>B</b> build · <b>Enter</b> chat · <b>M</b> music · <b>wheel</b> zoom<br>')
       + 'Commands: <code>/claim</code> <code>/unclaim</code> <code>/invite name</code> <code>/p message</code> <code>/who</code> <code>/top</code> <code>/spawn</code>';
     const out = [el('h2', '', 'Riverworlds'), el('p', 'sub', 'Your look'), grid, volRow, musRow, help];
-    if (!g.guest) {
-      const link = `${location.origin}/?ref=${encodeURIComponent(g.myName)}`;
-      const box = el('div', 'invite-link');
-      const inp = el('input'); inp.value = link; inp.readOnly = true;
-      const cp = el('button', 'primary', 'Copy');
-      cp.onclick = () => { inp.select(); (navigator.clipboard?.writeText(link) || Promise.reject()).then(() => { cp.textContent = 'Copied!'; }).catch(() => document.execCommand('copy')); };
-      box.append(inp, cp);
-      out.push(el('p', 'sub', 'Invite a friend: they start with a boost and join your party. When they reach level 5 you both celebrate (+400 XP for you).'), box);
-    }
+    out.push(el('p', 'sub', 'Invite a friend: they join your party when they open this link.'), this.linkBox());
     if (g.guest) {
       const up = el('button', 'primary', 'Create an account (keep your stuff)');
       up.onclick = () => this.openUpgrade();

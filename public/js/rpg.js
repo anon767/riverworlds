@@ -49,6 +49,16 @@ function drawTrinket(g, b, it) {
     g.strokeStyle = '#3e2731'; g.lineWidth = 3;
     g.fillStyle = gem; g.beginPath(); g.ellipse(0, 7, 7, 9, 0, 0, Math.PI * 2); g.fill(); g.stroke();
     g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillRect(-3, 2, 3, 4);
+  } else if (b.icon === 'elrune') {
+    const col = { fire: '#ff8a3c', frost: '#7fe7ff', shock: '#fff27a', poison: '#7cff5a', shadow: '#a55aff', holy: '#ffd23f' }[it?.el] || '#c8b8ff';
+    const gr = g.createRadialGradient(0, 0, 2, 0, 0, 16); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.4, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 16, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#4a4058'; g.beginPath(); g.moveTo(0, -12); g.lineTo(10, 0); g.lineTo(0, 12); g.lineTo(-10, 0); g.closePath(); g.fill(); g.stroke();
+    g.strokeStyle = col; g.lineWidth = 2.5; g.beginPath(); g.moveTo(-3, -5); g.lineTo(3, 0); g.lineTo(-3, 5); g.stroke();
+  } else if (b.icon === 'tome') {
+    g.fillStyle = '#7a4a9a'; g.fillRect(-10, -12, 20, 24); g.strokeRect(-10, -12, 20, 24);
+    g.fillStyle = '#f3ead8'; g.fillRect(-7, -12, 3, 24);
+    g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(3, 0, 4, 0, Math.PI * 2); g.fill();
   } else if (b.icon === 'rune') {
     const col = { fire: '#ff8a3c', frost: '#7fe7ff', shock: '#fff27a', poison: '#7cff5a', shadow: '#a55aff', holy: '#ffd23f' }[it?.el] || '#c8b8ff';
     g.fillStyle = '#7a7088'; g.beginPath(); g.moveTo(-9, -13); g.lineTo(10, -11); g.lineTo(12, 12); g.lineTo(-11, 13); g.closePath(); g.fill(); g.stroke();
@@ -146,6 +156,8 @@ function itemCard(it, { price, sell, level, cls } = {}) {
   for (const l of statLines(it)) card.append(el('div', 'is', l));
   if (it.el) { const e2 = el('div', 'is', `${EL_ICON[it.el]} ${EL_NAME[it.el]} damage · can inflict ${STATUS[EL_STATUS[it.el]]?.name || 'holy wrath'}`); e2.style.color = '#8a36cf'; card.append(e2); }
   if (it.base === 'rune') card.append(el('div', 'is', 'Use: +1 skill point'));
+  if (it.base === 'elrune') card.append(el('div', 'is', 'Super rare. Ysolde the Runesmith can inscribe it into a weapon.'));
+  if (it.runed) card.append(el('div', 'is', `💠 Runed: +10% damage, inflicts ${STATUS[EL_STATUS[it.el]]?.name || 'its element'} far more often`));
   if (it.req > 1) { const r = el('div', `ir${level && it.req > level ? ' bad' : ''}`, `Requires level ${it.req}`); card.append(r); }
   const cr = BASES[it.base].cls;
   if (cr) card.append(el('div', `ir${cls !== undefined && cls !== cr ? ' bad' : ''}`, `${CLASSES[cr].icon} ${CLASSES[cr].name} only`));
