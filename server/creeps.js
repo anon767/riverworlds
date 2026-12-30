@@ -19,7 +19,7 @@ const RECOVER = 0.9;
 function rand(a, b) { return a + Math.random() * (b - a); }
 
 export { CHAMPS };
-const PROJ_EL = { acid: 'poison', icearrow: 'frost', web: 'poison', firebolt: 'fire', fireball: 'fire', ice: 'frost', wisp: 'frost', spark: 'shock', poison: 'poison', thorn: 'poison', stinger: 'poison', shadow: 'shadow', blood: 'blood' };
+const PROJ_EL = { holybolt: 'holy', acid: 'poison', icearrow: 'frost', web: 'poison', firebolt: 'fire', fireball: 'fire', ice: 'frost', wisp: 'frost', spark: 'shock', poison: 'poison', thorn: 'poison', stinger: 'poison', shadow: 'shadow', blood: 'blood' };
 
 // Is point (px, py) inside a hazard shape?
 export function inHazard(h, px, py) {
@@ -200,6 +200,13 @@ export class Creeps {
             if (!this.world.solid(ex, ey) && !this.isSafe(ex, ey)) { const m = this.spawn(kind, ex, ey, night); m.hx = first.hx; m.hy = first.hy; }
           }
         }
+        // a healer tags along with some packs (about 30% from level 4): kill it first
+        if (!CREEPS[kind].support && (pk || CREEPS[kind].escort) && lvlHere >= 4 && Math.random() < 0.3) {
+          const opts = ['mender', ...(lvlHere >= 8 ? ['drummer'] : []), ...(night && lvlHere >= 9 ? ['bonepriest', 'bonepriest'] : []), ...(lvlHere >= 13 ? ['priest'] : []), ...(lvlHere >= 16 ? ['witchdoctor'] : [])];
+          const hk = opts[Math.floor(Math.random() * opts.length)];
+          const ex = tx + Math.floor(rand(-3, 4)), ey = ty + Math.floor(rand(-3, 4));
+          if (!this.world.solid(ex, ey) && !this.isSafe(ex, ey) && !this.world.gen?.arenaAt(ex, ey)) { const m = this.spawn(hk, ex, ey, night); m.hx = first.hx; m.hy = first.hy; }
+        }
         // shooters escort melee creatures: they hang back while the others close in
         const esc = CREEPS[kind].escort;
         if (esc && Math.random() < 0.55) {
@@ -216,6 +223,7 @@ export class Creeps {
     this.stepHazards(dt, players, events);
     for (const c of this.list.values()) {
       const def = CREEPS[c.kind];
+      if (c.mightUntil && Date.now() > c.mightUntil) { c.dmg = c.baseDmg; c.mightUntil = 0; } // War Cry wore off
       let nearest = Infinity;
       for (const p of players) nearest = Math.min(nearest, Math.hypot(c.x - p.s.x, c.y - p.s.y));
       if (def.worldBoss) { if (this.brain) this.brain(c, dt, players, events); continue; }
@@ -506,7 +514,7 @@ export class Creeps {
     const out = [];
     for (const c of this.list.values()) {
       if (Math.abs(c.x - x) > range || Math.abs(c.y - y) > range) continue;
-      const flags = (now - c.hit < 220 ? 1 : 0) | (c.state === 'windup' || c.state === 'chargeWind' || c.state === 'casting' || c.casting > now ? 2 : 0) | (c.minion ? 32 : 0) | (c.state === 'casting' || c.casting > now ? 64 : 0) | (c.st?.burn?.until > now ? 128 : 0) | (c.st?.chill > now ? 256 : 0) | (c.st?.shock > now ? 512 : 0) | (c.st?.poison?.until > now ? 1024 : 0) | (c.st?.curse > now ? 2048 : 0) | (c.st?.root > now ? 4096 : 0) | (c.st?.silence > now ? 8192 : 0) | (c.st?.fear > now ? 16384 : 0) | (c.st?.blind > now ? 32768 : 0) | (c.elite ? 4 : 0) | (c.target ? 8 : 0) | (c.frozenUntil > now ? 16 : 0);
+      const flags = (now - c.hit < 220 ? 1 : 0) | (c.state === 'windup' || c.state === 'chargeWind' || c.state === 'casting' || c.casting > now ? 2 : 0) | (c.minion ? 32 : 0) | (c.state === 'casting' || c.casting > now ? 64 : 0) | (c.st?.burn?.until > now ? 128 : 0) | (c.st?.chill > now ? 256 : 0) | (c.st?.shock > now ? 512 : 0) | (c.st?.poison?.until > now ? 1024 : 0) | (c.st?.curse > now ? 2048 : 0) | (c.st?.root > now ? 4096 : 0) | (c.st?.silence > now ? 8192 : 0) | (c.st?.fear > now ? 16384 : 0) | (c.st?.blind > now ? 32768 : 0) | (c.elite ? 4 : 0) | (c.target ? 8 : 0) | (c.frozenUntil > now ? 16 : 0) | (c.mightUntil > now || c.hasteUntil > now || c.shieldUntil > now ? 65536 : 0);
       out.push([c.id, CREEP_KINDS.indexOf(c.kind), Math.round(c.x * 10) / 10, Math.round(c.y * 10) / 10, c.face, c.moving ? 1 : 0, flags, c.level, Math.round((c.hp / c.maxHp) * 1000) / 10, c.mod ? CHAMPS.findIndex((m) => m.key === c.mod) + 1 : 0]);
     }
     return out;

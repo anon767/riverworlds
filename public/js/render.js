@@ -813,13 +813,13 @@ export class Renderer {
 
   drawCreepPlate(c) {
     if (CREEPS[c.kind]?.worldBoss) return; // has the big bar instead
-    if (!c.elite && !c.angry && c.hp >= 100 && !CREEPS[c.kind]?.boss && !c.minion && !CREEPS[c.kind]?.spawner) return;
+    if (!c.elite && !c.angry && c.hp >= 100 && !CREEPS[c.kind]?.boss && !c.minion && !CREEPS[c.kind]?.spawner && !CREEPS[c.kind]?.support) return;
     const big = CREEPS[c.kind]?.scale || 1;
     const ctx = this.ctx;
     const s = this.worldToScreen(c.x, c.y - 38 * big);
     const champ = c.mod ? CHAMPS[c.mod - 1] : null;
     const cel = champ && EL_ICON[champ.aura] && ['fire', 'frost', 'shock', 'poison', 'shadow', 'holy'].includes(champ.aura) ? champ.aura : CREEPS[c.kind]?.el;
-    const name = `${cel && EL_ICON[cel] ? `${EL_ICON[cel]} ` : ''}${champ ? `${champ.name} ` : ''}${CREEPS[c.kind]?.name || c.kind || '?'}${c.minion ? ' Minion' : ''}`;
+    const name = `${CREEPS[c.kind]?.support === 'buff' ? '⇧ ' : CREEPS[c.kind]?.support ? '✚ ' : ''}${cel && EL_ICON[cel] ? `${EL_ICON[cel]} ` : ''}${champ ? `${champ.name} ` : ''}${CREEPS[c.kind]?.name || c.kind || '?'}${c.minion ? ' Minion' : ''}`;
     ctx.font = '800 11px Nunito, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';

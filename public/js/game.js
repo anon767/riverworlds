@@ -651,7 +651,7 @@ export class Game {
     for (const [id, ca] of a.creeps || []) {
       const cb = b && b.creeps ? b.creeps.get(id) : null;
       const src = cb && t > 0.5 ? cb : ca;
-      creeps.push({ id, kind: (this.kinds || CREEP_KIND_LIST)[ca[1]], x: lerp(ca, cb, 2), y: lerp(ca, cb, 3), face: src[4], moving: !!src[5], hit: !!(src[6] & 1), windup: !!(src[6] & 2), elite: !!(src[6] & 4), angry: !!(src[6] & 8), frozen: !!(src[6] & 16), minion: !!(src[6] & 32), casting: !!(src[6] & 64), burn: !!(src[6] & 128), chill: !!(src[6] & 256), shock: !!(src[6] & 512), poison: !!(src[6] & 1024), curse: !!(src[6] & 2048), root: !!(src[6] & 4096), silence: !!(src[6] & 8192), fear: !!(src[6] & 16384), blind: !!(src[6] & 32768), level: src[7], hp: src[8], mod: src[9] || 0 });
+      creeps.push({ id, kind: (this.kinds || CREEP_KIND_LIST)[ca[1]], x: lerp(ca, cb, 2), y: lerp(ca, cb, 3), face: src[4], moving: !!src[5], hit: !!(src[6] & 1), windup: !!(src[6] & 2), elite: !!(src[6] & 4), angry: !!(src[6] & 8), frozen: !!(src[6] & 16), minion: !!(src[6] & 32), casting: !!(src[6] & 64), burn: !!(src[6] & 128), chill: !!(src[6] & 256), shock: !!(src[6] & 512), poison: !!(src[6] & 1024), curse: !!(src[6] & 2048), root: !!(src[6] & 4096), silence: !!(src[6] & 8192), fear: !!(src[6] & 16384), blind: !!(src[6] & 32768), buffed: !!(src[6] & 65536), level: src[7], hp: src[8], mod: src[9] || 0 });
     }
     return { players, creeps };
   }

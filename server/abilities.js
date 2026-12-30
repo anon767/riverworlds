@@ -112,6 +112,7 @@ export function cast(cr, c, a, ctx) {
         if (a.buff === 'heal') { if (m.hp >= m.maxHp) continue; m.hp = Math.min(m.maxHp, m.hp + m.maxHp * a.amount); }
         else if (a.buff === 'haste') m.hasteUntil = now + a.dur * 1000;
         else if (a.buff === 'shield') m.shieldUntil = now + a.dur * 1000;
+        else if (a.buff === 'might') { m.baseDmg ??= m.dmg; m.dmg = Math.round(m.baseDmg * 1.4); m.mightUntil = now + a.dur * 1000; }
         ids.push(m.id);
         if (ids.length >= 8) break;
       }
@@ -159,9 +160,12 @@ export function pickSpell(cr, c, target, d) {
   const ok = c.spells.map((k) => [k, SPELLS[k]]).filter(([, s]) => {
     if (!s || d > s.range) return false;
     if (s.needHurt) return [...cr.list.values()].some((m) => m.hp < m.maxHp * 0.7 && Math.hypot(m.x - c.x, m.y - c.y) < s.r);
-    if (s.mech === 'buff') return [...cr.list.values()].filter((m) => Math.hypot(m.x - c.x, m.y - c.y) < s.r).length > 1 || s.buff !== 'haste';
+    if (s.mech === 'buff') return [...cr.list.values()].filter((m) => m !== c && Math.hypot(m.x - c.x, m.y - c.y) < s.r).length > 0; // buffs need someone to buff
     return true;
   });
   if (!ok.length) return null;
+  // healers heal first: if someone nearby is hurt, the heal wins
+  const heal = ok.find(([, s]) => s.needHurt);
+  if (heal) return heal[0];
   return ok[Math.floor(Math.random() * ok.length)][0];
 }

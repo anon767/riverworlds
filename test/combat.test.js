@@ -1170,3 +1170,43 @@ test('class skills must be learned with a skill point; old characters keep their
   assert.ok(!old.prog.tree.cls_quake, 'level 22 skill not granted at level 16');
   assert.ok(old.prog.bar.includes('c:0') && old.prog.bar.includes('c:1'));
 });
+
+test('healers: menders and priests heal hurt allies, hang back, and join packs', () => {
+  const { g, join, wild } = harness();
+  const p = join('Tank'); wild(p); p.god = true; p.prog.level = 15;
+  const tx = Math.floor(p.s.x / TILE) + 6, ty = Math.floor(p.s.y / TILE);
+  const healer = g.creeps.spawn('mender', tx, ty, false);
+  const ally = g.creeps.spawn('orc', tx - 1, ty, false);
+  ally.hp = Math.round(ally.maxHp * 0.3);
+  healer.angry = true; healer.target = p.id; healer.state = 'chase'; healer.scd = 0;
+  const hp0 = ally.hp;
+  for (let i = 0; i < 240 && ally.hp <= hp0; i++) g.creeps.step(1 / 30, [p], false);
+  assert.ok(ally.hp > hp0, `the mender healed its ally (${hp0} → ${ally.hp})`);
+  assert.ok(CREEPS.priest.support && CREEPS.bonepriest.support && CREEPS.priest.spells.includes('renew'));
+  // healers show up with packs
+  let seen = false;
+  for (let i = 0; i < 60 && !seen; i++) {
+    g.creeps.list.clear();
+    for (let t = 0; t < 30; t++) { g.creeps.spawnT = 0; g.creeps.step(1 / 30, [p], false); }
+    seen = [...g.creeps.list.values()].some((c) => CREEPS[c.kind].support);
+  }
+  assert.ok(seen, 'a healer joined a pack');
+});
+
+test('buffers: war drummers rally the pack (War Cry: +40% damage, wears off)', () => {
+  const { g, join, wild } = harness();
+  const p = join('Anvil'); wild(p); p.god = true; p.prog.level = 15;
+  const tx = Math.floor(p.s.x / TILE) + 6, ty = Math.floor(p.s.y / TILE);
+  const d = g.creeps.spawn('drummer', tx, ty, false);
+  const ally = g.creeps.spawn('orc', tx - 1, ty, false);
+  const dmg0 = ally.dmg;
+  d.angry = true; d.target = p.id; d.state = 'chase'; d.scd = 0;
+  for (let i = 0; i < 240 && !(ally.mightUntil > Date.now() || ally.hasteUntil > Date.now()); i++) g.creeps.step(1 / 30, [p], false);
+  assert.ok(ally.mightUntil > Date.now() || ally.hasteUntil > Date.now(), 'the drummer buffed its ally');
+  // force War Cry and check the damage boost and expiry
+  cast(g.creeps, d, { ...SPELLS.warcry }, { target: p, players: [p], dmg: 10, src: 'test' });
+  assert.equal(ally.dmg, Math.round(dmg0 * 1.4));
+  ally.mightUntil = Date.now() - 1;
+  g.creeps.step(1 / 30, [p], false);
+  assert.equal(ally.dmg, dmg0, 'War Cry wears off');
+});

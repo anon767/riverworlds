@@ -50,6 +50,11 @@ export const SPELLS = {
   callspiders: { name: 'Call the Brood', el: 'poison', mech: 'summon', kind: 'spider', n: 2, max: 4, cast: 0.9, cd: 11, range: 320 },
   callpack: { name: 'Call the Pack', el: 'self', mech: 'summon', kind: 'self', n: 2, max: 3, cast: 0.9, cd: 12, range: 320 },
   heal: { name: 'Mend', el: 'holy', mech: 'buff', buff: 'heal', amount: 0.3, r: 170, cast: 0.8, cd: 7, range: 400, needHurt: true },
+  // the healers' own spells: quicker, and the priests' big one heals a whole pack
+  mend: { name: 'Mend', el: 'holy', mech: 'buff', buff: 'heal', amount: 0.2, r: 190, cast: 0.7, cd: 4, range: 400, needHurt: true },
+  darkmend: { name: 'Unholy Mending', el: 'shadow', mech: 'buff', buff: 'heal', amount: 0.25, r: 190, cast: 0.8, cd: 4.5, range: 400, needHurt: true },
+  renew: { name: 'Renewal', el: 'holy', mech: 'buff', buff: 'heal', amount: 0.35, r: 220, cast: 1.1, cd: 6.5, range: 420, needHurt: true },
+  warcry: { name: 'War Cry', el: 'blood', mech: 'buff', buff: 'might', dur: 7, r: 180, cast: 0.6, cd: 9, range: 300 },
   haste: { name: 'Frenzy', el: 'blood', mech: 'buff', buff: 'haste', dur: 5, r: 170, cast: 0.6, cd: 10, range: 260 },
   shield: { name: 'Arcane Ward', el: 'arcane', mech: 'buff', buff: 'shield', dur: 5, r: 170, cast: 0.6, cd: 10, range: 260 },
   blink: { name: 'Blink', el: 'arcane', mech: 'blink', cast: 0.3, cd: 6, range: 420 },

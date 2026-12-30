@@ -19,7 +19,7 @@ const PROJ = {
   // physical shots: no glow, their own shapes
   arrow: { phys: 'arrow', shaft: '#8a5a32', tip: '#d8d8e0', fl: '#e8e0d0' }, bonearrow: { phys: 'arrow', shaft: '#e8e2cc', tip: '#f4f0e0', fl: '#6a6060' },
   spear: { phys: 'spear' }, rock: { phys: 'rock' }, bolt: { phys: 'bolt' },
-  acid: { el: 'poison', size: 5, acid: true }, icearrow: { el: 'frost', size: 3, phys: 'arrow', glow: true, shaft: '#bfefff', tip: '#ffffff', fl: '#7fe7ff' },
+  acid: { el: 'poison', size: 5, acid: true }, holybolt: { el: 'holy', size: 4 }, icearrow: { el: 'frost', size: 3, phys: 'arrow', glow: true, shaft: '#bfefff', tip: '#ffffff', fl: '#7fe7ff' },
 };
 const RARE = ['#fff', '#5fe06a', '#4fa8ff', '#c37bff', '#ffb02e'];
 
@@ -95,13 +95,13 @@ export class WorldFx {
     for (let i = 0; i < 8; i++) { const a = i * TAU / 8; ctx.save(); ctx.rotate(a); ctx.translate(R * 0.57, 0); ctx.rotate(Math.PI / 4); ctx.fillRect(-2.5, -2.5, 5, 5); ctx.restore(); }
     ctx.restore();
     // pixel flames standing on the ring, back half first so the front ones overlap
-    const n = Math.max(14, Math.round(R / 4.5));
+    const n = Math.max(16, Math.round(R / 3.6));
     const ring = [];
     for (let i = 0; i < n; i++) { const a = (i / n) * TAU + t * 0.35; ring.push({ x: pl.x + Math.cos(a) * R, y: pl.y + Math.sin(a) * R * 0.5, i }); }
     ring.sort((a, b) => a.y - b.y);
     for (const f of ring) {
-      const k = 0.85 + 0.3 * (0.5 + 0.5 * Math.sin(t * 3 + f.i * 1.9));
-      drawFlame(ctx, f.i % 3 === 0 ? 'fire' : 'holy', f.x, f.y + 2, t, f.i, k, 0.95);
+      const k = 0.5 + 0.18 * (0.5 + 0.5 * Math.sin(t * 3 + f.i * 1.9)); // small flames: a ring of fire, not a bonfire
+      drawFlame(ctx, f.i % 3 === 0 ? 'fire' : 'holy', f.x, f.y + 1, t, f.i, k, 0.95);
     }
     // embers drifting up
     if (Math.random() < dt * 26) {
@@ -243,6 +243,25 @@ export class WorldFx {
         const fire = p.col === 'fire';
         r.particles.push({ kind: 'spark', x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d * 0.7, vx: rand(-8, 8), vy: fire ? rand(-90, -40) : rand(-30, -10), life: fire ? 0.6 : 0.9, max: 1, color: Math.random() < 0.5 ? p.E.color : p.E.light });
       }
+    }
+
+    // empowered creatures (War Cry, Frenzy, Arcane Ward): a red-gold ring and rising chevrons
+    for (const c of scene.creeps || []) {
+      if (!c.buffed) continue;
+      const sc = CREEPS[c.kind]?.scale || 1;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      ctx.save(); ctx.translate(c.x, c.y); ctx.scale(1, 0.45);
+      ctx.strokeStyle = rgba('#ff6a3a', 0.5 + 0.25 * Math.sin(t0 * 8 + c.id)); ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(0, 0, 18 * sc, 0, TAU); ctx.stroke();
+      ctx.restore();
+      ctx.strokeStyle = rgba('#ffd06a', 0.85); ctx.lineWidth = 2;
+      for (let k = 0; k < 2; k++) {
+        const ph = (t0 * 1.2 + k * 0.5 + c.id * 0.13) % 1, y = c.y - 30 * sc - ph * 18;
+        ctx.globalAlpha = 1 - ph;
+        ctx.beginPath(); ctx.moveTo(c.x - 5, y + 3); ctx.lineTo(c.x, y - 2); ctx.lineTo(c.x + 5, y + 3); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
     }
 
     // champion auras + minion shimmer
