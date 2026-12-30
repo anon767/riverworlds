@@ -1,0 +1,180 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+import { openDb } from './db.js';
+import { Auth } from './auth.js';
+import { World } from './world.js';
+import { Game } from './game.js';
+import { TICK_RATE } from '../shared/sim.js';
+import { AVATARS } from '../shared/catalog.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.json': 'application/json',
+  '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8',
+  '.webmanifest': 'application/manifest+json',
+};
+
+export function createServer({ dbFile = path.join(ROOT, 'data', 'world.db'), classic = false, admins = [], seed = 1337 } = {}) {
+  const store = openDb(dbFile);
+  const auth = new Auth(store);
+  const world = new World(store, seed);
+  const game = new Game({ world, auth, store, classic, admins });
+  const limits = new Map(); // ip -> bucket for auth endpoints
+
+  const statics = [
+    ['/shared/', path.join(ROOT, 'shared')],
+    ...(classic ? [['/legacy/', path.join(ROOT, 'legacy-rpgmaker')]] : []),
+    ['/', path.join(ROOT, 'public')],
+  ];
+
+  function clientIp(req) {
+    const remote = req.socket.remoteAddress || '';
+    const local = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+    return (local && req.headers['cf-connecting-ip']) || remote;
+  }
+
+  function limited(ip) {
+    const now = Date.now();
+    let b = limits.get(ip);
+    if (!b) { b = { t: 12, last: now }; limits.set(ip, b); }
+    b.t = Math.min(12, b.t + ((now - b.last) / 60000) * 12);
+    b.last = now;
+    if (b.t < 1) return true;
+    b.t -= 1;
+    return false;
+  }
+
+  function json(res, code, obj) {
+    res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(obj));
+  }
+
+  function readBody(req) {
+    return new Promise((resolve) => {
+      let size = 0;
+      const chunks = [];
+      req.on('data', (c) => {
+        size += c.length;
+        if (size > 4096) { req.destroy(); resolve(null); return; }
+        chunks.push(c);
+      });
+      req.on('end', () => {
+        try { resolve(JSON.parse(Buffer.concat(chunks).toString() || '{}')); } catch { resolve(null); }
+      });
+      req.on('error', () => resolve(null));
+    });
+  }
+
+  let previewCache = null;
+  async function api(req, res, route) {
+    if (route === 'preview' && req.method === 'GET') {
+      // read-only view of the land around Riverhub for the title screen
+      if (!previewCache || Date.now() - previewCache.at > 30000) {
+        const list = [];
+        for (let cy = -2; cy <= 1; cy++) for (let cx = -3; cx <= 2; cx++) list.push(world.serializeChunk(world.chunk(cx, cy)));
+        previewCache = { at: Date.now(), body: JSON.stringify(list) };
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=30' }).end(previewCache.body);
+      return;
+    }
+    if (route === 'status' && req.method === 'GET') {
+      return json(res, 200, { online: game.players.size, players: [...game.players.values()].map((p) => p.name), builders: store.st.countUsers.get().n, editedTiles: store.st.countTiles.get().n, classic });
+    }
+    if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
+    if (limited(clientIp(req))) return json(res, 429, { error: 'Too many attempts — wait a minute.' });
+    const body = await readBody(req);
+    if (!body || typeof body !== 'object') return json(res, 400, { error: 'Bad request' });
+    const avatar = Number.isInteger(body.avatar) && game.validAvatar(body.avatar) ? body.avatar : 0;
+    let r;
+    if (route === 'register') r = auth.register(typeof body.name === 'string' ? body.name.trim() : '', body.pass, avatar);
+    else if (route === 'login') r = auth.login(typeof body.name === 'string' ? body.name.trim() : '', body.pass);
+    else if (route === 'guest') r = auth.guest(typeof body.name === 'string' ? body.name.trim() : '', avatar);
+    else if (route === 'logout') { auth.logout(body.token); return json(res, 200, { ok: true }); } else return json(res, 404, { error: 'Not found' });
+    if (r.error) return json(res, 400, { error: r.error });
+    return json(res, 200, { token: r.token, name: r.user.name, guest: !!r.user.guest, avatar: r.user.avatar });
+  }
+
+  function serveStatic(req, res) {
+    let urlPath;
+    try { urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
+    if (urlPath.startsWith('/api/')) { api(req, res, urlPath.slice(5)).catch(() => json(res, 500, { error: 'Server error' })); return; }
+    const [prefix, base] = statics.find(([p]) => urlPath.startsWith(p));
+    let file = path.normalize(path.join(base, urlPath.slice(prefix.length)));
+    if (file !== base && !file.startsWith(base + path.sep)) { res.writeHead(403).end(); return; }
+    if (urlPath.endsWith('/')) file = path.join(file, 'index.html');
+    fs.stat(file, (err, st) => {
+      if (err || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain' }).end('not found'); return; }
+      const etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+      const headers = {
+        'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
+        'Cache-Control': /\.(woff2|png|jpg|ico)$/.test(file) ? 'public, max-age=604800' : 'no-cache',
+        ETag: etag, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin',
+      };
+      if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers).end(); return; }
+      headers['Content-Length'] = st.size;
+      res.writeHead(200, headers);
+      if (req.method === 'HEAD') res.end(); else fs.createReadStream(file).pipe(res);
+    });
+  }
+
+  const server = http.createServer(serveStatic);
+  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192, perMessageDeflate: { threshold: 1024 } });
+  wss.on('connection', (ws) => {
+    ws.isAlive = true;
+    ws.on('pong', () => { ws.isAlive = true; });
+    game.attach(ws);
+  });
+
+  let loopTimer = null;
+  const timers = [];
+  function start() {
+    const stepMs = 1000 / TICK_RATE;
+    let next = performance.now();
+    const loop = () => {
+      const now = performance.now();
+      let n = 0;
+      while (now >= next && n < 4) {
+        if (game.players.size) game.step();
+        next += stepMs;
+        n++;
+      }
+      if (now - next > 500) next = now;
+      loopTimer = setTimeout(loop, Math.max(0, next - performance.now() - 1));
+    };
+    loop();
+    timers.push(setInterval(() => {
+      for (const ws of wss.clients) { if (!ws.isAlive) { ws.terminate(); continue; } ws.isAlive = false; ws.ping(); }
+    }, 15000));
+    timers.push(setInterval(() => game.saveAll(), 30000));
+    timers.push(setInterval(() => { world.evict(10 * 60 * 1000, game.keepChunks()); auth.housekeeping(); limits.clear(); }, 10 * 60 * 1000));
+  }
+  function stop() {
+    clearTimeout(loopTimer);
+    for (const t of timers) clearInterval(t);
+    game.saveAll();
+    game.players.clear(); // sockets closing after this must not touch the closed DB
+    for (const c of wss.clients) c.terminate();
+    wss.close();
+    server.close();
+    store.db.close();
+  }
+  return { server, wss, game, world, auth, store, start, stop };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT) || 8080;
+  const app = createServer({
+    dbFile: process.env.DB || path.join(ROOT, 'data', 'world.db'),
+    classic: process.env.CLASSIC_AVATARS === '1',
+    admins: (process.env.ADMINS || '').split(',').map((s) => s.trim()).filter(Boolean),
+    seed: Number(process.env.SEED) || 1337,
+  });
+  app.start();
+  app.server.listen(port, () => console.log(`Riverworlds on http://localhost:${port} (classic avatars: ${process.env.CLASSIC_AVATARS === '1' ? 'on' : 'off'}, ${AVATARS.length} avatars)`));
+  const shutdown = () => { app.stop(); process.exit(0); };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+}

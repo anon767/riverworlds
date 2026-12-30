@@ -1,0 +1,7 @@
+# Riverworlds (repo: ~/riverworlds, unit riverworlds.service on :8760)
+tunnel: <tunnel-id>
+credentials-file: /home/tom/.cloudflared/<tunnel-id>.json
+ingress:
+  - hostname: riverworlds.thecout.com
+    service: http://localhost:8760
+  - service: http_status:404

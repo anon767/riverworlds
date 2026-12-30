@@ -1,0 +1,15 @@
+[Unit]
+Description=Cloudflare tunnel for riverworlds.thecout.com
+After=network-online.target riverworlds.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tom
+Group=tom
+ExecStart=/home/tom/.local/bin/cloudflared --no-autoupdate --config /home/tom/.cloudflared/riverworlds.yml tunnel run
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

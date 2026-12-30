@@ -1,0 +1,338 @@
+import { TILE, CHUNK, OBJECTS, OBJ_BY_ID, TERRAIN, CATEGORIES, AVATARS, CLASSIC_AVATARS, CLASSIC_BASE } from '/shared/catalog.js';
+import { ClientWorld } from './chunks.js';
+import { objectIcon, terrainIcon, sheets } from './sprites.js';
+
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+export function avatarCanvas(a, size = 48) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 16;
+  c.style.width = c.style.height = `${size}px`;
+  c.className = 'pix';
+  const g = c.getContext('2d');
+  if (a >= CLASSIC_BASE) {
+    const img = sheets.classic[a - CLASSIC_BASE];
+    if (img) { c.width = img.width / 4; c.height = img.height / 4; g.drawImage(img, 0, 0, c.width, c.height, 0, 0, c.width, c.height); c.style.width = `${size * 0.67}px`; }
+    return c;
+  }
+  const idx = AVATARS[a]?.idx ?? AVATARS[0].idx;
+  g.drawImage(sheets.d, (idx % 12) * 16, Math.floor(idx / 12) * 16, 16, 16, 0, 0, 16, 16);
+  return c;
+}
+
+export class UI {
+  constructor() {
+    this.game = null;
+    this.chatOpen = false;
+    this.modal = null;
+    this.overUi = false;
+    this.mapT = 0;
+    this.locKey = '';
+    for (const id of ['palette', 'topbar', 'mini', 'chat', 'menu-btn', 'modal-root', 'guest-cta']) {
+      const e = $(id);
+      if (!e) continue;
+      e.addEventListener('pointerenter', () => { this.overUi = true; });
+      e.addEventListener('pointerleave', () => { this.overUi = false; });
+    }
+    const input = $('chat-input');
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { const v = input.value.trim(); if (v && this.onChat) this.onChat(v); this.closeChat(); }
+      if (e.key === 'Escape') this.closeChat();
+    });
+    $('menu-btn').addEventListener('click', () => this.openMenu());
+    $('online').addEventListener('click', () => this.openPlayers());
+    $('guest-cta').addEventListener('click', () => this.openUpgrade());
+  }
+
+  bind(game) { this.game = game; this.buildPalette(); }
+  blocking() { return this.chatOpen || !!this.modal; }
+  pointerOverUi() { return this.overUi; }
+
+  show(v) { $('hud').hidden = !v; }
+
+  reset() {
+    $('chat-log').textContent = '';
+    this.closeModal();
+    this.closeChat();
+    this.showPalette(false);
+  }
+
+  setGuest(g) { $('guest-cta').hidden = !g; }
+
+  // ---- HUD ------------------------------------------------------------------
+  frame({ x, y, day, rtt, world }) {
+    const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
+    const h = Math.floor(day.hour), m = Math.floor((day.hour % 1) * 60 / 10) * 10;
+    const clock = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    const icon = day.night > 0.5 ? '☾' : day.dusk > 0.4 ? '◐' : '☀';
+    const k = `${tx},${ty},${clock},${Math.round(rtt / 10)}`;
+    if (k !== this.locKey) {
+      this.locKey = k;
+      $('coords').textContent = `${tx}, ${ty}`;
+      $('clock').textContent = `${icon} ${clock}`;
+      $('ping').textContent = rtt ? `${Math.round(rtt)} ms` : '';
+      this.updateLocation(tx, ty);
+    }
+    this.mapT -= 1;
+    if (this.mapT <= 0) { this.mapT = 20; this.drawMinimap(world, x, y); }
+  }
+
+  updateLocation(tx, ty) {
+    if (tx == null) { if (!this.lastTile) return; [tx, ty] = this.lastTile; }
+    this.lastTile = [tx, ty];
+    const g = this.game;
+    if (!g) return;
+    const owner = g.claimAt(Math.floor(tx / CHUNK), Math.floor(ty / CHUNK));
+    const loc = $('location');
+    loc.className = 'loc';
+    if (owner === 'protected') { loc.textContent = 'Riverhub'; loc.classList.add('hub'); } else if (owner) {
+      loc.textContent = owner === g.myName ? 'Your land' : `${owner}'s land`;
+      loc.classList.add(owner === g.myName ? 'mine' : 'theirs');
+    } else loc.textContent = 'Wilderness';
+  }
+
+  drawMinimap(world, x, y) {
+    const c = $('minimap');
+    const g = c.getContext('2d');
+    const R = 48; // tiles each side
+    const img = g.createImageData(R * 2, R * 2);
+    const tx0 = Math.floor(x / TILE) - R, ty0 = Math.floor(y / TILE) - R;
+    const cols = {};
+    for (let j = 0; j < R * 2; j++) for (let i = 0; i < R * 2; i++) {
+      const t = world.tile(tx0 + i, ty0 + j);
+      let col = [24, 30, 40];
+      if (t) {
+        const hex = ClientWorld.mapColor(t.g);
+        col = cols[hex] ||= [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+        if (t.o) { const d = OBJ_BY_ID[t.o]; col = d.cat === 'nature' ? (d.walk ? col : [72, 130, 70]) : d.cat === 'house' || d.cat === 'castle' ? [176, 92, 76] : [240, 230, 210]; }
+      }
+      const p = (j * R * 2 + i) * 4;
+      img.data[p] = col[0]; img.data[p + 1] = col[1]; img.data[p + 2] = col[2]; img.data[p + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    // other players
+    if (this.game) {
+      for (const s of this.game.snaps.length ? [this.game.snaps[this.game.snaps.length - 1]] : []) {
+        for (const [, p] of s.players) {
+          const px = Math.floor(p[1] / TILE) - tx0, py = Math.floor(p[2] / TILE) - ty0;
+          g.fillStyle = '#ffffff'; g.fillRect(px - 1, py - 1, 3, 3);
+        }
+      }
+    }
+    g.fillStyle = '#ff5d8f';
+    g.fillRect(R - 1, R - 1, 3, 3);
+  }
+
+  setRoster(roster, myId) {
+    $('online-count').textContent = roster.size;
+    const me = roster.get(myId);
+    if (me) {
+      const holder = $('me-avatar');
+      holder.textContent = '';
+      holder.append(avatarCanvas(me.avatar, 40));
+      $('me-name').textContent = me.name;
+      $('me-badge').textContent = me.admin ? 'admin' : me.guest ? 'guest' : '';
+      this.setGuest(me.guest);
+    }
+    if (this.modal === 'players') this.openPlayers();
+  }
+
+  // ---- chat -----------------------------------------------------------------
+  chat(name, text, action, mine) {
+    const row = el('div', `msg${mine ? ' mine' : ''}`);
+    if (action) row.append(el('i', '', `${name} ${text}`));
+    else { row.append(el('b', '', `${name}: `)); row.append(el('span', '', text)); }
+    this.pushLog(row);
+  }
+  sys(text) { this.pushLog(el('div', 'msg sys', text)); }
+  pushLog(row) {
+    const log = $('chat-log');
+    log.append(row);
+    while (log.children.length > 40) log.firstChild.remove();
+    log.scrollTop = log.scrollHeight;
+    setTimeout(() => row.classList.add('old'), 12000);
+  }
+  openChat(prefill = '') {
+    this.chatOpen = true;
+    $('chat').classList.add('open');
+    const i = $('chat-input');
+    i.value = prefill;
+    i.focus();
+  }
+  closeChat() { this.chatOpen = false; $('chat').classList.remove('open'); $('chat-input').blur(); }
+
+  toast(text, bad = false) {
+    const t = el('div', `toast${bad ? ' bad' : ''}`, text);
+    $('toasts').append(t);
+    while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
+    setTimeout(() => t.classList.add('out'), 3200);
+    setTimeout(() => t.remove(), 3700);
+  }
+
+  // ---- palette ----------------------------------------------------------------
+  buildPalette() {
+    const tabs = $('pal-tabs');
+    const grid = $('pal-grid');
+    tabs.textContent = '';
+    this.tab = this.tab || 'nature';
+    for (const cat of CATEGORIES) {
+      const b = el('button', `tab${cat.key === this.tab ? ' on' : ''}`, cat.name);
+      b.addEventListener('click', () => { this.tab = cat.key; this.buildPalette(); });
+      tabs.append(b);
+    }
+    grid.textContent = '';
+    const items = this.tab === 'terrain'
+      ? TERRAIN.map((t) => ({ layer: 'g', id: t.id, name: t.name, icon: terrainIcon(t.id) }))
+      : OBJECTS.filter((o) => o.cat === this.tab).map((o) => ({ layer: 'o', id: o.id, name: o.name, icon: objectIcon(o) }));
+    for (const it of items) {
+      const b = el('button', 'item');
+      b.title = it.name;
+      b.dataset.layer = it.layer;
+      b.dataset.id = it.id;
+      const c = document.createElement('canvas');
+      c.width = c.height = 16;
+      c.className = 'pix';
+      c.getContext('2d').drawImage(it.icon, 0, 0);
+      b.append(c);
+      b.addEventListener('click', () => this.game.select(it.layer, it.id));
+      grid.append(b);
+    }
+    for (const [id, tool] of [['tool-paint', 'paint'], ['tool-erase', 'erase']]) $(id).onclick = () => this.game.setTool(tool);
+    $('tool-pick').onclick = () => this.toast('Alt-click (or Q) a tile to pick it up');
+    $('tool-undo').onclick = () => this.game.undo();
+    $('tool-claim').onclick = () => this.onChat && this.onChat('/claim');
+    for (const s of [1, 2, 3]) $(`size-${s}`).onclick = () => this.game.setSize(s);
+    $('pal-close').onclick = () => this.game.toggleBuild(false);
+    if (this.game) this.updatePalette(this.game.build);
+  }
+
+  updatePalette(b, follow = false) {
+    for (const it of document.querySelectorAll('#pal-grid .item')) {
+      it.classList.toggle('on', b.tool === 'paint' && it.dataset.layer === b.sel.layer && Number(it.dataset.id) === b.sel.id);
+    }
+    $('tool-paint').classList.toggle('on', b.tool === 'paint');
+    $('tool-erase').classList.toggle('on', b.tool === 'erase');
+    for (const s of [1, 2, 3]) $(`size-${s}`).classList.toggle('on', b.size === s);
+    $('sizes').hidden = b.sel.layer !== 'g';
+    const name = b.tool === 'erase' ? 'Eraser — click objects to remove them' : (b.sel.layer === 'g' ? TERRAIN[b.sel.id].name : OBJ_BY_ID[b.sel.id].name);
+    $('pal-sel').textContent = name;
+    const wantTab = b.sel.layer === 'g' ? 'terrain' : OBJ_BY_ID[b.sel.id]?.cat;
+    if (follow && wantTab && wantTab !== this.tab && b.tool === 'paint') { this.tab = wantTab; this.buildPalette(); }
+  }
+
+  showPalette(v) {
+    $('palette').hidden = !v;
+    $('hint').hidden = v;
+    document.body.classList.toggle('building', v);
+    if (!v) this.overUi = false;
+  }
+
+  // ---- modals ---------------------------------------------------------------
+  openModal(name, content) {
+    this.modal = name;
+    const root = $('modal-root');
+    root.textContent = '';
+    const card = el('div', 'card');
+    card.append(...content);
+    root.append(card);
+    root.hidden = false;
+    root.onclick = (e) => { if (e.target === root) this.closeModal(); };
+    const first = card.querySelector('input, button');
+    if (first) setTimeout(() => first.focus(), 30);
+  }
+
+  closeModal() {
+    this.modal = null;
+    $('modal-root').hidden = true;
+    this.overUi = false;
+    if (this.promptResolve) { this.promptResolve(null); this.promptResolve = null; }
+  }
+
+  prompt(title, max, placeholder) {
+    return new Promise((resolve) => {
+      this.promptResolve = resolve;
+      const input = el('input');
+      input.maxLength = max;
+      input.placeholder = placeholder;
+      const ok = el('button', 'primary', 'Place');
+      const done = () => { const v = input.value.trim(); this.promptResolve = null; this.closeModal(); resolve(v || null); };
+      ok.onclick = done;
+      input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') done(); if (e.key === 'Escape') this.closeModal(); });
+      this.openModal('prompt', [el('h2', '', title), input, el('div', 'row', null), ok]);
+    });
+  }
+
+  openWaystones(list, onPick) {
+    const items = list.map((w) => {
+      const b = el('button', 'way');
+      b.append(el('b', '', w.name), el('small', '', `${w.x}, ${w.y} · ${w.owner}`));
+      b.onclick = () => { this.closeModal(); onPick(w); };
+      return b;
+    });
+    this.openModal('ways', [el('h2', '', 'Waystones'), el('p', 'sub', 'Step through to any waystone in the world.'), el('div', 'list', null), ...items]);
+  }
+
+  openPlayers() {
+    const g = this.game;
+    const rows = [...g.roster.values()].map((p) => {
+      const r = el('div', 'player');
+      r.append(avatarCanvas(p.avatar, 28), el('b', '', p.name));
+      if (p.admin) r.append(el('em', 'badge gold', 'admin'));
+      else if (p.guest) r.append(el('em', 'badge', 'guest'));
+      return r;
+    });
+    this.openModal('players', [el('h2', '', `Online (${g.roster.size})`), ...rows]);
+  }
+
+  openMenu() {
+    const g = this.game;
+    const grid = el('div', 'avatars');
+    const list = [...AVATARS.map((a, i) => ({ id: i, name: a.name })), ...(g.classic ? CLASSIC_AVATARS.map((a, i) => ({ id: CLASSIC_BASE + i, name: a.name })) : [])];
+    for (const a of list) {
+      const b = el('button', `av${g.avatar === a.id ? ' on' : ''}`);
+      b.title = a.name;
+      b.append(avatarCanvas(a.id, 40));
+      b.onclick = () => { this.onAvatar && this.onAvatar(a.id); this.closeModal(); };
+      grid.append(b);
+    }
+    const vol = el('input');
+    vol.type = 'range'; vol.min = 0; vol.max = 1; vol.step = 0.05; vol.value = this.volume ?? 0.6;
+    vol.oninput = () => this.onVolume && this.onVolume(Number(vol.value));
+    const volRow = el('label', 'vol', 'Sounds ');
+    volRow.append(vol);
+    const mus = el('input');
+    mus.type = 'range'; mus.min = 0; mus.max = 1; mus.step = 0.05; mus.value = this.music ?? 0.35;
+    mus.oninput = () => this.onMusic && this.onMusic(Number(mus.value));
+    const musRow = el('label', 'vol', 'Lo-fi music ');
+    musRow.append(mus);
+    const help = el('div', 'help');
+    help.innerHTML = '<b>WASD</b> walk · <b>Shift</b> run · <b>B</b> build · <b>E</b> use · <b>Enter</b> chat · <b>1–8</b> emotes · <b>Q</b> pick · <b>Ctrl+Z</b> undo · <b>M</b> music · <b>wheel</b> zoom<br>Commands: <code>/claim</code> <code>/unclaim</code> <code>/who</code> <code>/spawn</code> <code>/me</code>';
+    const out = [el('h2', '', 'Riverworlds'), el('p', 'sub', 'Choose your look'), grid, volRow, musRow, help];
+    if (g.guest) {
+      const up = el('button', 'primary', 'Create an account (keep your stuff)');
+      up.onclick = () => this.openUpgrade();
+      out.push(up);
+    }
+    const logout = el('button', 'ghost', 'Log out');
+    logout.onclick = () => { this.closeModal(); this.onLogout && this.onLogout(); };
+    out.push(logout);
+    this.openModal('menu', out);
+  }
+
+  openUpgrade() {
+    const pass = el('input');
+    pass.type = 'password'; pass.placeholder = 'Choose a password (6+ characters)'; pass.autocomplete = 'new-password';
+    const ok = el('button', 'primary', 'Create account');
+    const go = () => { if (this.onUpgrade) this.onUpgrade(pass.value); this.closeModal(); };
+    ok.onclick = go;
+    pass.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') go(); });
+    this.openModal('upgrade', [el('h2', '', `Keep "${this.game.myName}"`), el('p', 'sub', 'Accounts keep their name, can claim land and place waystones. Everything you built as a guest stays.'), pass, ok]);
+  }
+}

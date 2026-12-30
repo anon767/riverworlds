@@ -1,0 +1,2 @@
+{ "name": "Riverworlds", "short_name": "Riverworlds", "start_url": "/", "display": "fullscreen", "background_color": "#2b5a3f", "theme_color": "#2b5a3f",
+  "icons": [{ "src": "/assets/icon.png", "sizes": "192x192", "type": "image/png" }] }
