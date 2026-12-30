@@ -6,6 +6,8 @@ import { WorldFx } from './worldfx.js';
 import { ELEMENTS } from '/shared/spells.js';
 import { ALL_NODES } from '/shared/tree.js';
 const stFlags = (b) => ({ burn: !!(b & 128), chill: !!(b & 256), shock: !!(b & 512), poison: !!(b & 1024), curse: !!(b & 2048), root: !!(b & 4096), silence: !!(b & 8192), blind: !!(b & 32768), frozenSt: !!(b & 65536) });
+// runes sound like their element: fire roars, frost shatters, lightning zaps, holy rings
+const EL_SOUND = { fire: 'fireball', frost: 'nova', shock: 'zap', holy: 'rally', shadow: 'cast', poison: 'cast', arcane: 'cast' };
 const RUNE_SOUND = { vortex: 'whirlwind', bolt: 'fireball', pierce: 'volley', chain: 'zap', nova: 'nova', field: 'zap', ground: 'cast', storm: 'zap', strike: 'zap', line: 'blizzard', orb: 'nova', beam: 'cast', detonate: 'boom', smite: 'judgement' };
 import { BOSSES } from '/shared/bosses.js';
 import { CLASSES, skillsFor } from '/shared/classes.js';
@@ -290,7 +292,7 @@ export class Game {
         this.wfx.rune(m, this.r);
         const v = this.visFor(m.id);
         if (m.s !== 'strike' && m.id != null) { v.castT = 0; v.castFace = m.f; }
-        if (Math.hypot(m.x - this.me.x, m.y - this.me.y) < 600) this.audio.play(RUNE_SOUND[m.s] || 'cast');
+        if (Math.hypot(m.x - this.me.x, m.y - this.me.y) < 600) this.audio.play(m.s === 'vortex' ? 'whirlwind' : m.s === 'nova' && m.el === 'fire' ? 'boom' : EL_SOUND[m.el] || RUNE_SOUND[m.s] || 'cast', m.el === 'shadow' || m.el === 'poison' ? 0.75 : 1);
         break;
       }
       case 'pst':

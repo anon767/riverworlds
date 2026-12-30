@@ -95,6 +95,12 @@ Layers from the [Universal LPC Spritesheet Character Generator](https://github.c
 - https://opengameart.org/content/sinbad-the-ogre
 - https://opengameart.org/content/trolls-0
 
+## Sound effects (CC0)
+
+- **80 CC0 RPG SFX** by rubberduck: https://opengameart.org/content/80-cc0-rpg-sfx
+- **RPG Sound Pack** by artisticdude: https://opengameart.org/content/rpg-sound-pack
+- **Impact Sounds** and **RPG Audio** by Kenney (kenney.nl): https://kenney.nl/assets/impact-sounds · https://kenney.nl/assets/rpg-audio
+
 ## Fonts
 
 - Pixelify Sans, Nunito: SIL Open Font License 1.1

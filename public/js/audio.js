@@ -1,5 +1,34 @@
 import { TILE, T } from '/shared/catalog.js';
 
+// Recorded sound effects (CC0, see CREDITS.md) for the sounds that should feel real: swings,
+// hits, spells, coins, monsters. Each game sound maps to one or more layers; a random variant
+// plays with a little pitch wobble so repeats don't sound robotic. UI blips stay synthesised.
+// [bank, gain, pitch] (+ synth: also play the old synth layer)
+const SFX = {
+  swish: { layers: [['swish', 0.45]] },
+  hit: { layers: [['hit', 0.55], ['blade', 0.22]] },
+  crit: { layers: [['crit', 0.8], ['blade', 0.35]] },
+  hurt: { layers: [['hurt', 0.6]] },
+  fireball: { layers: [['fire', 0.55]] },
+  meteor: { layers: [['fire', 0.7, 0.8]], synth: true },
+  cast: { layers: [['cast', 0.35]] },
+  nova: { layers: [['frost', 0.55]] },
+  blizzard: { layers: [['frost', 0.35, 0.9]], synth: true },
+  judgement: { layers: [['holy', 0.55]], synth: true },
+  rally: { layers: [['holy', 0.45, 1.1]] },
+  coin: { layers: [['coin', 0.45]] },
+  lootbeam: { layers: [['gem', 0.55]] },
+  poof: { layers: [['poof', 0.3]] },
+  thud: { layers: [['thud', 0.55]] },
+  quake: { layers: [['quake', 0.6, 0.8]], synth: true },
+  boom: { layers: [['quake', 0.55, 0.7]], synth: true },
+  bossroar: { layers: [['roar', 0.75]] },
+  place: { layers: [['place', 0.45]] },
+  whirlwind: { layers: [['swish', 0.5, 0.8], ['swish', 0.35, 1.2]] },
+  volley: { layers: [['swish', 0.3, 1.6]] },
+  summonfx: { layers: [['cast', 0.35, 0.7]], synth: true },
+};
+
 export class Audio {
   constructor() {
     this.ctx = null;
@@ -18,6 +47,7 @@ export class Audio {
     this.master = c.createGain();
     this.master.gain.value = this.volume;
     this.master.connect(c.destination);
+    this.loadSamples();
     const len = c.sampleRate * 2;
     this.noise = c.createBuffer(1, len, c.sampleRate);
     const d = this.noise.getChannelData(0);
@@ -124,8 +154,40 @@ export class Audio {
     }
   }
 
+  async loadSamples() {
+    this.banks = {};
+    try {
+      const v = window.__RW_V ? `?v=${window.__RW_V}` : '';
+      const man = await (await fetch(`/assets/sfx/manifest.json${v}`)).json();
+      await Promise.all(Object.entries(man).map(async ([bank, files]) => {
+        this.banks[bank] = (await Promise.all(files.map(async (f) => {
+          try { return await this.ctx.decodeAudioData(await (await fetch(`/assets/sfx/${f}${v}`)).arrayBuffer()); } catch { return null; }
+        }))).filter(Boolean);
+      }));
+    } catch { /* synth fallback */ }
+  }
+
+  sample(bank, gain = 0.5, pitch = 1) {
+    const list = this.banks?.[bank];
+    if (!list?.length) return false;
+    const c = this.ctx;
+    const src = c.createBufferSource();
+    src.buffer = list[Math.floor(Math.random() * list.length)];
+    src.playbackRate.value = pitch * (0.93 + Math.random() * 0.14);
+    const g = c.createGain(); g.gain.value = gain;
+    src.connect(g).connect(this.master);
+    src.start();
+    return true;
+  }
+
   play(name, pitch = 1) {
     if (!this.ctx || this.volume <= 0) return;
+    const S = SFX[name];
+    if (S) {
+      let ok = false;
+      for (const [bank, gain, p] of S.layers) ok = this.sample(bank, gain, (p || 1) * pitch) || ok;
+      if (ok && !S.synth) return; // recorded sound played; otherwise fall through to the synth
+    }
     switch (name) {
       case 'place': this.tone('triangle', 520 * pitch, 780 * pitch, 0.09, 0.22); this.hiss(0.05, 1800, 0.08); break;
       case 'erase': this.hiss(0.14, 900, 0.18, 'lowpass'); this.tone('sine', 400, 180, 0.12, 0.12); break;

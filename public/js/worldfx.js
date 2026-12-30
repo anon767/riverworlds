@@ -100,7 +100,7 @@ export class WorldFx {
     for (let i = 0; i < n; i++) { const a = (i / n) * TAU + t * 0.35; ring.push({ x: pl.x + Math.cos(a) * R, y: pl.y + Math.sin(a) * R * 0.5, i }); }
     ring.sort((a, b) => a.y - b.y);
     for (const f of ring) {
-      const k = 0.5 + 0.18 * (0.5 + 0.5 * Math.sin(t * 3 + f.i * 1.9)); // small flames: a ring of fire, not a bonfire
+      const k = 0.36 + 0.12 * (0.5 + 0.5 * Math.sin(t * 3 + f.i * 1.9)); // small flames: a ring of fire, not a bonfire
       drawFlame(ctx, f.i % 3 === 0 ? 'fire' : 'holy', f.x, f.y + 1, t, f.i, k, 0.95);
     }
     // embers drifting up

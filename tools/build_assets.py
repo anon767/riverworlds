@@ -442,5 +442,6 @@ with open(os.path.join(ROOT, 'CREDITS.md'), 'w') as f:
     f.write(f'**Licences:** {", ".join(sorted(licenses))}\n\n**Artists:** {", ".join(sorted(authors))}\n\n**Sources:**\n\n')
     for u in sorted(urls):
         f.write(f'- {u}\n')
-    f.write('\n## Fonts\n\n- Pixelify Sans, Nunito: SIL Open Font License 1.1\n')
+    f.write('\n' + '## Sound effects (CC0)\n\n- **80 CC0 RPG SFX** by rubberduck: https://opengameart.org/content/80-cc0-rpg-sfx\n- **RPG Sound Pack** by artisticdude: https://opengameart.org/content/rpg-sound-pack\n- **Impact Sounds** and **RPG Audio** by Kenney (kenney.nl): https://kenney.nl/assets/impact-sounds · https://kenney.nl/assets/rpg-audio\n\n')
+    f.write('## Fonts\n\n- Pixelify Sans, Nunito: SIL Open Font License 1.1\n')
 print(f'objects: {len(objs)}  wardrobe: {len(wardrobe)}  char files: {len(used_files)} (no credit row: {missing})  objects.png {sheet.size}')
