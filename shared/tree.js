@@ -144,5 +144,6 @@ export const rank = (prog, id) => prog.tree?.[id] || 0;
 
 // aura passives: radius grows with rank
 // radii in px (32 px = 1 tile): auras hug their owner rather than covering the screen
-export const AURAS = { aura_devotion: { el: 'holy', r: 90 }, aura_holyfire: { el: 'fire', r: 70 }, aura_venom: { el: 'poison', r: 75 }, aura_veil: { el: 'shadow', r: 75 }, aura_static: { el: 'shock', r: 110 }, aura_frost: { el: 'frost', r: 80 } };
+// each aura has its own reach: Static picks targets from afar, Devotion must reach the party, Veil only blinds what's right on you
+export const AURAS = { aura_static: { el: 'shock', r: 120 }, aura_devotion: { el: 'holy', r: 100 }, aura_frost: { el: 'frost', r: 85 }, aura_venom: { el: 'poison', r: 75 }, aura_holyfire: { el: 'fire', r: 65 }, aura_veil: { el: 'shadow', r: 55 } };
 export const auraRadius = (k, rk) => AURAS[k].r + (rk - 1) * 12;

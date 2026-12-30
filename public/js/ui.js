@@ -14,7 +14,7 @@ import { RUNES, EL_ICON, EL_NAME, WHEEL_TEXT, STATUS, runeMana, runeScale } from
 import { BASES, RARITIES } from '/shared/items.js';
 const RARITIES_COLOR = (it) => RARITIES[it.rarity]?.color || '#8a7a60';
 import { itemIcon as itemIconFor, itemCard } from './rpg.js';
-import { BRANCHES, classNodes, ALL_NODES, AFFINITY, OPEN_TIERS, PATHS, prereqMissing } from '/shared/tree.js';
+import { BRANCHES, classNodes, ALL_NODES, AFFINITY, OPEN_TIERS, PATHS, prereqMissing, AURAS, auraRadius } from '/shared/tree.js';
 import { ELEMENTS } from '/shared/spells.js';
 export const RUNE_ICONS = { flamebolt: '🔥', flamenova: '💥', inferno: '🌋', iceshard: '🔹', glacial: '🧊', frozenorb: '❄️', chainlight: '⚡', thunder: '⛈️', staticfield: '🌀', venomdart: '🎯', plaguecloud: '☁️', toxicburst: '🧪', shadowbolt: '🌑', souldrain: '🩸', smite: '✨', consecrate: '🕯️', entangle: '🌿', hex: '🔇', terror: '😱', blindinglight: '🌞', flamingsword: '🗡️', bulwark: '🛡️', venomblades: '🐍', shadowstep: '👣', arcanemissiles: '✴️', frostarmor: '🧊', undertow: '🌊', chains: '⛓️' };
 const SHAPE_NAME = { vortex: 'Pull together', imbue: 'Weapon buff', shield: 'Defensive buff', step: 'Teleport', missiles: 'Homing bolts', bolt: 'Single target', pierce: 'Piercing line', chain: 'Chain', nova: 'Area around you', ground: 'Area over time', storm: 'Area strikes', line: 'Line', orb: 'Moving orb', beam: 'Drain', detonate: 'Detonate', smite: 'Targeted strike', field: '% health area' };
@@ -616,6 +616,7 @@ export class UI {
         const st = R ? ['burn', 'chill', 'shock', 'poison', 'curse', 'freeze', 'root', 'silence', 'fear', 'blind'].filter((k) => R[k]) : [];
         if (st.length) facts.push(['Inflicts', st.map((k) => `${STATUS[k]?.icon || ''} ${STATUS[k]?.name || k}`).join(', ')]);
       }
+      if (AURAS[n.id]) facts.push(['Radius', `${(auraRadius(n.id, Math.max(1, r)) / 32).toFixed(1)} tiles${n.max > 1 ? ' (+0.4 per rank)' : ''}`]);
       facts.push(['Rank', `${r} / ${n.max}`]);
       if (n.max > 1 && r < n.max) facts.push(['Next rank', R ? '+20% damage, −8% cooldown' : S ? '+15% damage, −8% cooldown' : 'stronger effect (see text)']);
       facts.push(['Needs', `level ${n.level}${(n.req || []).length ? ` · ${n.req.map((x) => ALL_NODES[x]?.name).join(' + ')}` : ''}${(n.any || []).length ? ` · ${n.any.map((x) => ALL_NODES[x]?.name).join(' or ')}` : ''}`]);
