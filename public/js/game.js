@@ -186,7 +186,7 @@ export class Game {
         break;
       case 'phit': { const v = this.visFor(m.id); v.flash = 0.15; break; }
       case 'down':
-        this.ui.downBy(m.by);
+        this.ui.downBy(m.by, m.line);
         this.audio.play('down');
         this.ui.combo(0);
         break;
@@ -376,7 +376,7 @@ export class Game {
       if (this.holdAttack && this.input.mouse.left && !this.build.on) this.attackAtCursor();
       if (!this.input.mouse.left) this.holdAttack = false;
       const it = this.interact, btn = document.getElementById('act-btn');
-      const label = it && !this.build.on && !this.ui.blocking() ? (it.kind === 'npc' ? (it.npc.kind === 'runes' ? '💠 Forge' : it.npc.kind === 'quest' || it.npc.kind === 'moth' ? '💬 Talk' : '🪙 Trade') : it.kind === 'way' ? '🧭 Travel' : it.kind === 'statue' ? '🗿 Look' : '📜 Read') : '';
+      const label = it && !this.build.on && !this.ui.blocking() ? (it.kind === 'npc' ? (it.npc.kind === 'runes' ? '💠 Forge' : it.npc.kind === 'quest' || it.npc.kind === 'moth' ? '💬 Talk' : '🪙 Trade') : it.kind === 'way' ? '🧭 Travel' : it.kind === 'statue' ? '🗿 Look' : it.kind === 'shrine' ? '🕯️ Pray' : '📜 Read') : '';
       if (btn && btn.dataset.l !== label) { btn.dataset.l = label; btn.textContent = label; btn.hidden = !label; }
     }
     let dt = Math.max(0, (now - this.last) / 1000);
@@ -425,7 +425,7 @@ export class Game {
       world: this.world, players, creeps, fx: this.fx, me: this.myRender, night: day.night, dusk: day.dusk, rain: day.rain, rustle: this.rustle,
       build: this.build.on ? this.buildScene(mx, my) : null,
       signPopup: !this.build.on && interact && interact.kind === 'sign' ? interact : null,
-      hint: this.build.on || !interact ? null : interact.kind === 'way' ? { x: interact.x * TILE + 16, y: (interact.y - 1) * TILE - 4, text: `Travel from ${interact.name}` } : interact.kind === 'statue' ? { x: (interact.x + 1) * TILE, y: (interact.y - 5) * TILE, text: 'The Statue of Vael' } : interact.kind === 'npc' ? { x: interact.npc.x, y: interact.npc.y - (interact.npc.kind === 'moth' ? 44 : 70), text: interact.npc.kind === 'moth' ? 'Talk to Moth' : interact.npc.kind === 'quest' ? `Talk to ${interact.npc.name}` : interact.npc.kind === 'runes' ? `${interact.npc.name}: rune forge` : `Trade with ${interact.npc.name}` } : null,
+      hint: this.build.on || !interact ? null : interact.kind === 'way' ? { x: interact.x * TILE + 16, y: (interact.y - 1) * TILE - 4, text: `Travel from ${interact.name}` } : interact.kind === 'statue' ? { x: (interact.x + 1) * TILE, y: (interact.y - 5) * TILE, text: 'The Statue of Vael' } : interact.kind === 'shrine' ? { x: (interact.x + 0.5) * TILE, y: (interact.y - 3) * TILE, text: 'The Shrine of Waking' } : interact.kind === 'npc' ? { x: interact.npc.x, y: interact.npc.y - (interact.npc.kind === 'moth' ? 44 : 70), text: interact.npc.kind === 'moth' ? 'Talk to Moth' : interact.npc.kind === 'quest' ? `Talk to ${interact.npc.name}` : interact.npc.kind === 'runes' ? `${interact.npc.name}: rune forge` : `Trade with ${interact.npc.name}` } : null,
       markers: this.markers(),
       npcs: this.npcs,
     };
@@ -687,11 +687,12 @@ export class Game {
       const id = this.world.object(tx + dx, ty + dy);
       if (!id) continue;
       const def = OBJ_BY_ID[id];
-      if (!def || (!def.sign && !def.waystone && def.custom !== 'vael')) continue;
+      if (!def || (!def.sign && !def.waystone && !def.custom)) continue;
       const d = Math.hypot((tx + dx) * TILE + 16 - x, (ty + dy) * TILE + 16 - y);
-      if (d < (def.custom === 'vael' ? 80 : 52) && d < bd) {
+      if (d < (def.custom ? 80 : 52) && d < bd) {
         const t = this.world.tile(tx + dx, ty + dy);
         if (def.custom === 'vael') best = { kind: 'statue', x: tx + dx, y: ty + dy };
+        else if (def.custom === 'shrine') best = { kind: 'shrine', x: tx + dx, y: ty + dy };
         else if (def.sign) {
           const s = t.c.signs.find((q) => q[0] === tx + dx && q[1] === ty + dy);
           best = { kind: 'sign', x: tx + dx, y: ty + dy, text: s ? s[2] : '…' };
@@ -721,6 +722,7 @@ export class Game {
   interactKey() {
     if (this.interact && this.interact.kind === 'way') this.net.send({ t: 'waystones' });
     if (this.interact && this.interact.kind === 'statue') this.net.send({ t: 'statue' });
+    if (this.interact && this.interact.kind === 'shrine') this.net.send({ t: 'shrine' });
     if (this.interact?.kind === 'npc' && this.interact.npc.kind === 'moth') return this.net.send({ t: 'moth' });
     if (this.interact && this.interact.kind === 'npc') {
       if (this.interact.npc.kind === 'runes') { this.ui.openForge(); this.audio.babble && [...'hello traveller'].forEach((ch, i) => { if (ch !== ' ' && i % 2 === 0) setTimeout(() => this.audio.babble(ch, { base: 300, wobble: 1.2, type: 'triangle' }), i * 70); }); }

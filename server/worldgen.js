@@ -225,7 +225,11 @@ function buildVillage(gen) {
   place(8, -8, 'great_oak', T.meadow);
   for (const [x, y, k] of [[5, -11, 'bush'], [11, -11, 'bush2'], [6, -8, 'stone'], [11, -8, 'mushrooms']]) place(x, y, k, T.meadow);
   // 10. shrine on the north road
-  place(-2, -20, 'torii', T.cobble);
+  set(1, -18, T.cobble, 0); // the lantern here makes way for the gate
+  place(-2, -18, 'torii', T.cobble);
+  set(1, -24, T.cobble, 0); // the lantern here makes way for the shrine
+  place(-1, -24, 'shrine', T.cobble); // the Shrine of Waking: fallen dreamers wake here
+  for (let y = -25; y <= -18; y++) for (let x = -2; x <= 2; x++) if (free(x, y)) set(x, y, T.cobble, 0);
   for (const [x, y] of [[-3, -22], [2, -22]]) place(x, y, 'ivy_pillar', T.grass);
   place(-4, -18, 'menhir', T.grass);
   place(-6, -21, 'lion', T.grass); place(4, -21, 'lion', T.grass);

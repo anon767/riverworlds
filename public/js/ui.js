@@ -85,7 +85,7 @@ export class UI {
       clearInterval(this.downT);
       this.downT = setInterval(() => {
         const s = Math.max(0, Math.ceil((until - performance.now()) / 1000));
-        $('down-t').textContent = s ? `Waking up in ${s}…` : 'Waking up…';
+        $('down-t').textContent = s ? `The river carries you to the Shrine of Waking… ${s}` : 'You wake…';
         if (!s) clearInterval(this.downT);
       }, 200);
     }
@@ -151,7 +151,7 @@ export class UI {
     requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on')));
   }
 
-  downBy(name) { $('down-by').textContent = `by ${name}`; }
+  downBy(name, line) { $('down-by').textContent = `Struck down by ${name}`; $('down-line').textContent = line || 'You sink beneath the river…'; }
 
   setParty(leader, list, myId, rules) {
     this.partyState = { leader, list, myId, rules };

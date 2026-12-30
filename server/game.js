@@ -20,7 +20,7 @@ import { Creeps } from './creeps.js';
 import { Trades } from './trade.js';
 
 import { ALL_QUESTS } from '../shared/quests.js';
-import { STATUE_AT, MOTH_AT, ARRIVE_AT, PLAQUE, SCRATCHED, STATUE_LINES, HOOD, MOTH_WHISPERS, FRAGMENTS, statueStage, mothStage } from '../shared/lore.js';
+import { SHRINE_AT, RESPAWN_AT, respawnDelay, FALL_LINES, SHRINE_LINES, STATUE_AT, MOTH_AT, ARRIVE_AT, PLAQUE, SCRATCHED, STATUE_LINES, HOOD, MOTH_WHISPERS, FRAGMENTS, statueStage, mothStage } from '../shared/lore.js';
 const ALL_STEPS_VISIT = (a) => ALL_QUESTS[a.id]?.steps[a.step]?.t === 'visit';
 const PARTY_MAX = 5;
 export const inscribeCost = (w) => 150 + 60 * (w.req || 1);
@@ -416,10 +416,10 @@ export class Game {
 
   knockOut(p, source) {
     p.dead = true;
-    p.respawnAt = Date.now() + 4000;
+    p.respawnAt = Date.now() + respawnDelay(p.prog.level);
     p.prog.deaths++;
     p.combo = 0;
-    this.send(p, { t: 'down', by: source.name });
+    this.send(p, { t: 'down', by: source.name, line: FALL_LINES[Math.floor(Math.random() * FALL_LINES.length)], ms: p.respawnAt - Date.now() });
     this.broadcastNear(p, { t: 'pdown', id: p.id });
     this.broadcastAll({ t: 'sys', m: `💫 ${p.name} was knocked out by ${source.name}.` });
   }
@@ -427,7 +427,8 @@ export class Game {
   respawn(p) {
     p.dead = false;
     p.hp = p.maxHp;
-    this.teleport(p, ARRIVE_AT[0], ARRIVE_AT[1], 'You wake at Vael’s feet, safe and sound. Somewhere, a cat sighs.');
+    this.teleport(p, RESPAWN_AT[0], RESPAWN_AT[1], 'You wake at the Shrine of Waking, dripping wet. Somewhere, a cat sighs.');
+    this.creeps.fx.push({ t: 'summon', x: Math.round(p.s.x), y: Math.round(p.s.y), col: 'frost' });
     this.stats(p);
   }
 
@@ -848,6 +849,13 @@ export class Game {
         this.wake(p);
         return this.stats(p);
       }
+      case 'shrine': {
+        const sx = (SHRINE_AT[0] + 1.5) * TILE, sy = (SHRINE_AT[1] + 0.5) * TILE;
+        if (Math.hypot(p.s.x - sx, p.s.y - sy) > 3.5 * TILE) return this.send(p, { t: 'toast', m: 'Walk closer to the shrine.', bad: true });
+        const lines = [...SHRINE_LINES];
+        if (p.hp < p.maxHp || p.st) { p.hp = p.maxHp; p.st = null; this.sendStatus?.(p); this.stats(p); lines.push('You touch the water. Every ache washes out of you.'); }
+        return this.send(p, { t: 'dialog', npc: 'shrine', name: 'The Shrine of Waking', title: 'Vael’s pool', portrait: 'vael', lines });
+      }
       case 'woke': { if (p.prog.origin) this.wake(p); return; }
       case 'statue': {
         if (Math.hypot(p.s.x - (STATUE_AT[0] + 1) * TILE, p.s.y - (STATUE_AT[1] + 0.5) * TILE) > 3.5 * TILE) return this.send(p, { t: 'toast', m: 'Walk closer to the statue.', bad: true });
@@ -1138,6 +1146,11 @@ export class Game {
     switch (cmd.toLowerCase()) {
       case 'help':
         return reply('/who · /trade <name> · /invite <name> · /accept · /leave · /p <msg> · /top · /stats · /claim · /unclaim · /spawn · /me' + (p.user.admin ? ' · admin: /tp <name> · /rollback <name> <minutes>' : ''));
+      case 'die': { // admin: test the fall and the Shrine of Waking
+        if (!p.user.admin) return reply('Admins only.', true);
+        if (!p.dead) { p.hp = 0; this.knockOut(p, { name: 'the river' }); this.stats(p); }
+        return;
+      }
       case 'setlevel': {
         if (!p.user.admin) return reply('Admins only.', true);
         const n = Math.max(1, Math.min(MAX_LEVEL, parseInt(args[0], 10) || 1));

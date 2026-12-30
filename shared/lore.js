@@ -10,6 +10,12 @@
 export const STATUE_AT = [-1, 1];
 export const MOTH_AT = [1, 1];
 export const ARRIVE_AT = [0, 3];
+// the Shrine of Waking on the north road: where the river returns dreamers who fall
+export const SHRINE_AT = [-1, -24];
+export const RESPAWN_AT = [0, -22];
+export const respawnDelay = (level) => 4000 + Math.floor((level - 1) / 8) * 1000; // 4 s, up to 8 s at level 40
+export const FALL_LINES = ['You sink beneath the river…', 'The water is cold, then warm, then nothing at all…', 'Somewhere far below, something turns in its sleep…'];
+export const SHRINE_LINES = ['A basin of still, glowing water under the torii. A small hooded figure is carved into the stone behind it, its face worn smooth.', 'When dreamers fall, the river carries them here. The water remembers your shape.'];
 
 export const DEITY = { name: 'Vael', title: 'the Undertide', full: 'Vael, the Undertide', epithet: 'Lord of Riverworlds' };
 
@@ -38,6 +44,7 @@ export const INTRO = [
   { say: 'My name you know. Yours… oh, I know it already, {name}. The river told me.' },
   { mood: 'tilt', say: 'Don’t look at me like that.' },
   { say: 'Go down to the town and find Elder Rowan, the worried one with the beard. He will know what to do with you.' },
+  { mood: 'smug', say: 'If you fall out there, the river will carry you back to the Shrine of Waking on the north road. Try not to make a habit of it.' },
   { mood: 'lean', say: 'Oh, and {name}? There is a statue of Vael on the plaza. Whatever you do…' },
   { mood: 'glow', say: '…don’t look under the hood.' },
   { mood: 'wake', say: 'Now close your eyes.' },
@@ -90,7 +97,7 @@ export const HOOD = [
 // whispers by how far you are in the story; one is picked each time you talk to it
 export const MOTH_WHISPERS = [
   // before chapter 3
-  ['Rowan worries. It’s his hobby. Let him.', 'You looked under the hood yet? No? Good.', 'The plaza feels smaller with you in it. That’s a compliment.', 'Build something. The river likes dreamers who stay.', 'I sleep in the Dreaming Room. Don’t visit. You can’t, anyway.'],
+  ['Rowan worries. It’s his hobby. Let him.', 'Fall down out there and the river brings you back to the shrine on the north road. It always does. So far.', 'You looked under the hood yet? No? Good.', 'The plaza feels smaller with you in it. That’s a compliment.', 'Build something. The river likes dreamers who stay.', 'I sleep in the Dreaming Room. Don’t visit. You can’t, anyway.'],
   // chapters 3–8: hunting the bell
   ['The reeds talk too much. They always have.', 'Bell bronze tastes of copper and old promises. Don’t ask me how I know.', 'There used to be seven beds in the Dreaming Room. Used to. Now there are seven beds.', 'The river runs uphill under the bridge at night. Don’t look at it for too long.', 'You’re getting stronger. It’s noticed.'],
   // after the bell rang

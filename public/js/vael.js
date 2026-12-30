@@ -101,3 +101,52 @@ export function vaelPortrait(size = 64) {
   if (statue.stage >= 3) { g.fillStyle = '#e8f4ff'; const k = size / 32; g.fillRect(Math.round((29.5 - 16) * k), Math.round((24.5 - 4) * k), Math.ceil(k), Math.ceil(k / 2)); g.fillRect(Math.round((34.5 - 16) * k), Math.round((24.5 - 4) * k), Math.ceil(k), Math.ceil(k / 2)); }
   return c;
 }
+
+// ---- the Shrine of Waking (north road): where the river returns fallen dreamers ----------
+export function drawShrine(ctx, x, bottom, t) {
+  const cx = x + 48;
+  // stone platform with a step
+  ctx.fillStyle = 'rgba(30,20,40,0.3)'; ctx.beginPath(); ctx.ellipse(cx, bottom - 3, 50, 8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#6f6a78'; ctx.fillRect(x + 2, bottom - 14, 92, 12);
+  ctx.fillStyle = '#8c8796'; ctx.fillRect(x + 2, bottom - 16, 92, 3);
+  ctx.fillStyle = '#5a5563'; ctx.fillRect(x + 8, bottom - 4, 80, 3);
+  // the stele with a small hooded figure carved into it, its face worn away
+  ctx.fillStyle = '#7a7584'; ctx.beginPath(); ctx.roundRect(cx - 17, bottom - 88, 34, 76, [14, 14, 2, 2]); ctx.fill();
+  ctx.fillStyle = '#8f8a99'; ctx.fillRect(cx - 17, bottom - 74, 3, 60);
+  ctx.fillStyle = '#5c5767';
+  ctx.beginPath(); ctx.ellipse(cx, bottom - 66, 8, 9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(cx - 8, bottom - 62); ctx.lineTo(cx - 13, bottom - 30); ctx.lineTo(cx + 13, bottom - 30); ctx.lineTo(cx + 8, bottom - 62); ctx.fill();
+  ctx.fillStyle = '#16121e'; ctx.beginPath(); ctx.ellipse(cx, bottom - 64, 4, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#5d8a4a'; ctx.fillRect(cx + 10, bottom - 84, 4, 3); ctx.fillRect(cx - 15, bottom - 40, 3, 5); ctx.fillRect(x + 80, bottom - 16, 6, 2);
+  // the pool
+  ctx.fillStyle = '#8c8796'; ctx.beginPath(); ctx.ellipse(cx, bottom - 20, 34, 11, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#5a5563'; ctx.beginPath(); ctx.ellipse(cx, bottom - 18, 34, 10, 0, 0, Math.PI); ctx.fill();
+  const w = ctx.createLinearGradient(0, bottom - 28, 0, bottom - 13);
+  w.addColorStop(0, '#2f6fb0'); w.addColorStop(1, '#7fd0ff');
+  ctx.fillStyle = w; ctx.beginPath(); ctx.ellipse(cx, bottom - 21, 28, 7.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.ellipse(cx, bottom - 21, 28, 7.5, 0, 0, Math.PI * 2); ctx.clip();
+  ctx.strokeStyle = 'rgba(220,245,255,0.55)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 3; i++) { const k = ((t * 0.35 + i / 3) % 1); ctx.globalAlpha = 1 - k; ctx.beginPath(); ctx.ellipse(cx, bottom - 21, 4 + k * 26, 1 + k * 7, 0, 0, Math.PI * 2); ctx.stroke(); }
+  ctx.restore();
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const gl = ctx.createRadialGradient(cx, bottom - 22, 2, cx, bottom - 22, 40);
+  gl.addColorStop(0, `rgba(120,200,255,${0.35 + 0.1 * Math.sin(t * 1.7)})`); gl.addColorStop(1, 'rgba(120,200,255,0)');
+  ctx.fillStyle = gl; ctx.fillRect(cx - 40, bottom - 62, 80, 80);
+  ctx.restore();
+  // candles on the platform corners
+  for (const dx of [-40, 40]) {
+    ctx.fillStyle = '#efe4cf'; ctx.fillRect(cx + dx - 2, bottom - 26, 4, 10);
+    const f = Math.sin(t * 13 + dx) * 0.8;
+    ctx.fillStyle = '#ffb347'; ctx.fillRect(cx + dx - 1 + Math.round(f), bottom - 31, 3, 5);
+    ctx.fillStyle = '#fff3c0'; ctx.fillRect(cx + dx, bottom - 29, 1, 2);
+  }
+}
+
+export function shrineLights(ax, ay) {
+  const cx = ax * 32 + 48, b = (ay + 1) * 32;
+  return [
+    { x: cx, y: b - 24, r: 3.5 * 32, c: '#7ac4ff', night: false, fire: false, seed: 5 },
+    { x: cx - 40, y: b - 30, r: 1.6 * 32, c: '#ffb35c', night: false, fire: true, seed: 6 },
+    { x: cx + 40, y: b - 30, r: 1.6 * 32, c: '#ffb35c', night: false, fire: true, seed: 7 },
+  ];
+}

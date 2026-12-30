@@ -6,7 +6,7 @@ import { TILE, CHUNK, OBJ_BY_ID, T, MAX_STAMP_W, MAX_STAMP_H, occupiedOffsets, C
 import { CHUNK_PX } from './chunks.js';
 import { drawObject, drawCharacter, drawCreep, objectGhost, terrainIcon, sheets } from './sprites.js';
 import TERRAIN_LAYOUT from '/shared/terrain.gen.js';
-import { drawVael, vaelLight, drawMoth } from './vael.js';
+import { drawVael, vaelLight, drawMoth, drawShrine, shrineLights } from './vael.js';
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 
@@ -193,6 +193,7 @@ export class Renderer {
         if ((tx + def.w) * TILE < o.x || tx * TILE > o.x + vw || (ty + 1) * TILE < o.y || (ty + 1 - def.h) * TILE > o.y + vh) continue;
         items.push({ y: (ty + 1) * TILE - (def.onWater ? 16 : 1), def, tx, ty });
         if (def.custom === 'vael') { const l = vaelLight(tx, ty); if (l) lights.push(l); }
+        if (def.custom === 'shrine') lights.push(...shrineLights(tx, ty));
         if (def.light) {
           const [lx, lu] = def.lightAt || [def.w / 2 - 0.5, def.fire ? 0 : def.h - 1];
           lights.push({ x: (tx + lx) * TILE + 16, y: (ty - lu) * TILE + (def.fire ? 20 : 8), r: def.light[0] * TILE, c: def.light[1], night: !!def.light[2], fire: def.fire || def.flicker, seed: tx * 13 + ty * 7 });
@@ -226,6 +227,7 @@ export class Renderer {
         drawObject(ctx, def, tx, ty, t, world);
         ctx.restore();
       } else if (def.custom === 'vael') drawVael(ctx, tx * TILE, (ty + 1) * TILE, t);
+      else if (def.custom === 'shrine') drawShrine(ctx, tx * TILE, (ty + 1) * TILE, t);
       else drawObject(ctx, def, tx, ty, t, world);
       // chimney smoke curling up from homes
       if ((def.key === 'cottage' || def.key === 'stonehouse') && Math.random() < dt * 1.6) this.particles.push({ kind: 'smoke', x: (tx + 1.5) * TILE + rand(-3, 3), y: (ty - 5.2) * TILE, life: rand(3, 5), max: 5, seed: Math.random() * 10 });

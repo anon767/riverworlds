@@ -4,6 +4,7 @@ import { createServer } from '../server/index.js';
 import { makeState } from '../shared/sim.js';
 import { TILE, OBJ, xpForLevel, maxHpFor } from '../shared/catalog.js';
 import { makeItem } from '../shared/items.js';
+import { RESPAWN_AT, respawnDelay } from '../shared/lore.js';
 
 // Drive the game directly (no sockets): fake players with a capturing ws.
 function harness() {
@@ -88,6 +89,14 @@ test('creeps telegraph, strike, knock you out, and you respawn in Riverhub', () 
   assert.equal(p.dead, false);
   assert.equal(p.hp, p.maxHp);
   assert.ok(g.playerSafe(p), 'respawned in a safe zone');
+  // the river carries you to the Shrine of Waking on the north road, not the plaza
+  assert.ok(Math.hypot(p.s.x / TILE - (RESPAWN_AT[0] + 0.5), p.s.y / TILE - (RESPAWN_AT[1] + 0.5)) < 2.5, `woke at the shrine (${(p.s.x / TILE).toFixed(1)}, ${(p.s.y / TILE).toFixed(1)})`);
+  assert.equal(respawnDelay(1), 4000); assert.equal(respawnDelay(40), 8000);
+  // praying at the shrine heals you
+  p.hp = 10;
+  g.onMessage({ ws: p.ws, player: p }, { t: 'shrine' });
+  assert.equal(p.hp, p.maxHp);
+  assert.ok(p.msgs.some((m) => m.t === 'dialog' && m.npc === 'shrine'));
   app.stop();
 });
 
