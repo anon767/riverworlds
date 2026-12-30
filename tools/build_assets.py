@@ -228,7 +228,7 @@ WARDROBE = [
     *[('head', k, n, f'head/heads/{f}') for k, n, f in [
         ('goblin', 'Goblin', 'fantasy/heads_goblin.json'), ('orc', 'Orc', 'fantasy/heads_orc_male.json'), ('troll', 'Troll', 'fantasy/heads_troll.json'),
         ('wolf', 'Wolf', 'beast/heads_wolf_male.json'), ('minotaur', 'Minotaur', 'beast/heads_minotaur.json'), ('boar', 'Boar', 'beast/heads_boarman.json'),
-        ('lizard', 'Lizard', 'reptile/heads_lizard_male.json'), ('zombie', 'Zombie', 'undead/heads_zombie.json'), ('vampire', 'Vampire', 'undead/heads_vampire.json')]],
+        ('lizard', 'Lizard', 'reptile/heads_lizard_male.json'), ('zombie', 'Zombie', 'undead/heads_zombie.json'), ('skull', 'Skull', 'undead/heads_skeleton.json'), ('vampire', 'Vampire', 'undead/heads_vampire.json')]],
     *[('hair', k, n, f'hair/{f}') for k, n, f in [
         ('plain', 'Plain', 'short/hair_plain.json'), ('bangs', 'Bangs', 'short/hair_bangs.json'), ('messy', 'Messy', 'short/hair_messy1.json'),
         ('parted', 'Parted', 'short/hair_parted.json'), ('pixie', 'Pixie', 'short/hair_pixie.json'), ('bedhead', 'Bedhead', 'short/hair_bedhead.json'),

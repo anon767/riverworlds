@@ -29,6 +29,10 @@ No download. Play as a guest, or make an account to keep your name and claim lan
 - **Monsters:** slimes, bees, bats, snakes, ghosts, worms, eyeballs and man-eater flowers, plus humanoid monsters built from LPC layers: goblin packs and fire-throwing shamans, zombies, lizardfolk, charging boarmen and minotaurs, wolfman packs, orcs, blood-draining vampires and regenerating trolls. They get tougher the further you go.
 - **Monster magic (Diablo-style):** 27 monster spells across fire, frost, lightning, poison, shadow, blood, holy and arcane: firebolts, fireballs, meteors, burning ground, rain of fire, frost novas, ice-spike lines, blizzards, chain lightning, lightning strikes, plague pools, life drain, blood novas, raise dead, healing, frenzy, arcane wards, blinking and self-destructing slimes. Every cast shows a rune circle, spells light up the night, and attacks are telegraphed so you can dodge them.
 - **Casters and spawners:** Necromancers, Frost Witches, Orc Warlocks, Storm Wisps, Fire Eyes, Brood Mothers (spawn slimes and split when they die) and Demon Portals that pour out waves of monsters, some of them casters, until you close them.
+- **Elements:** 🔥 Fire melts ❄️ Frost, ❄️ Frost grounds ⚡ Lightning, ⚡ Lightning purifies ☠️ Poison, ☠️ Poison smothers 🔥 Fire, and 🌑 Shadow and ✨ Holy counter each other. Hitting the element you counter does ×1.5 (WEAK!), and hitting the same element does ×0.5 (RESIST). Every monster, champion and boss has an element shown on its nameplate, weapons can roll an element, and gear can roll elemental resistances.
+- **Status effects** on monsters and players: burning, chilled, frozen, shocked (takes more damage), poisoned (stacks), cursed (deals less damage), held (can't move), muted (can't cast), feared (runs away) and blinded (misses).
+- **Skill tree (`T`):** 1 point per level. Six element columns mix 20 rune skills (single target, piercing, chain, nova, line, orb, area over time, strikes, drain, detonate, smite, % health) with ranked passives (masteries, longer burns, extra lightning jumps, more poison stacks, Shatter, Pyroclasm, Soul Harvest, Divine Shield and more). A class column ranks up your class skills. Ysolde the Runesmith in Riverhub can reset the tree; Runes of Insight from champions and bosses give extra points.
+- **Hotbar:** 8 slots on keys `1`–`8`. Drag skills from the tree, move them between slots, right-click to clear.
 - **Champion packs:** golden champions roll one of 12 affixes (Fire Enchanted, Frozen, Lightning Enchanted, Venomous, Summoner, Teleporting, Blessed, Vampiric, Explosive, Armored, Brutal, Swift). They glow with an elemental aura, cast that element's spells and bring minions that can cast too. Rare loot drops with a light beam.
 - **World bosses:** nine bosses in their own lairs, from Gloop the Slime King (level 6) to Umbra, the Night Eternal (level 40). They fight in phases with telegraphed ground attacks, bullet storms, charges, leaps and summoned minions. Everyone who fights shares the loot; the first victory gives a unique legendary and a title. `K` lists them and tracks one on the map.
 - **Regions:** 32 named regions with entry banners.
@@ -50,7 +54,8 @@ No download. Play as a guest, or make an account to keep your name and claim lan
 |---|---|
 | `WASD` / arrows | walk (`Shift` to run) |
 | `F` / click | swing your sword |
-| `1`–`4` | class skills (emotes until you have a class; `Alt`+number for emotes) |
+| `1`–`8` | hotbar (drag skills onto it from the skill tree; `Alt`+number for emotes) |
+| `T` | skill tree |
 | `K` | world bosses |
 | `C` / `I` | character sheet & bag |
 | `R` | drink a potion |

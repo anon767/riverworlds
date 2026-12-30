@@ -154,6 +154,9 @@ async function boot() {
           return;
         }
         if (m.t === 'welcome') {
+          // reconnected to a newer server build: reload so client and server code match
+          if (window.__rwBoot && m.v && m.v !== window.__rwBoot) { location.reload(); return; }
+          window.__rwBoot = m.v;
           started = true;
           stopPreview();
           $('title-screen').hidden = true;
@@ -191,7 +194,8 @@ async function boot() {
     else if (code === 'KeyC' || code === 'KeyI') game.rpg.openChar();
     else if (code === 'KeyR') game.rpg.usePotion();
     else if (code === 'KeyK') game.ui.openBosses();
-    else if (/^Digit[1-4]$/.test(code) && game.cls && !e.altKey) game.useSkill(Number(code.slice(5)) - 1);
+    else if (/^Digit[1-8]$/.test(code) && !e.altKey && game.useBar(Number(code.slice(5)) - 1)) { /* hotbar */ }
+    else if (code === 'KeyT' || code === 'KeyV') game.ui.openTree();
     else if (code === 'KeyQ' && game.build.on) game.pick();
     else if (code === 'KeyX' && game.build.on) game.setTool(game.build.tool === 'erase' ? 'paint' : 'erase');
     else if (code === 'KeyZ' && (e.ctrlKey || e.metaKey)) game.undo();
@@ -220,6 +224,10 @@ async function boot() {
   ui.onUpgrade = (pass) => net && net.send({ t: 'upgrade', pass });
   ui.onInvite = (id) => net && net.send({ t: 'invite', id });
   ui.onSkill = (i, aim) => game && game.useSkill(i, aim);
+  ui.onBar = (i) => game && game.useBar(i);
+  ui.onSetBar = (bar) => net && net.send({ t: 'setBar', bar });
+  ui.onLearnNode = (id) => net && net.send({ t: 'learnNode', id });
+  ui.onResetTree = () => net && net.send({ t: 'resetTree' });
   ui.onBlip = (ch, voice) => audio.babble(ch, voice);
   ui.onQuestClick = () => { const q = game && game.quests; if (q) ui.toast(q.main ? `${q.main.title}: ${q.main.text}` : q.next ? `Next: ${q.next.title} (${q.next.giver})` : 'All chapters done!'); };
   ui.onAccept = (id) => net && net.send({ t: 'accept', id });
@@ -233,6 +241,7 @@ async function boot() {
   $('build-btn').onclick = () => game && game.toggleBuild();
   $('char-btn').onclick = () => game && game.rpg.openChar();
   $('boss-btn').onclick = () => game && game.ui.openBosses();
+  $('tree-btn').onclick = () => game && game.ui.openTree();
   $('chat-btn').onclick = () => game && ui.openChat();
 
   showTitle();

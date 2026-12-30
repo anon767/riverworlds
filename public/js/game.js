@@ -3,6 +3,9 @@ import { TILE, CHUNK, OBJ_BY_ID, TERRAIN, DEFAULT_LOOK, CREEPS, occupiedOffsets,
 import { CREEP_KIND_LIST } from './creepkinds.js';
 import { RPG } from './rpg.js';
 import { WorldFx } from './worldfx.js';
+import { ELEMENTS } from '/shared/spells.js';
+import { ALL_NODES } from '/shared/tree.js';
+const RUNE_SOUND = { bolt: 'fireball', pierce: 'volley', chain: 'zap', nova: 'nova', field: 'zap', ground: 'cast', storm: 'zap', strike: 'zap', line: 'blizzard', orb: 'nova', beam: 'cast', detonate: 'boom', smite: 'judgement' };
 import { BOSSES } from '/shared/bosses.js';
 import { CLASSES, skillsFor } from '/shared/classes.js';
 import { RARITIES } from '/shared/items.js';
@@ -47,6 +50,7 @@ export class Game {
 
   // ---- lifecycle -------------------------------------------------------------
   start(w) {
+    this.kinds = w.kinds || null;
     this.myId = w.id;
     this.myName = w.name;
     this.guest = w.guest;
@@ -157,7 +161,9 @@ export class Game {
         break;
       case 'hit': {
         const me = m.by === this.myId;
-        this.fx.floaters.push({ x: m.x + (Math.random() - 0.5) * 16, y: m.y - 30, text: `${m.a}${m.c ? '!' : ''}`, color: m.pid === this.myId ? '#ff6b6b' : m.c ? '#ffd23f' : '#ffffff', size: m.c ? 22 : 15, t: 0, max: 0.9, vy: -60, crit: !!m.c });
+        const elc = m.el && ELEMENTS[m.el] ? ELEMENTS[m.el].color : null;
+        const eff = m.ef === 1 ? 'WEAK! ' : m.ef >= 2 ? 'RESIST ' : '';
+        this.fx.floaters.push({ x: m.x + (Math.random() - 0.5) * 16, y: m.y - 30, text: `${eff}${m.a}${m.c ? '!' : ''}`, color: m.pid === this.myId ? '#ff6b6b' : m.ef >= 2 ? '#a8a0a0' : m.c ? '#ffd23f' : elc || '#ffffff', size: m.dot ? 11 : m.ef === 1 ? 20 : m.c ? 22 : 15, t: 0, max: m.dot ? 0.6 : 0.9, vy: -60, crit: !!m.c || m.ef === 1 });
         if (me) { this.audio.play(m.c ? 'crit' : 'hit'); this.hitstop = m.c ? 0.09 : 0.05; this.r.shake(m.c ? 5 : 2.5); }
         if (m.k) {
           this.fx.bursts.push({ x: m.x, y: m.y - 10, t: 0, max: 0.6, gold: !!m.e });
@@ -194,7 +200,9 @@ export class Game {
       case 'inv':
         this.rpg.setInv(m);
         this.bossKills = m.bossKills;
-        if (m.cls !== this.cls || m.level !== this.skillLevel) { this.cls = m.cls; this.skillLevel = m.level; this.ui.setSkills(m.cls, m.level); }
+        this.cls = m.cls; this.runes = m.runes || []; this.tree = m.tree || {}; this.sp = m.sp || 0;
+        if (m.bar) { this.bar = m.bar; this.ui.setBar(m.bar, m.cls, m.level); }
+        if (this.ui.modal === 'tree') this.ui.openTree(this.ui.treeShop);
         break;
       case 'npcs': this.npcs = m.list; this.applyNpcMarks(); break;
       case 'quests':
@@ -264,6 +272,19 @@ export class Game {
         this.audio.play('levelup');
         for (let i = 0; i < 4; i++) this.fx.bursts.push({ x: this.me.x + (i - 1.5) * 30, y: this.me.y - 30 - i * 8, t: -i * 0.15, max: 1.4, gold: true });
         break;
+      case 'rfx': {
+        this.wfx.rune(m, this.r);
+        const v = this.visFor(m.id);
+        if (m.s !== 'strike' && m.id != null) { v.castT = 0; v.castFace = m.f; }
+        if (Math.hypot(m.x - this.me.x, m.y - this.me.y) < 600) this.audio.play(RUNE_SOUND[m.s] || 'cast');
+        break;
+      }
+      case 'pst':
+        this.ui.setStatus(m.st);
+        this.pstAt = performance.now();
+        break;
+      case 'nodeLearned': this.audio.play('levelup'); this.ui.toast(`Learned ${ALL_NODES[m.id]?.name}${ALL_NODES[m.id]?.max > 1 ? ` (rank ${m.rank})` : ''}!`); break;
+      case 'miss': this.fx.floaters.push({ x: m.x, y: m.y, text: 'MISS', color: '#c8c0ff', size: 14, t: 0, max: 0.8, vy: -40 }); break;
       case 'skillCd': this.skillCd[m.k] = performance.now() + m.cd; break;
       case 'fx': {
         const e = { ...m, t: 0, me: m.id === this.myId };
@@ -373,7 +394,7 @@ export class Game {
       world: this.world, players, creeps, fx: this.fx, me: this.myRender, night: day.night, dusk: day.dusk, rain: day.rain, rustle: this.rustle,
       build: this.build.on ? this.buildScene(mx, my) : null,
       signPopup: !this.build.on && interact && interact.kind === 'sign' ? interact : null,
-      hint: this.build.on || !interact ? null : interact.kind === 'way' ? { x: interact.x * TILE + 16, y: (interact.y - 1) * TILE - 4, text: `Travel from ${interact.name}` } : interact.kind === 'npc' ? { x: interact.npc.x, y: interact.npc.y - 70, text: interact.npc.kind === 'quest' ? `Talk to ${interact.npc.name}` : `Trade with ${interact.npc.name}` } : null,
+      hint: this.build.on || !interact ? null : interact.kind === 'way' ? { x: interact.x * TILE + 16, y: (interact.y - 1) * TILE - 4, text: `Travel from ${interact.name}` } : interact.kind === 'npc' ? { x: interact.npc.x, y: interact.npc.y - 70, text: interact.npc.kind === 'quest' ? `Talk to ${interact.npc.name}` : interact.npc.kind === 'runes' ? `${interact.npc.name}: skill tree & reset` : `Trade with ${interact.npc.name}` } : null,
       markers: this.markers(),
       npcs: this.npcs,
     };
@@ -435,6 +456,29 @@ export class Game {
     return out;
   }
 
+  useBar(i) {
+    const e = this.bar?.[i];
+    if (!e) return false;
+    if (e === 'potion') this.rpg.usePotion();
+    else if (e.startsWith('c:')) this.useSkill(+e.slice(2));
+    else if (e.startsWith('r:')) this.useRune(e.slice(2));
+    return true;
+  }
+
+  aim() {
+    if (this.input.mouse && this.input.mouse.inside !== false) { const w = this.r.screenToWorld(this.input.mouse.x, this.input.mouse.y); return [w.x, w.y]; }
+    const d = [[0, 1], [-1, 0], [1, 0], [0, -1]][this.me.face];
+    return [this.me.x + d[0] * 160, this.me.y - 18 + d[1] * 160];
+  }
+
+  useRune(k) {
+    if (this.ui.blocking() || this.dead) return;
+    if (this.ui.pst?.silence > 0 || this.ui.pst?.freeze > 0) return this.ui.toast('You can\u2019t cast right now!', true);
+    if ((this.skillCd[`r_${k}`] || 0) > performance.now()) return;
+    const [x, y] = this.aim();
+    this.net.send({ t: 'rune', k, x: Math.round(x), y: Math.round(y) });
+  }
+
   // class skills: aim at the cursor (or straight ahead)
   useSkill(i, aimAtCursor = true) {
     if (!this.cls || this.ui.blocking() || this.dead) return;
@@ -492,7 +536,7 @@ export class Game {
     for (const [id, ca] of a.creeps || []) {
       const cb = b && b.creeps ? b.creeps.get(id) : null;
       const src = cb && t > 0.5 ? cb : ca;
-      creeps.push({ id, kind: CREEP_KIND_LIST[ca[1]], x: lerp(ca, cb, 2), y: lerp(ca, cb, 3), face: src[4], moving: !!src[5], hit: !!(src[6] & 1), windup: !!(src[6] & 2), elite: !!(src[6] & 4), angry: !!(src[6] & 8), frozen: !!(src[6] & 16), minion: !!(src[6] & 32), casting: !!(src[6] & 64), level: src[7], hp: src[8], mod: src[9] || 0 });
+      creeps.push({ id, kind: (this.kinds || CREEP_KIND_LIST)[ca[1]], x: lerp(ca, cb, 2), y: lerp(ca, cb, 3), face: src[4], moving: !!src[5], hit: !!(src[6] & 1), windup: !!(src[6] & 2), elite: !!(src[6] & 4), angry: !!(src[6] & 8), frozen: !!(src[6] & 16), minion: !!(src[6] & 32), casting: !!(src[6] & 64), burn: !!(src[6] & 128), chill: !!(src[6] & 256), shock: !!(src[6] & 512), poison: !!(src[6] & 1024), curse: !!(src[6] & 2048), root: !!(src[6] & 4096), silence: !!(src[6] & 8192), fear: !!(src[6] & 16384), blind: !!(src[6] & 32768), level: src[7], hp: src[8], mod: src[9] || 0 });
     }
     return { players, creeps };
   }
@@ -507,7 +551,8 @@ export class Game {
 
   fixedStep() {
     this.seq++;
-    const b = this.ui.blocking() || this.dead ? 0 : this.input.buttons();
+    const held = this.ui.pst && (this.ui.pst.root > 0 || this.ui.pst.freeze > 0);
+    const b = this.ui.blocking() || this.dead || held ? 0 : this.input.buttons();
     this.net.input(this.seq, b);
     this.prev = copyState(this.me, this.prev);
     const wasMoving = this.me.moving;
@@ -565,7 +610,10 @@ export class Game {
 
   interactKey() {
     if (this.interact && this.interact.kind === 'way') this.net.send({ t: 'waystones' });
-    if (this.interact && this.interact.kind === 'npc') this.net.send(this.interact.npc.kind === 'quest' ? { t: 'talk', npc: this.interact.npc.key } : { t: 'shop', id: this.interact.npc.id });
+    if (this.interact && this.interact.kind === 'npc') {
+      if (this.interact.npc.kind === 'runes') { this.ui.openTree(true); this.audio.babble && [...'hello traveller'].forEach((ch, i) => { if (ch !== ' ' && i % 2 === 0) setTimeout(() => this.audio.babble(ch, { base: 300, wobble: 1.2, type: 'triangle' }), i * 70); }); }
+      else this.net.send(this.interact.npc.kind === 'quest' ? { t: 'talk', npc: this.interact.npc.key } : { t: 'shop', id: this.interact.npc.id });
+    }
   }
 
   emote(e) { this.net.send({ t: 'emote', e }); }

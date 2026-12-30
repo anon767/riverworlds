@@ -176,10 +176,13 @@ async function composeLook(look) {
     if (!it || it.slot !== slot) return;
     const material = slot === 'body' || slot === 'head' ? 'body' : it.material;
     const variant = slot === 'body' || slot === 'head' ? look.skin : color;
-    if (!it.paths[bt]) return;
-    parts.push({ it, path: it.paths[bt], material, variant });
+    // monster bodies (skeleton, muscular) fall back to the regular male layers
+    const path = it.paths[bt] || (bt === 'skeleton' || bt === 'muscular' ? it.paths.male : null);
+    if (!path) return;
+    parts.push({ it, path, material: key === 'skull' ? null : material, variant });
   };
   if (bt !== 'skeleton') add('body', 'body');
+  if (bt === 'skeleton') add('head', 'skull');
   add('feet', look.feet, look.feetColor);
   add('legs', look.legs, look.legsColor);
   add('torso', look.torso, look.torsoColor);

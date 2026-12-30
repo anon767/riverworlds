@@ -120,7 +120,7 @@ export class Bosses {
 
   use(c, b, a, target, players) {
     c.casting = now() + 700;
-    const busy = cast(this.game.creeps, c, a, { target, players, dmg: b.dmg, src: b.short, fly: b.fly });
+    const busy = cast(this.game.creeps, c, a, { target, players, dmg: b.dmg, src: b.short, fly: b.fly, el: c.el });
     c.busy = now() + busy;
     if (a.t === 'blink') c.abilityT = 0.6;
   }

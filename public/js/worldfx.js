@@ -38,6 +38,16 @@ export class WorldFx {
     this.pools = [];
   }
 
+  // player rune skills
+  rune(m, r) {
+    const E = elc(m.el) || ELEMENTS.arcane;
+    const e = { ...m, t: 0, E, k: `r_${m.s}` };
+    if (m.s === 'ground') { this.pools.push({ x: m.ax, y: m.ay, r: m.r, dur: m.dur, t: 0, col: m.el, E, follow: m.key === 'consecrate' || m.k === 'consecrate' ? m.id : null, rune: m.k }); return; }
+    if (m.s === 'strike') { this.misc.push({ k: 'fall', kind: 'bolt', x: m.x, y: m.y, d: 0.05, t: 0, E }); return; }
+    this.misc.push(e);
+    if (m.s === 'nova' || m.s === 'field') r.shake(3);
+  }
+
   on(m, me, r) {
     const near = me && Math.hypot(me.x - m.x, me.y - m.y) < 450;
     switch (m.t) {
@@ -112,6 +122,8 @@ export class WorldFx {
     for (let i = this.pools.length - 1; i >= 0; i--) {
       const p = this.pools[i];
       p.t += dt;
+      if (p.follow) { const pl = players.get(p.follow); if (pl) { p.x = pl.x; p.y = pl.y + 2; } }
+      if (p.rune === 'consecrate') { ctx.save(); ctx.translate(p.x, p.y); ctx.scale(1, 0.55); ctx.rotate(p.t); ctx.strokeStyle = rgba('#ffe680', 0.7); ctx.lineWidth = 2; ctx.beginPath(); for (let j = 0; j <= 5; j++) { const a = (j * 2 / 5) * TAU; ctx.lineTo(Math.cos(a) * p.r * 0.8, Math.sin(a) * p.r * 0.8); } ctx.stroke(); ctx.restore(); }
       if (p.t > p.dur) { this.pools.splice(i, 1); continue; }
       const fade = Math.min(1, p.t / 0.3, (p.dur - p.t) / 0.5);
       ctx.save(); ctx.translate(p.x, p.y); ctx.scale(1, 0.7);
@@ -139,6 +151,22 @@ export class WorldFx {
       for (let k = 0; k < 3; k++) { ctx.rotate(TAU / 3); ctx.fillStyle = E.light; ctx.fillRect(20 * sc - 2, -2, 4, 4); }
       ctx.restore();
       if (Math.random() < dt * 14) r.particles.push({ kind: 'spark', x: c.x + rand(-14, 14) * sc, y: c.y - rand(0, 36) * sc, vx: rand(-10, 10), vy: rand(-60, -20), life: 0.6, max: 0.7, color: Math.random() < 0.6 ? E.color : E.light });
+    }
+
+    // status effects on creatures
+    for (const c of scene.creeps || []) {
+      if (!(c.burn || c.chill || c.shock || c.poison || c.curse)) continue;
+      const sc = CREEPS[c.kind]?.scale || 1, h = 30 * sc;
+      if (c.burn && Math.random() < dt * 25) r.particles.push({ kind: 'spark', x: c.x + rand(-10, 10) * sc, y: c.y - rand(0, h), vx: rand(-10, 10), vy: rand(-90, -40), life: 0.5, max: 0.6, color: Math.random() < 0.5 ? '#ff8a3c' : '#ffe08a' });
+      if (c.poison && Math.random() < dt * 10) r.particles.push({ kind: 'spark', x: c.x + rand(-10, 10) * sc, y: c.y - rand(0, h), vx: 0, vy: -25, life: 0.8, max: 0.8, color: '#7cff5a' });
+      if (c.chill) {
+        ctx.save(); ctx.translate(c.x, c.y); ctx.scale(1, 0.4);
+        ctx.strokeStyle = 'rgba(160,230,255,0.8)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(0, 0, 16 * sc, 0, TAU); ctx.stroke(); ctx.restore();
+        if (Math.random() < dt * 8) r.particles.push({ kind: 'spark', x: c.x + rand(-12, 12) * sc, y: c.y - h - 6, vx: rand(-6, 6), vy: 30, life: 0.8, max: 0.8, color: '#ffffff' });
+      }
+      if (c.shock && Math.random() < dt * 10) { ctx.strokeStyle = 'rgba(255,245,150,0.95)'; ctx.lineWidth = 1.5; const x0 = c.x + rand(-12, 12) * sc, y0 = c.y - rand(0, h); lightningPath(ctx, x0, y0, x0 + rand(-14, 14), y0 + rand(-14, 14), 4); ctx.stroke(); }
+      if (c.curse) { ctx.save(); ctx.translate(c.x, c.y - h - 14); ctx.rotate(t0 * 3); ctx.fillStyle = 'rgba(165,90,255,0.85)'; for (let k = 0; k < 3; k++) { ctx.rotate(TAU / 3); ctx.beginPath(); ctx.arc(6, 0, 2.5, 0, TAU); ctx.fill(); } ctx.restore(); }
     }
 
     // cast circles under casters
@@ -373,6 +401,138 @@ export class WorldFx {
           ctx.globalAlpha = 1;
           ctx.globalCompositeOperation = 'source-over';
           if (Math.random() < 0.3) r.particles.push({ kind: 'spark', x: e.x + rand(-6, 6), y: e.y - rand(0, 40), vx: 0, vy: -90, life: 0.8, max: 0.8, color: e.col });
+          break;
+        }
+        case 'r_bolt': case 'r_pierce': {
+          const len = Math.hypot(e.ax - e.x, e.ay - e.y) || 1;
+          const sp = e.k === 'r_pierce' ? 950 : 720, fly = len / sp;
+          if (e.t < fly) {
+            const k = e.t / fly, x = e.x + (e.ax - e.x) * k, y = e.y + (e.ay - e.y) * k;
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.drawImage(r.glowSprite(e.E.color), x - 22, y - 22, 44, 44);
+            ctx.globalCompositeOperation = 'source-over';
+            const a = Math.atan2(e.ay - e.y, e.ax - e.x);
+            ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+            ctx.fillStyle = e.E.light;
+            if (e.k === 'r_pierce') { ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-10, -4); ctx.lineTo(-10, 4); ctx.closePath(); ctx.fill(); }
+            else { ctx.beginPath(); ctx.ellipse(0, 0, 8, 4, 0, 0, TAU); ctx.fill(); }
+            ctx.restore();
+            for (let j = 0; j < 2; j++) r.particles.push({ kind: 'spark', x: x + rand(-3, 3), y: y + rand(-3, 3), vx: -Math.cos(a) * 60 + rand(-20, 20), vy: -Math.sin(a) * 60 + rand(-20, 20), life: 0.35, max: 0.4, color: Math.random() < 0.5 ? e.E.color : e.E.light });
+          } else if (!e.done) {
+            e.done = true;
+            if (e.hit !== 0) for (let j = 0; j < 16; j++) { const a = Math.random() * TAU, sp2 = rand(60, 200); r.particles.push({ kind: 'spark', x: e.ax, y: e.ay, vx: Math.cos(a) * sp2, vy: Math.sin(a) * sp2, life: 0.4, max: 0.5, color: e.E.color }); }
+          } else if (e.t > fly + 0.1) this.misc.splice(i, 1);
+          break;
+        }
+        case 'r_chain': {
+          if (e.t > 0.4) { this.misc.splice(i, 1); break; }
+          ctx.globalCompositeOperation = 'lighter';
+          for (let w = 0; w < 2; w++) {
+            ctx.strokeStyle = w ? '#ffffff' : rgba(e.E.color, 0.8); ctx.lineWidth = w ? 1.5 : 6;
+            for (let j = 1; j < e.pts.length; j++) { lightningPath(ctx, e.pts[j - 1][0], e.pts[j - 1][1], e.pts[j][0], e.pts[j][1], 12); ctx.stroke(); }
+          }
+          for (const [x, y] of e.pts) ctx.drawImage(r.glowSprite(e.E.color), x - 26, y - 26, 52, 52);
+          ctx.globalCompositeOperation = 'source-over';
+          break;
+        }
+        case 'r_nova': case 'r_field': {
+          const D = 0.55;
+          if (e.t > D) { this.misc.splice(i, 1); break; }
+          const k = e.t / D, inward = e.k === 'r_field';
+          const R = inward ? e.r * (1 - k * 0.8) : e.r * (0.2 + k * 0.8);
+          ctx.save(); ctx.translate(e.x, e.y + 10); ctx.scale(1, 0.6);
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = rgba(e.E.color, 1 - k); ctx.lineWidth = 12 * (1 - k) + 2;
+          if (inward) { lightningPath(ctx, -R, 0, R, 0, 0); for (let j = 0; j < 10; j++) { const a = (j / 10) * TAU; lightningPath(ctx, Math.cos(a) * R, Math.sin(a) * R, Math.cos(a + 0.6) * R, Math.sin(a + 0.6) * R, 6); ctx.stroke(); } }
+          else { ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke(); }
+          ctx.restore();
+          if (!inward) for (let j = 0; j < 6; j++) { const a = Math.random() * TAU; r.particles.push({ kind: 'spark', x: e.x + Math.cos(a) * R, y: e.y + 10 + Math.sin(a) * R * 0.6, vx: Math.cos(a) * 40, vy: -60, life: 0.5, max: 0.5, color: Math.random() < 0.5 ? e.E.color : e.E.light }); }
+          ctx.globalCompositeOperation = 'source-over';
+          break;
+        }
+        case 'r_line': {
+          const D = 0.9;
+          if (e.t > D) { this.misc.splice(i, 1); break; }
+          for (let j = 1; j <= e.n; j++) {
+            const appear = j * 0.04;
+            if (e.t < appear) continue;
+            const kk = Math.min(1, (e.t - appear) * 8), fade = Math.max(0, 1 - (e.t - appear - 0.35) / 0.4);
+            const x = e.x + (e.ax - e.x) * (j / e.n), y = e.y + 10 + (e.ay - e.y - 10) * (j / e.n);
+            const hgt = 38 * kk;
+            ctx.fillStyle = rgba(e.E.light, fade); ctx.strokeStyle = rgba(e.E.color, fade); ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(x - 10, y); ctx.lineTo(x - 2, y - hgt); ctx.lineTo(x + 3, y - hgt * 0.6); ctx.lineTo(x + 10, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+            if (!e[`s${j}`]) { e[`s${j}`] = 1; for (let q = 0; q < 4; q++) r.particles.push({ kind: 'spark', x, y, vx: rand(-60, 60), vy: rand(-120, -40), life: 0.4, max: 0.5, color: e.E.light }); }
+          }
+          break;
+        }
+        case 'r_smite': {
+          const D = 0.7;
+          if (e.t > D) { this.misc.splice(i, 1); break; }
+          const k = e.t / D;
+          ctx.globalCompositeOperation = 'lighter';
+          const g = ctx.createLinearGradient(e.ax, e.ay - 400, e.ax, e.ay);
+          g.addColorStop(0, rgba(e.E.light, 0)); g.addColorStop(1, rgba(e.E.light, 0.9 * (1 - k)));
+          ctx.fillStyle = g;
+          const w = e.r * (k < 0.3 ? k / 0.3 : 1) * 0.9;
+          ctx.fillRect(e.ax - w / 2, e.ay - 400, w, 400);
+          ctx.drawImage(r.glowSprite(e.E.color), e.ax - e.r * 1.6, e.ay - e.r, e.r * 3.2, e.r * 2);
+          ctx.globalCompositeOperation = 'source-over';
+          if (!e.boomed && e.t > 0.25) { e.boomed = true; r.shake(5); for (let j = 0; j < 30; j++) { const a = Math.random() * TAU, sp2 = rand(60, 220); r.particles.push({ kind: 'spark', x: e.ax, y: e.ay, vx: Math.cos(a) * sp2, vy: Math.sin(a) * sp2 * 0.6 - 40, life: 0.6, max: 0.7, color: Math.random() < 0.5 ? '#fff6c0' : '#ffd23f' }); } }
+          break;
+        }
+        case 'r_beam': {
+          if (e.t > 0.6) { this.misc.splice(i, 1); break; }
+          const src = players.get(e.id) || { x: e.x, y: e.y + 18 }, dst = byId.get(e.cid) || { x: e.ax, y: e.ay + 16 };
+          const k = e.t / 0.6;
+          ctx.globalCompositeOperation = 'lighter';
+          for (let w = 0; w < 2; w++) {
+            ctx.strokeStyle = w ? rgba(e.E.light, 1 - k) : rgba(e.E.color, 0.8 * (1 - k)); ctx.lineWidth = w ? 2 : 8;
+            ctx.beginPath(); ctx.moveTo(dst.x, dst.y - 16);
+            ctx.bezierCurveTo(dst.x, dst.y - 60, src.x, src.y - 70, src.x, src.y - 22); ctx.stroke();
+          }
+          ctx.globalCompositeOperation = 'source-over';
+          for (let j = 0; j < 2; j++) { const q = Math.random(); r.particles.push({ kind: 'spark', x: dst.x + (src.x - dst.x) * q, y: dst.y - 16 + (src.y - dst.y) * q - Math.sin(q * Math.PI) * 40, vx: (src.x - dst.x), vy: (src.y - dst.y), life: 0.25, max: 0.3, color: '#ff4f9a' }); }
+          break;
+        }
+        case 'r_detonate': {
+          if (e.t > 0.6) { this.misc.splice(i, 1); break; }
+          const k = e.t / 0.6;
+          ctx.globalCompositeOperation = 'lighter';
+          for (const [x, y, n] of e.pops || []) {
+            const R = 30 + n * 10;
+            ctx.globalAlpha = 1 - k;
+            ctx.drawImage(r.glowSprite('#7cff5a'), x - R * 1.4, y - R * 1.4, R * 2.8, R * 2.8);
+            ctx.globalAlpha = 1;
+            ctx.strokeStyle = rgba('#d8ffb0', 1 - k); ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.arc(x, y, R * (0.4 + k), 0, TAU); ctx.stroke();
+            if (!e.init) for (let j = 0; j < 14 + n * 4; j++) { const a = Math.random() * TAU, sp2 = rand(60, 200); r.particles.push({ kind: 'spark', x, y, vx: Math.cos(a) * sp2, vy: Math.sin(a) * sp2, life: 0.6, max: 0.6, color: Math.random() < 0.5 ? '#7cff5a' : '#2a8a36' }); }
+          }
+          e.init = true;
+          ctx.globalCompositeOperation = 'source-over';
+          if (k < 0.05) r.shake(4);
+          break;
+        }
+        case 'r_orb': {
+          if (e.t > e.dur) { this.misc.splice(i, 1); break; }
+          const k = e.t / e.dur, x = e.x + (e.ax - e.x) * k, y = e.y + (e.ay - e.y) * k;
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.drawImage(r.glowSprite(e.E.color), x - 40, y - 40, 80, 80);
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.save(); ctx.translate(x, y); ctx.rotate(e.t * 8);
+          ctx.fillStyle = e.E.light; ctx.strokeStyle = e.E.color; ctx.lineWidth = 2;
+          ctx.beginPath(); for (let j = 0; j < 8; j++) { const a = (j / 8) * TAU, rr = j % 2 ? 6 : 13; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.restore();
+          for (let j = 0; j < 3; j++) { const a = Math.random() * TAU; r.particles.push({ kind: 'spark', x, y, vx: Math.cos(a) * 260, vy: Math.sin(a) * 260, life: 0.3, max: 0.3, color: Math.random() < 0.5 ? e.E.light : '#ffffff' }); }
+          break;
+        }
+        case 'r_storm': {
+          const D = 0.2 + e.n * 0.15 + 0.4;
+          if (e.t > D) { this.misc.splice(i, 1); break; }
+          ctx.save(); ctx.translate(e.ax, e.ay); ctx.scale(1, 0.6);
+          ctx.strokeStyle = rgba(e.E.color, 0.8); ctx.lineWidth = 2; ctx.setLineDash([8, 6]); ctx.lineDashOffset = -e.t * 60;
+          ctx.beginPath(); ctx.arc(0, 0, e.r, 0, TAU); ctx.stroke();
+          ctx.fillStyle = rgba('#2a2a4a', 0.25); ctx.beginPath(); ctx.arc(0, 0, e.r, 0, TAU); ctx.fill();
+          ctx.restore();
           break;
         }
         default: this.misc.splice(i, 1);

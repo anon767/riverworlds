@@ -23,6 +23,16 @@ export class Quests {
     }
   }
 
+  // Reached the home gate before finishing the intro? Skip straight to the home quest.
+  skipIntro(p, game) {
+    const q = this.state(p);
+    if (p.prog.level < 3 || q.done.includes('m3')) return;
+    let skipped = 0;
+    for (const id of ['m1', 'm2']) if (!q.done.includes(id)) { q.done.push(id); skipped++; }
+    if (q.main && (q.main.id === 'm1' || q.main.id === 'm2')) q.main = null;
+    if (skipped && game) { p.inv.coins += 40 * skipped; game.send(p, { t: 'toast', m: 'Elder Rowan has something important to tell you about a home of your own!' }); game.sendInv(p); }
+  }
+
   state(p) {
     const pr = p.prog;
     // players from before the story existed skip the intro quests they've outgrown
@@ -60,6 +70,7 @@ export class Quests {
   }
 
   talkInner(p, npc, game) {
+    this.skipIntro(p, game);
     const q = this.state(p);
     const name = QUEST_NPCS[npc]?.name;
     // turning in / talk steps first
@@ -159,6 +170,7 @@ export class Quests {
 
   // Check completion of state-based steps and advance; then push state to the client.
   evaluate(p, game) {
+    this.skipIntro(p, game);
     const q = this.state(p);
     for (const a of this.activeList(p)) {
       const def = ALL_QUESTS[a.id];

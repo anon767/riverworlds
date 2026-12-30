@@ -66,7 +66,7 @@ export class Progress {
       levels.push(p.level);
     }
     if (p.level >= MAX_LEVEL) p.xp = Math.min(p.xp, xpForLevel(MAX_LEVEL));
-    if (levels.length) { p.points = (p.points || 0) + levels.length; player.maxHp = maxHpFor(p.level); player.hp = player.maxHp; }
+    if (levels.length) { p.points = (p.points || 0) + levels.length; p.sp = (p.sp || 0) + levels.length; player.maxHp = maxHpFor(p.level); player.hp = player.maxHp; }
     return { gained: amount, levels };
   }
 

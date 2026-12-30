@@ -1,6 +1,7 @@
 import { drawSkillFx } from './skillfx.js';
 import { CLASSES } from '/shared/classes.js';
 import { CHAMPS } from '/shared/spells.js';
+import { EL_ICON } from '/shared/elements.js';
 import { TILE, CHUNK, OBJ_BY_ID, T, MAX_STAMP_W, MAX_STAMP_H, occupiedOffsets, CREEPS } from '/shared/catalog.js';
 import { CHUNK_PX } from './chunks.js';
 import { drawObject, drawCharacter, drawCreep, objectGhost, terrainIcon, sheets } from './sprites.js';
@@ -653,7 +654,8 @@ export class Renderer {
     const ctx = this.ctx;
     const s = this.worldToScreen(c.x, c.y - 38 * big);
     const champ = c.mod ? CHAMPS[c.mod - 1] : null;
-    const name = `${champ ? `${champ.name} ` : ''}${CREEPS[c.kind]?.name || c.kind}${c.minion ? ' Minion' : ''}`;
+    const cel = champ && EL_ICON[champ.aura] && ['fire', 'frost', 'shock', 'poison', 'shadow', 'holy'].includes(champ.aura) ? champ.aura : CREEPS[c.kind]?.el;
+    const name = `${cel && EL_ICON[cel] ? `${EL_ICON[cel]} ` : ''}${champ ? `${champ.name} ` : ''}${CREEPS[c.kind]?.name || c.kind || '?'}${c.minion ? ' Minion' : ''}`;
     ctx.font = '800 11px Nunito, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';

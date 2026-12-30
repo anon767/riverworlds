@@ -104,22 +104,24 @@ export const BASES = {
   // boss uniques: never random, only from their boss (always legendary)
   royal_jelly: { slot: 'charm', name: 'Royal Jelly', icon: 'ember', gem: '#7cff8a', unique: 'gloop', regen: 40, hp: 30, vit: 2, req: 6, value: 700, weight: 0 },
   queens_stinger: { slot: 'ring', name: 'Queen\u2019s Stinger', icon: 'ring', gem: '#ffd23f', unique: 'vespa', crit: 8, agi: 3, req: 10, value: 1100, weight: 0 },
-  warchief_cleaver: { slot: 'weapon', name: 'Warchief\u2019s Cleaver', ward: 'sword', metal: 'brass', unique: 'grubnak', dmg: 20, speed: 0.95, str: 3, req: 14, value: 1600, weight: 0 },
+  warchief_cleaver: { el: 'fire', slot: 'weapon', name: 'Warchief\u2019s Cleaver', ward: 'sword', metal: 'brass', unique: 'grubnak', dmg: 20, speed: 0.95, str: 3, req: 14, value: 1600, weight: 0 },
   labyrinth_heart: { slot: 'amulet', name: 'Heart of the Labyrinth', icon: 'amulet', gem: '#ff4f5f', unique: 'asterion', hp: 60, def: 6, str: 3, req: 20, value: 2600, weight: 0 },
   phylactery: { slot: 'charm', name: 'Mordrek\u2019s Phylactery', icon: 'ember', gem: '#b48cff', unique: 'mordrek', skill: 25, xp: 12, req: 25, value: 3600, weight: 0 },
-  bellringers_edge: { slot: 'weapon', name: 'Bellringer\u2019s Edge', ward: 'sword', metal: 'gold', unique: 'bellwraith', dmg: 32, crit: 8, xp: 15, req: 30, value: 6000, weight: 0 },
+  bellringers_edge: { el: 'holy', slot: 'weapon', name: 'Bellringer\u2019s Edge', ward: 'sword', metal: 'gold', unique: 'bellwraith', dmg: 32, crit: 8, xp: 15, req: 30, value: 6000, weight: 0 },
   thornheart: { slot: 'charm', name: 'Thornheart', icon: 'ember', gem: '#4fd08a', unique: 'thornmother', dmgPct: 18, regen: 50, hp: 60, req: 34, value: 8000, weight: 0 },
   kragg_knuckle: { slot: 'ring', name: 'Kragg\u2019s Frozen Knuckle', icon: 'ring', gem: '#7fe7ff', unique: 'kragg', str: 6, hp: 100, def: 8, req: 37, value: 10000, weight: 0 },
-  nightfall: { slot: 'weapon', name: 'Nightfall', ward: 'sword', metal: 'ceramic', unique: 'umbra', dmg: 52, crit: 10, skill: 20, speed: 1.1, req: 40, value: 20000, weight: 0 },
+  nightfall: { el: 'shadow', slot: 'weapon', name: 'Nightfall', ward: 'sword', metal: 'ceramic', unique: 'umbra', dmg: 52, crit: 10, skill: 20, speed: 1.1, req: 40, value: 20000, weight: 0 },
   // consumables
+  rune: { slot: 'use', name: 'Rune', icon: 'rune', req: 1, value: 120, weight: 0 },
   potion: { slot: 'use', name: 'Health Potion', icon: 'potion', gem: '#ff5d6c', heal: 0.5, req: 1, value: 15, weight: 0, stack: true },
   tonic: { slot: 'use', name: 'XP Tonic', icon: 'potion', gem: '#9fe6ff', buff: 'xp', req: 1, value: 60, weight: 0, stack: true },
 };
 
 // Affixes added by rarity: [stat, base amount, name prefix]
-const AFFIXES = [['str', 1, 'Mighty'], ['agi', 1, 'Swift'], ['vit', 1, 'Sturdy'], ['luk', 1, 'Lucky'], ['crit', 2, 'Keen'], ['hp', 8, 'Hale'], ['xp', 4, 'Wise'], ['coin', 5, 'Gilded']];
-const STAT_KEYS = ['dmg', 'def', 'hp', 'str', 'agi', 'vit', 'luk', 'crit', 'xp', 'coin', 'dmgPct', 'regen', 'skill'];
-export const STAT_NAMES = { dmg: 'Damage', def: 'Defence', hp: 'Max HP', str: 'Strength', agi: 'Agility', vit: 'Vitality', luk: 'Luck', crit: 'Crit %', xp: 'XP %', coin: 'Coins %', dmgPct: 'Damage %', regen: 'Regen %', skill: 'Skill dmg %', speed: 'Swing speed' };
+const AFFIXES = [['str', 1, 'Mighty'], ['agi', 1, 'Swift'], ['vit', 1, 'Sturdy'], ['luk', 1, 'Lucky'], ['crit', 2, 'Keen'], ['hp', 8, 'Hale'], ['xp', 4, 'Wise'], ['coin', 5, 'Gilded'], ['fireRes', 6, 'Fireproof'], ['frostRes', 6, 'Fur-lined'], ['shockRes', 6, 'Grounded'], ['poisonRes', 6, 'Antivenom'], ['shadowRes', 6, 'Hallowed']];
+const WEAPON_EL = { fire: 'of Embers', frost: 'of Frost', shock: 'of Storms', poison: 'of Venom', shadow: 'of Shadows', holy: 'of Light' };
+const STAT_KEYS = ['dmg', 'def', 'hp', 'str', 'agi', 'vit', 'luk', 'crit', 'xp', 'coin', 'dmgPct', 'regen', 'skill', 'fireRes', 'frostRes', 'shockRes', 'poisonRes', 'shadowRes'];
+export const STAT_NAMES = { dmg: 'Damage', def: 'Defence', hp: 'Max HP', str: 'Strength', agi: 'Agility', vit: 'Vitality', luk: 'Luck', crit: 'Crit %', xp: 'XP %', coin: 'Coins %', dmgPct: 'Damage %', regen: 'Regen %', skill: 'Skill dmg %', speed: 'Swing speed', fireRes: '🔥 Fire resist %', frostRes: '❄️ Frost resist %', shockRes: '⚡ Lightning resist %', poisonRes: '☠️ Poison resist %', shadowRes: '🌑 Shadow resist %' };
 
 function rng(seed) {
   let s = seed >>> 0 || 1;
@@ -146,6 +148,12 @@ export function makeItem(baseKey, { rarity = 0, ilvl = 1, rand = Math.random, co
     name: `${prefix ? `${prefix} ` : ''}${b.name}`, stats,
   };
   if (b.cloth) item.color = color || CLOTH_COLORS[Math.floor(rand() * CLOTH_COLORS.length)];
+  // magic weapons carry an element: their hits use the element wheel and can inflict its status
+  if (b.slot === 'weapon' && (b.el || (rarity >= 1 && rand() < 0.35))) {
+    const els = Object.keys(WEAPON_EL);
+    item.el = b.el || els[Math.floor(rand() * els.length)];
+    if (!b.unique) item.name += ` ${WEAPON_EL[item.el]}`;
+  }
   if (b.speed) item.speed = b.speed;
   if (b.stack) item.qty = 1;
   return item;
@@ -192,7 +200,7 @@ export function derive(level, attrs, eq, cls = null, buffs = {}) {
   for (const k of ATTR_KEYS) a[k] = (attrs?.[k] || 0) + (g[k] || 0);
   const weapon = eq?.weapon;
   const speed = (weapon?.speed || 1) * (1 + Math.min(0.45, a.agi * 0.025)) * (1 + (P.speedPct || 0) / 100 + (buffs.speed || 0));
-  const dmg = (swordDamage(level) + (g.dmg || 0) + a.str * 2) * (1 + (g.dmgPct || 0) / 100);
+  const dmg = (swordDamage(level) + (g.dmg || 0) + a.str * 2) * (1 + (g.dmgPct || 0) / 100) * (1 - (buffs.curse || 0));
   const maxHp = (maxHpFor(level) + a.vit * 9 + (g.hp || 0)) * (1 + (P.hpPct || 0) / 100);
   const def = (g.def || 0) + (P.def || 0);
   return {
@@ -205,6 +213,8 @@ export function derive(level, attrs, eq, cls = null, buffs = {}) {
     reduction: Math.min(0.85, def / (def + 40) + (buffs.guard || 0)), // fraction of damage blocked
     crit: Math.min(0.9, 0.08 + a.agi * 0.008 + a.luk * 0.012 + (g.crit || 0) / 100 + (P.crit || 0) / 100 + (buffs.crit || 0)),
     skillMult: 1 + ((g.skill || 0) + (P.skillPct || 0)) / 100,
+    res: { fire: Math.min(0.6, (g.fireRes || 0) / 100), frost: Math.min(0.6, (g.frostRes || 0) / 100), shock: Math.min(0.6, (g.shockRes || 0) / 100), poison: Math.min(0.6, (g.poisonRes || 0) / 100), shadow: Math.min(0.6, (g.shadowRes || 0) / 100) },
+    el: eq?.weapon?.el || null,
     regen: 1 + a.vit * 0.06 + (g.regen || 0) / 100,
     xpBonus: (g.xp || 0) / 100,
     coinBonus: a.luk * 0.03 + (g.coin || 0) / 100,

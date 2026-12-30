@@ -100,12 +100,12 @@ export class Audio {
     o.frequency.setValueAtTime(f * 1.25, t);
     o.frequency.exponentialRampToValueAtTime(f, t + 0.03);
     o.frequency.exponentialRampToValueAtTime(f * (vowel ? 1.1 : 0.85), t + 0.07);
-    // a bandpass "mouth" makes it sound more like a voice than a beep
-    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * (vowel ? 3 : 2.2); bp.Q.value = 1.4;
+    // a soft lowpass "mouth" makes it sound like a voice, not a beep
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = f * (vowel ? 5 : 3.5); lp.Q.value = 3;
     const g = c.createGain();
-    this.env(g, t, 0.004, 0.075, 0.09);
-    o.connect(bp).connect(g).connect(this.master);
-    o.start(t); o.stop(t + 0.1);
+    this.env(g, t, 0.006, 0.085, 0.26);
+    o.connect(lp).connect(g).connect(this.master);
+    o.start(t); o.stop(t + 0.12);
   }
 
   play(name, pitch = 1) {

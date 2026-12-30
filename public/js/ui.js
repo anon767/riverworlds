@@ -4,6 +4,11 @@ import { objectIcon, terrainIcon } from './sprites.js';
 import { mountCreator, portrait } from './creator.js';
 import { CLASSES, CLASS_LEVEL } from '/shared/classes.js';
 import { zoneAt } from '/shared/bosses.js';
+import { RUNES, EL_ICON, EL_NAME, WHEEL_TEXT, STATUS } from '/shared/elements.js';
+import { BRANCHES, classNodes, ALL_NODES } from '/shared/tree.js';
+import { ELEMENTS } from '/shared/spells.js';
+export const RUNE_ICONS = { flamebolt: '🔥', flamenova: '💥', inferno: '🌋', iceshard: '🔹', glacial: '🧊', frozenorb: '❄️', chainlight: '⚡', thunder: '⛈️', staticfield: '🌀', venomdart: '🎯', plaguecloud: '☁️', toxicburst: '🧪', shadowbolt: '🌑', souldrain: '🩸', smite: '✨', consecrate: '🕯️', entangle: '🌿', hex: '🔇', terror: '😱', blindinglight: '🌞' };
+const SHAPE_NAME = { bolt: 'Single target', pierce: 'Piercing line', chain: 'Chain', nova: 'Area around you', ground: 'Area over time', storm: 'Area strikes', line: 'Line', orb: 'Moving orb', beam: 'Drain', detonate: 'Detonate', smite: 'Targeted strike', field: '% health area' };
 import { SKILL_ICONS } from './skillfx.js';
 
 const $ = (id) => document.getElementById(id);
@@ -193,26 +198,138 @@ export class UI {
     box.onclick = () => { if (this.onQuestClick) this.onQuestClick(); };
   }
 
-  setSkills(cls, level) {
-    const bar = $('skillbar');
-    bar.textContent = '';
-    this.skillEls = [];
-    if (!cls) { bar.hidden = true; return; }
-    const C = CLASSES[cls];
-    C.skills.forEach((s, i) => {
-      const b = el('button', 'skill');
-      const locked = s.level > level;
-      b.classList.toggle('locked', locked);
-      b.style.setProperty('--c', C.color);
-      b.append(el('span', 'ico', SKILL_ICONS[s.key] || '✦'), el('kbd', '', `${i + 1}`), el('i', 'cd'));
-      if (locked) b.append(el('small', 'lv', `Lv ${s.level}`));
-      b.title = `${s.name} — ${s.text}${locked ? ` (unlocks at level ${s.level})` : ''}`;
-      b.onclick = () => this.onSkill && this.onSkill(i, false);
-      bar.append(b);
-      this.skillEls.push({ b, s });
-    });
-    bar.hidden = false;
+  // ---- hotbar: 8 slots on keys 1–8; drag skills here from the skill tree ----------------
+  barEntry(e, cls) {
+    if (!e) return null;
+    if (e === 'potion') return { icon: '🧪', name: 'Health Potion', text: 'Drink a potion (also R).', color: '#ff5d6c' };
+    if (e.startsWith('c:')) {
+      const C = CLASSES[cls]; const s = C?.skills[+e.slice(2)];
+      if (!s) return null;
+      return { icon: SKILL_ICONS[s.key] || '✦', name: s.name, text: s.text, color: C.color, level: s.level, cd: { key: s.key, cd: s.cd } };
+    }
+    if (e.startsWith('r:')) {
+      const k = e.slice(2), R = RUNES[k];
+      if (!R) return null;
+      return { icon: RUNE_ICONS[k] || EL_ICON[R.el], name: R.name, text: `${EL_ICON[R.el]} ${EL_NAME[R.el]} · ${R.text}`, color: ELEMENTS[R.el].color, cd: { key: `r_${k}`, cd: R.cd } };
+    }
+    return null;
   }
+
+  setBar(bar, cls, level) {
+    this.bar = bar; this.barCls = cls;
+    const el0 = $('skillbar');
+    el0.textContent = '';
+    this.skillEls = [];
+    bar.forEach((e, i) => {
+      const E = this.barEntry(e, cls);
+      const b = el('button', `skill${E ? '' : ' empty'}`);
+      b.style.setProperty('--c', E ? E.color : '#d8c8a8');
+      b.append(el('span', 'ico', E ? E.icon : ''), el('kbd', '', `${i + 1}`), el('i', 'cd'));
+      const locked = E?.level && E.level > level;
+      if (locked) { b.classList.add('locked'); b.append(el('small', 'lv', `Lv ${E.level}`)); }
+      b.title = E ? `${E.name} — ${E.text}\n(drag to move · right-click to clear)` : 'Empty: drag a skill here from the skill tree (T)';
+      b.onclick = () => (E ? this.onBar && this.onBar(i) : this.openTree());
+      b.oncontextmenu = (ev) => { ev.preventDefault(); if (e) { const nb = [...bar]; nb[i] = null; this.onSetBar && this.onSetBar(nb); } };
+      b.draggable = !!E;
+      b.ondragstart = (ev) => { ev.dataTransfer.setData('text/plain', JSON.stringify({ e, from: i })); };
+      b.ondragover = (ev) => { ev.preventDefault(); b.classList.add('drop'); };
+      b.ondragleave = () => b.classList.remove('drop');
+      b.ondrop = (ev) => {
+        ev.preventDefault(); b.classList.remove('drop');
+        let d; try { d = JSON.parse(ev.dataTransfer.getData('text/plain')); } catch { return; }
+        const nb = [...bar];
+        const prevAt = nb.indexOf(d.e);
+        if (d.from != null) nb[d.from] = nb[i];
+        else if (prevAt >= 0) nb[prevAt] = nb[i];
+        nb[i] = d.e;
+        this.onSetBar && this.onSetBar(nb);
+      };
+      el0.append(b);
+      if (E?.cd) this.skillEls.push({ b, s: E.cd });
+    });
+    el0.hidden = false;
+  }
+
+  // ---- skill tree -------------------------------------------------------------------------
+  openTree(shop = false) {
+    const g = this.game;
+    if (!g) return;
+    const tree = g.tree || {}, sp = g.sp || 0, lvl = this.level || 1;
+    const wrap = el('div', 'skilltree');
+    const head = el('div', 'treehead');
+    head.append(el('div', 'sp', `${sp} skill point${sp === 1 ? '' : 's'}`), el('div', 'tip', 'You get 1 point per level. Click to learn, drag skills onto your hotbar (keys 1–8).'));
+    const wheel = el('div', 'wheel');
+    for (const t of WHEEL_TEXT) wheel.append(el('span', '', t));
+    head.append(wheel);
+    if (shop) {
+      const cost = 25 * lvl;
+      const rb = el('button', 'ghost', `Reset tree (${cost} 🪙)`);
+      rb.onclick = () => { if (rb.dataset.sure) this.onResetTree && this.onResetTree(); else { rb.dataset.sure = 1; rb.textContent = 'Really reset? Click again'; } };
+      head.append(el('div', 'tip', 'Ysolde: “Runes remember what you teach them. I can make them forget, for a price.”'), rb);
+    }
+    wrap.append(head);
+    const cols = el('div', 'treecols');
+    const column = (title, color, nodes, isClass) => {
+      const c = el('div', 'tcol');
+      const h = el('h3', '', title); h.style.color = color;
+      c.append(h);
+      nodes.forEach((n) => {
+        const r = tree[n.id] || 0;
+        const prevOk = !n.prev || (tree[n.prev] || 0) > 0;
+        const avail = sp > 0 && r < n.max && lvl >= n.level && prevOk;
+        const node = el('button', `tnode ${n.kind}${r ? ' has' : ''}${avail ? ' avail' : ''}${lvl < n.level ? ' locked' : ''}`);
+        node.style.setProperty('--c', color);
+        const icon = n.kind === 'rune' ? RUNE_ICONS[n.rune] : n.kind === 'class' ? SKILL_ICONS[CLASSES[g.cls]?.skills[n.skill]?.key] : n.icon;
+        node.append(el('span', 'ico', icon || '✦'), el('b', '', n.name), el('small', '', n.kind === 'class' ? `Rank ${r}/${n.max}` : n.max > 1 ? `${r}/${n.max}` : r ? 'Learned' : `Lv ${n.level}`));
+        node.title = `${n.name}${n.kind === 'rune' ? ` (${SHAPE_NAME[RUNES[n.rune].shape]}, ${RUNES[n.rune].cd}s)` : ''}\n${n.text}\nNeeds level ${n.level}${n.prev ? ` and ${ALL_NODES[n.prev].name}` : ''}.`;
+        node.onclick = () => this.onLearnNode && this.onLearnNode(n.id);
+        // active skills can be dragged to the hotbar
+        const entry = n.kind === 'rune' && r ? `r:${n.rune}` : n.kind === 'class' && lvl >= n.level ? `c:${n.skill}` : null;
+        if (entry) { node.draggable = true; node.ondragstart = (ev) => ev.dataTransfer.setData('text/plain', JSON.stringify({ e: entry })); node.classList.add('drag'); }
+        c.append(node);
+      });
+      return c;
+    };
+    if (g.cls) { const C = CLASSES[g.cls]; cols.append(column(`${C.icon} ${C.name}`, C.color, classNodes(g.cls), true)); }
+    for (const [br, list] of Object.entries(BRANCHES)) cols.append(column(`${EL_ICON[br]} ${EL_NAME[br]}`, ELEMENTS[br].color, list.map((n, i) => ({ ...n, prev: i ? list[i - 1].id : null }))));
+    wrap.append(cols);
+    this.openModal('tree', [el('h2', '', shop ? '📖 Ysolde the Runesmith' : '📖 Skill tree'), wrap]);
+    $('modal-root').querySelector('.card').classList.add('wide', 'treecard');
+    this.treeShop = shop;
+  }
+
+  setStatus(st) {
+    const box = $('status');
+    box.textContent = '';
+    const keys = ['burn', 'poison', 'chill', 'shock', 'curse', 'root', 'freeze', 'silence'];
+    this.pst = st;
+    for (const k of keys) {
+      if (!st[k]) continue;
+      const S = STATUS[k];
+      const d = el('div', `sti ${k}`);
+      d.append(el('span', '', S.icon), el('b', '', `${Math.ceil(st[k] / 1000)}`));
+      if (k === 'poison' && st.stacks > 1) d.append(el('i', '', `×${st.stacks}`));
+      d.title = `${S.name}: ${S.text}`;
+      box.append(d);
+    }
+    box.hidden = !box.children.length;
+    // count down locally
+    clearInterval(this.stT);
+    if (box.children.length) this.stT = setInterval(() => {
+      let any = false;
+      for (const k of keys) if (st[k]) { st[k] -= 250; if (st[k] <= 0) delete st[k]; else any = true; }
+      if (!any) { clearInterval(this.stT); box.hidden = true; return; }
+      this.setStatusQuiet(st);
+    }, 250);
+  }
+
+  setStatusQuiet(st) {
+    for (const d of $('status').children) {
+      const k = d.classList[1];
+      if (!st[k]) d.remove(); else d.querySelector('b').textContent = `${Math.ceil(st[k] / 1000)}`;
+    }
+  }
+
 
   tickSkills(cds) {
     if (!this.skillEls) return;
@@ -294,11 +411,13 @@ export class UI {
       let k = 0;
       const tick = () => {
         if (this.modal !== 'dialog') return;
-        k += 2;
+        k += 1;
         p.textContent = text.slice(0, k);
         const ch = text[k - 1];
-        if (voice && this.onBlip && ch && /[a-z]/i.test(ch) && k % 4 === 0) this.onBlip(ch, voice);
-        if (k < text.length) setTimeout(tick, 16); else setTimeout(next, 220);
+        // one blip per syllable-ish, never faster than every 75 ms
+        const tnow = performance.now();
+        if (voice && this.onBlip && ch && /[a-z]/i.test(ch) && (!/[a-z]/i.test(text[k - 2] || '') || k % 3 === 0) && tnow - (this.lastBlip || 0) > 75) { this.lastBlip = tnow; this.onBlip(ch, voice); }
+        if (k < text.length) setTimeout(tick, /[.,!?…]/.test(ch) ? 120 : 26); else setTimeout(next, 260);
       };
       tick();
     };

@@ -347,3 +347,34 @@ body.has-guest-cta #guest-cta { top: calc(max(12px, env(safe-area-inset-top)) + 
 .brow.alive { border-color: #ff6a6a; background: #fff0ee; }
 .brow .bico { font-size: 24px; } .brow .bi { flex: 1; } .brow .bi b { display: block; } .brow .bi small { color: #8a7a68; font-weight: 700; }
 .brow .bst { font-weight: 800; font-size: 12px; color: #8a5a10; }
+
+/* ---- hotbar, skill tree, statuses ---- */
+#skillbar .skill.empty { background: rgba(255,248,234,.55); border-style: dashed; }
+#skillbar .skill.drop { transform: scale(1.12); box-shadow: 0 0 0 4px var(--gold); }
+#skillbar .skill[draggable=true] { cursor: grab; }
+#status { left: max(12px, env(safe-area-inset-left)); top: calc(max(12px, env(safe-area-inset-top)) + 128px); display: flex; gap: 4px; pointer-events: auto; }
+#status .sti { position: relative; width: 34px; height: 34px; border: 3px solid var(--outline); border-radius: 9px; background: #fff8ea; display: grid; place-items: center; font-size: 16px; box-shadow: 0 3px 0 rgba(62,39,49,.5); }
+#status .sti b { position: absolute; right: -4px; bottom: -6px; font: 800 10px var(--ui); background: var(--outline); color: #fff; border-radius: 6px; padding: 0 3px; }
+#status .sti i { position: absolute; left: -4px; top: -7px; font: 800 9px var(--ui); font-style: normal; background: #2a8a36; color: #fff; border-radius: 6px; padding: 0 3px; }
+#status .sti.burn { background: #ffe0c8; } #status .sti.chill, #status .sti.freeze { background: #dff6ff; } #status .sti.poison { background: #e4ffd8; }
+#status .sti.root { background: #e8ffd0; } #status .sti.silence, #status .sti.curse { background: #efe0ff; } #status .sti.shock { background: #fffbd0; }
+.treecard { width: min(1180px, 100%) !important; }
+.treehead { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-bottom: 8px; }
+.treehead .sp { font: 700 20px var(--pixel); background: var(--gold); border: 3px solid var(--outline); border-radius: 10px; padding: 2px 10px; }
+.wheel { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; font-weight: 800; color: #6a5a4a; }
+.wheel small { flex-basis: 100%; font-weight: 600; color: #9a8a78; }
+.treecols { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; max-height: 62vh; overflow-y: auto; }
+.tcol { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.tcol h3 { margin: 0; font: 700 16px var(--pixel); text-align: center; }
+.tnode { position: relative; display: grid; grid-template-columns: 30px 1fr; grid-template-rows: auto auto; align-items: center; text-align: left; gap: 0 6px; border: 3px solid #d8c8a8; border-radius: 10px; background: #f3ead8; padding: 5px 7px; min-height: 52px; }
+.tnode .ico { grid-row: span 2; font-size: 22px; text-align: center; filter: grayscale(.8); }
+.tnode b { font-size: 12px; line-height: 1.1; } .tnode small { font-size: 10px; font-weight: 800; color: #9a8a78; }
+.tnode.passive { border-radius: 22px; }
+.tnode.has { border-color: var(--c); background: #fffaf0; box-shadow: 0 0 0 2px var(--c) inset; }
+.tnode.has .ico, .tnode.avail .ico { filter: none; }
+.tnode.avail { border-color: var(--c); animation: pulse .9s infinite alternate; cursor: pointer; }
+.tnode.locked { opacity: .5; }
+.tnode.drag { cursor: grab; }
+.tnode:not(:last-child)::after { content: ''; position: absolute; left: 50%; bottom: -9px; width: 3px; height: 9px; background: #d8c8a8; }
+@media (max-width: 700px) { #status { top: 150px; } }
+.tcol h3 { text-shadow: 0 1px 0 #3e2731, 0 0 2px #3e2731; }

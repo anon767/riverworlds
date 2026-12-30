@@ -3,6 +3,7 @@ import { drawCharacter } from './sprites.js';
 // questionnaire, item icons and tooltips.
 import { WARDROBE_ITEMS, PALETTES } from '/shared/catalog.js';
 import { CLASSES } from '/shared/classes.js';
+import { EL_ICON, EL_NAME, STATUS, EL_STATUS } from '/shared/elements.js';
 import { BASES, RARITIES, SLOTS, SLOT_NAMES, STAT_NAMES, ATTRS, ATTR_KEYS, ORIGIN, originResult, itemValue } from '/shared/items.js';
 import { loadImage } from './sprites.js';
 
@@ -48,6 +49,10 @@ function drawTrinket(g, b, it) {
     g.strokeStyle = '#3e2731'; g.lineWidth = 3;
     g.fillStyle = gem; g.beginPath(); g.ellipse(0, 7, 7, 9, 0, 0, Math.PI * 2); g.fill(); g.stroke();
     g.fillStyle = 'rgba(255,255,255,0.6)'; g.fillRect(-3, 2, 3, 4);
+  } else if (b.icon === 'rune') {
+    const col = { fire: '#ff8a3c', frost: '#7fe7ff', shock: '#fff27a', poison: '#7cff5a', shadow: '#a55aff', holy: '#ffd23f' }[it?.el] || '#c8b8ff';
+    g.fillStyle = '#7a7088'; g.beginPath(); g.moveTo(-9, -13); g.lineTo(10, -11); g.lineTo(12, 12); g.lineTo(-11, 13); g.closePath(); g.fill(); g.stroke();
+    g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.moveTo(-3, -7); g.lineTo(4, 0); g.lineTo(-3, 7); g.moveTo(3, -7); g.lineTo(3, 7); g.stroke();
   } else if (b.icon === 'potion') {
     g.fillStyle = gem; g.beginPath(); g.arc(0, 5, 10, 0, Math.PI * 2); g.fill(); g.stroke();
     g.fillStyle = '#d8d8e8'; g.fillRect(-4, -12, 8, 8); g.strokeRect(-4, -12, 8, 8);
@@ -72,7 +77,7 @@ function drawTrinket(g, b, it) {
 }
 
 export function itemIcon(it) {
-  const key = `${it.base}|${it.color || ''}`;
+  const key = `${it.base}|${it.color || ''}|${it.el || ''}`;
   const c = document.createElement('canvas');
   c.width = c.height = 40;
   c.className = 'pix';
@@ -139,6 +144,8 @@ function itemCard(it, { price, sell, level, cls } = {}) {
   head.append(t);
   card.append(head);
   for (const l of statLines(it)) card.append(el('div', 'is', l));
+  if (it.el) { const e2 = el('div', 'is', `${EL_ICON[it.el]} ${EL_NAME[it.el]} damage · can inflict ${STATUS[EL_STATUS[it.el]]?.name || 'holy wrath'}`); e2.style.color = '#8a36cf'; card.append(e2); }
+  if (it.base === 'rune') card.append(el('div', 'is', 'Use: +1 skill point'));
   if (it.req > 1) { const r = el('div', `ir${level && it.req > level ? ' bad' : ''}`, `Requires level ${it.req}`); card.append(r); }
   const cr = BASES[it.base].cls;
   if (cr) card.append(el('div', `ir${cls !== undefined && cls !== cr ? ' bad' : ''}`, `${CLASSES[cr].icon} ${CLASSES[cr].name} only`));
@@ -182,7 +189,7 @@ export class RPG {
       col1.append(r, el('small', 'ad', ATTRS[k].desc));
     }
     col1.append(el('h3', '', 'Stats'));
-    const stats = [['Damage', d.damage], ['Swings / s', (1000 / d.cooldown).toFixed(2)], ['Max HP', d.maxHp], ['Defence', `${d.def} (−${Math.round(d.reduction * 100)}%)`], ['Crit', `${Math.round(d.crit * 100)}%`], ['XP bonus', `+${Math.round(d.xpBonus * 100)}%`], ['Coin bonus', `+${Math.round(d.coinBonus * 100)}%`], ...(inv.cls ? [['Skill damage', `+${Math.round((d.skillMult - 1) * 100)}%`]] : [])];
+    const stats = [['Damage', d.damage], ['Swings / s', (1000 / d.cooldown).toFixed(2)], ['Max HP', d.maxHp], ['Defence', `${d.def} (−${Math.round(d.reduction * 100)}%)`], ['Crit', `${Math.round(d.crit * 100)}%`], ['XP bonus', `+${Math.round(d.xpBonus * 100)}%`], ['Coin bonus', `+${Math.round(d.coinBonus * 100)}%`], ...(inv.cls ? [['Skill damage', `+${Math.round((d.skillMult - 1) * 100)}%`]] : []), ...(d.el ? [['Weapon element', `${EL_ICON[d.el]} ${EL_NAME[d.el]}`]] : []), ...Object.entries(d.res || {}).filter(([, v]) => v > 0).map(([k, v]) => [`${EL_ICON[k]} ${EL_NAME[k]} resist`, `${Math.round(v * 100)}%`])];
     for (const [k, v] of stats) { const r = el('div', 'stat'); r.append(el('span', '', k), el('b', '', `${v}`)); col1.append(r); }
     // equipment
     const col2 = el('div', 'cs-col');

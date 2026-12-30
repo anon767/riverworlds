@@ -26,16 +26,19 @@ export const SPELLS = {
   frostbolt: { name: 'Frostbolt', el: 'frost', mech: 'proj', kind: 'ice', speed: 250, mult: 1.1, cast: 0.5, cd: 2.8, range: 230 },
   frostnova: { name: 'Frost Nova', el: 'frost', mech: 'nova', n: 12, kind: 'ice', speed: 180, mult: 0.8, cast: 0.7, cd: 6, range: 170 },
   icespikes: { name: 'Ice Spikes', el: 'frost', mech: 'line', n: 7, step: 34, r: 28, delay: 0.55, mult: 1.4, cast: 0.6, cd: 6, range: 230 },
+  frostprison: { name: 'Frost Prison', el: 'frost', mech: 'slam', r: 50, delay: 0.9, mult: 0.8, status: { freeze: 1.6 }, cast: 0.6, cd: 9, range: 240 },
   blizzard: { name: 'Blizzard', el: 'frost', mech: 'rain', n: 6, r: 46, delay: 1.2, mult: 1, cast: 1, cd: 9, range: 260 },
   // lightning
   chain: { name: 'Chain Lightning', el: 'shock', mech: 'chain', r: 46, delay: 0.55, mult: 1.3, bounces: 2, cast: 0.4, cd: 4.5, range: 250 },
   lightning: { name: 'Lightning Strike', el: 'shock', mech: 'strike', r: 54, delay: 0.75, mult: 1.6, fall: 'bolt', cast: 0.5, cd: 5, range: 260 },
   sparks: { name: 'Charged Sparks', el: 'shock', mech: 'volley', n: 4, kind: 'spark', speed: 150, spread: 1.4, mult: 0.8, life: 3, cast: 0.5, cd: 4, range: 240 },
   // poison
+  vines: { name: 'Grasping Vines', el: 'poison', mech: 'rain', n: 3, r: 46, delay: 1.0, mult: 0.6, status: { root: 2.2 }, cast: 0.6, cd: 8, range: 240 },
   poisonpool: { name: 'Plague Pool', el: 'poison', mech: 'pool', r: 66, delay: 0.6, dur: 5, mult: 0.35, cast: 0.6, cd: 7, range: 230 },
   poisonnova: { name: 'Poison Nova', el: 'poison', mech: 'nova', n: 10, kind: 'poison', speed: 160, mult: 0.7, cast: 0.6, cd: 6, range: 160 },
   // shadow / blood
   shadowbolt: { name: 'Shadow Volley', el: 'shadow', mech: 'volley', n: 3, kind: 'shadow', speed: 230, spread: 0.45, mult: 0.9, cast: 0.5, cd: 3.6, range: 240 },
+  hex: { name: 'Hex', el: 'shadow', mech: 'proj', kind: 'shadow', speed: 240, mult: 0.7, status: { silence: 3 }, cast: 0.5, cd: 7, range: 240 },
   lifedrain: { name: 'Life Drain', el: 'blood', mech: 'beam', r: 46, delay: 0.8, mult: 1.4, heal: 1, cast: 0.3, cd: 6, range: 210 },
   bloodnova: { name: 'Blood Nova', el: 'blood', mech: 'ring', r: 115, delay: 0.9, mult: 1.5, cast: 0.5, cd: 7, range: 95 },
   quake: { name: 'Ground Slam', el: 'earth', mech: 'ring', r: 105, delay: 0.85, mult: 1.6, cast: 0.5, cd: 7, range: 85 },
@@ -59,10 +62,10 @@ export const CHAMPS = [
   { key: 'vampiric', name: 'Vampiric', drain: 0.6, aura: 'blood', spells: ['lifedrain'] },
   { key: 'explosive', name: 'Explosive', aura: 'fire', spells: ['fireball'] },
   { key: 'fiery', name: 'Fire Enchanted', aura: 'fire', spells: ['firebolt', 'firepool', 'meteor'] },
-  { key: 'frozen', name: 'Frozen', aura: 'frost', spells: ['frostnova', 'icespikes'] },
+  { key: 'frozen', name: 'Frozen', aura: 'frost', spells: ['frostnova', 'icespikes', 'frostprison'] },
   { key: 'shocking', name: 'Lightning Enchanted', aura: 'shock', spells: ['chain', 'sparks', 'lightning'] },
-  { key: 'venomous', name: 'Venomous', aura: 'poison', spells: ['poisonpool', 'poisonnova'] },
+  { key: 'venomous', name: 'Venomous', aura: 'poison', spells: ['poisonpool', 'poisonnova', 'vines'] },
   { key: 'summoner', name: 'Summoner', aura: 'shadow', spells: ['callpack', 'raise'] },
-  { key: 'teleporter', name: 'Teleporting', aura: 'arcane', spells: ['blink', 'shadowbolt'] },
+  { key: 'teleporter', name: 'Teleporting', aura: 'arcane', spells: ['blink', 'shadowbolt', 'hex'] },
   { key: 'holy', name: 'Blessed', aura: 'holy', spells: ['heal', 'shield'] },
 ];

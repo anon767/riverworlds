@@ -5,9 +5,11 @@ import { derive, originResult, ATTR_KEYS, BASES, makeItem, randomBase } from '..
 import { loadInv, starterKit, addItem, takeFromBag, equip, unequip, sellPrice, lookFromGear, rollLoot, shopStock } from './inventory.js';
 import { Merchants, SHOP_WINDOW } from './merchants.js';
 import { Quests } from './quests.js';
-import { Skills } from './skills.js';
+import { Skills, treeOpts, masteryMult } from './skills.js';
 import { Bosses } from './bosses.js';
 import { CHAMPS } from '../shared/spells.js';
+import { RUNES, EL_STATUS } from '../shared/elements.js';
+import { ALL_NODES, canLearn, rank } from '../shared/tree.js';
 import { BOSSES } from '../shared/bosses.js';
 import { CLASSES, CLASS_LEVEL } from '../shared/classes.js';
 import { BUILD_LEVEL, QUEST_NPCS } from '../shared/quests.js';
@@ -18,6 +20,10 @@ import { Creeps } from './creeps.js';
 import { ALL_QUESTS } from '../shared/quests.js';
 const ALL_STEPS_VISIT = (a) => ALL_QUESTS[a.id]?.steps[a.step]?.t === 'visit';
 const PARTY_MAX = 5;
+const BOOT_ID = Date.now().toString(36); // changes on every deploy
+const CREEP_KINDS_LIST = Object.keys(CREEPS);
+const RUNESMITH = { id: 300, key: 'ysolde', kind: 'runes', name: 'Ysolde the Runesmith', x: 4 * 32 + 16, y: 2 * 32 + 16, face: 0,
+  look: { bt: 'female', skin: 'bronze', head: 'human_f', hair: 'bob', hairColor: 'platinum', hat: 'hood', hatColor: 'purple', torso: 'cardigan', torsoColor: 'purple', legs: 'skirt', legsColor: 'black', feet: 'boots', feetColor: 'black', weapon: null } };
 const SHARE_RANGE = 30 * TILE;
 export const PVP_LEVEL = 5;
 const REF_LEVEL = 5; // friend must reach this level before the inviter is rewarded
@@ -60,6 +66,7 @@ export class Game {
     this.merchants = new Merchants(world, (tx, ty) => this.isSafe(tx, ty), (m) => this.system(m));
     this.quests = new Quests(world);
     this.skills = new Skills(this);
+    { const pos = world.findOpen(4, 2); RUNESMITH.x = pos.x; RUNESMITH.y = pos.y; }
     this.bosses = new Bosses(this);
   }
 
@@ -82,6 +89,7 @@ export class Game {
   // ---- stats, gear, inventory -------------------------------------------------
   recompute(p) {
     p.der = derive(p.prog.level, p.prog.attrs, p.inv.eq, p.prog.cls, this.skills.buffs(p));
+    p.der.reduction = Math.min(0.85, p.der.reduction + 0.05 * rank(p.prog, 'divineshield'));
     const frac = p.maxHp ? p.hp / p.maxHp : 1;
     p.maxHp = p.der.maxHp;
     p.hp = Math.min(p.maxHp, Math.max(1, Math.round(p.maxHp * frac)));
@@ -91,7 +99,7 @@ export class Game {
   }
 
   sendInv(p) {
-    this.send(p, { t: 'inv', coins: p.inv.coins, bag: p.inv.bag, eq: p.inv.eq, attrs: p.prog.attrs, points: p.prog.points || 0, der: p.der, origin: !!p.prog.origin, cls: p.prog.cls || null, level: p.prog.level, bossKills: p.prog.bossKills || {} });
+    this.send(p, { t: 'inv', coins: p.inv.coins, bag: p.inv.bag, eq: p.inv.eq, attrs: p.prog.attrs, points: p.prog.points || 0, der: p.der, origin: !!p.prog.origin, cls: p.prog.cls || null, level: p.prog.level, bossKills: p.prog.bossKills || {}, runes: p.prog.runes || [], tree: p.prog.tree, sp: p.prog.sp, bar: p.prog.bar });
   }
 
   gearChanged(p) { this.recompute(p); this.sendInv(p); this.stats(p); }
@@ -113,7 +121,63 @@ export class Game {
     this.send(p, { t: 'stats', hp: Math.round(p.hp), maxHp: p.maxHp, level: pr.level, xp: pr.xp, next: xpForLevel(pr.level), dead: p.dead, respawn: p.dead ? Math.max(0, p.respawnAt - Date.now()) : 0 });
   }
 
-  npcList() { return [...this.merchants.list(), ...this.quests.npcs()]; }
+  npcList() { return [...this.merchants.list(), ...this.quests.npcs(), RUNESMITH]; }
+
+  dropRune(p, maxLevel, at) {
+    const pool = Object.entries(RUNES).filter(([, r]) => r.level <= maxLevel);
+    if (!pool.length) return;
+    const [k, R] = pool[Math.floor(Math.random() * pool.length)];
+    const it = makeItem('rune', { rarity: R.level >= 15 ? 3 : R.level >= 8 ? 2 : 1, ilvl: R.level });
+    it.rune = k; it.el = R.el; it.name = 'Rune of Insight'; it.req = 1;
+    this.giveItem(p, it, 'a glowing rune');
+    this.creeps.fx.push({ t: 'lootbeam', x: Math.round(at.x), y: Math.round(at.y), r: 3 });
+  }
+
+  // put an entry in the first free hotbar slot
+  barAdd(p, e) {
+    const bar = (p.prog.bar ||= [null, null, null, null, null, null, null, 'potion']);
+    if (bar.includes(e)) return;
+    const i = bar.indexOf(null);
+    if (i >= 0) bar[i] = e;
+  }
+
+  // migrate old progress: skill points, tree, hotbar
+  ensureTree(p) {
+    const pr = p.prog;
+    pr.runes ||= [];
+    if (pr.sp == null) {
+      pr.tree = {};
+      for (const r of pr.runes) if (ALL_NODES[r]) pr.tree[r] = 1; // runes bought before the tree are kept, free
+      pr.sp = Math.max(0, pr.level - 1);
+    }
+    pr.tree ||= {};
+    if (!pr.bar) { pr.bar = [null, null, null, null, null, null, null, 'potion']; if (pr.cls) for (let i = 0; i < 4; i++) this.barAdd(p, `c:${i}`); for (const r of pr.runes) this.barAdd(p, `r:${r}`); }
+    delete pr.rslots;
+  }
+
+  sendStatus(p) {
+    const now = Date.now(), st = p.st || {};
+    const out = {};
+    if (st.burn?.until > now) out.burn = st.burn.until - now;
+    if (st.poison?.until > now) { out.poison = st.poison.until - now; out.stacks = st.poison.stacks; }
+    for (const k of ['chill', 'shock', 'curse', 'root', 'freeze', 'silence']) if (st[k] > now) out[k] = st[k] - now;
+    this.send(p, { t: 'pst', st: out });
+  }
+
+  // player burning/poison ticks + status expiry
+  stepPlayerStatus(now) {
+    if (this.tick % 15) return;
+    for (const p of this.players.values()) {
+      const st = p.st;
+      if (!st || p.dead) continue;
+      let dmg = 0, changed = false;
+      if (st.burn) { if (st.burn.until > now) dmg += st.burn.dps * 0.5; else { delete st.burn; changed = true; } }
+      if (st.poison) { if (st.poison.until > now) dmg += st.poison.per * st.poison.stacks * 0.5; else { delete st.poison; changed = true; } }
+      for (const k of ['chill', 'shock', 'curse', 'root', 'freeze', 'silence']) if (st[k] && st[k] <= now) { delete st[k]; changed = true; if (k === 'chill' || k === 'curse') this.recompute(p); }
+      if (dmg > 0 && !this.playerSafe(p)) this.hurt(p, dmg, { name: st.burn ? 'burning' : 'poison', dot: true });
+      if (changed) this.sendStatus(p);
+    }
+  }
 
   giveXp(p, amount, reason, at = null, extra = {}) {
     if (!amount) return;
@@ -252,10 +316,28 @@ export class Game {
   hurt(p, dmg, source) {
     if (p.dead || this.playerSafe(p)) return;
     if (p.god) return;
+    const now = Date.now();
+    const el = source.el;
+    p.st ||= {};
+    if (el && p.der?.res?.[el]) dmg *= 1 - p.der.res[el];
+    if (p.st.shock > now) dmg *= 1.25;
     dmg = Math.max(1, Math.round(dmg * (1 - (p.der?.reduction || 0))));
+    // elemental hits leave a status behind (damage over time ticks don't)
+    const sk = !source.dot && EL_STATUS[el];
+    if (sk) {
+      if (sk === 'burn') p.st.burn = { until: now + 3000, dps: Math.max(p.st.burn?.until > now ? p.st.burn.dps : 0, dmg * 0.12) };
+      else if (sk === 'poison') { const s0 = p.st.poison?.until > now ? p.st.poison.stacks : 0; p.st.poison = { stacks: Math.min(5, s0 + 1), until: now + 4000, per: Math.max(p.st.poison?.per || 0, dmg * 0.06) }; }
+      else p.st[sk] = now + (sk === 'chill' ? 3000 : 4000);
+      if (sk === 'chill' || sk === 'curse') this.recompute(p);
+      this.sendStatus(p);
+    }
+    if (source.status) {
+      for (const [k, secs] of Object.entries(source.status)) p.st[k] = Math.max(p.st[k] || 0, now + secs * 1000 * (1 - (p.der?.res?.[el] || 0)));
+      this.sendStatus(p);
+    }
     p.hp = Math.max(0, p.hp - dmg);
     p.hurtAt = Date.now();
-    this.send(p, { t: 'hurt', dmg, src: source.name });
+    this.send(p, { t: 'hurt', dmg, src: source.name, el });
     this.broadcastNear(p, { t: 'phit', id: p.id, a: dmg });
     if (p.hp <= 0) this.knockOut(p, source);
     this.stats(p);
@@ -282,12 +364,14 @@ export class Game {
 
   onSlash(p, face) {
     const now = Date.now();
-    if (p.dead || !p.look.weapon || now - p.slashAt < p.der.cooldown - 40) return;
+    if (p.dead || !p.look.weapon || now - p.slashAt < p.der.cooldown - 40 || p.st?.freeze > now) return;
     p.slashAt = now;
     if (Number.isInteger(face) && face >= 0 && face < 4) p.s.face = face;
     this.broadcastNear(p, { t: 'act', id: p.id, a: 'slash', f: p.s.face });
     const dmg = p.der.damage;
-    this.creepHits(p, this.creeps.slash(p, p.s.face, dmg, now, p.der.crit));
+    const el = p.der.el;
+    const proc = el && Math.random() < 0.3 ? { fire: { burn: 0.4 }, frost: { chill: 1.5 }, shock: { shock: 2 }, poison: { poison: 1 }, shadow: { curse: 3 }, holy: {} }[el] : {};
+    this.creepHits(p, this.creeps.slash(p, p.s.face, dmg * (el ? masteryMult(p, el) : 1), now, p.der.crit, treeOpts(p, el, { el, ...proc })));
     this.pvpSlash(p, dmg, now);
   }
 
@@ -299,8 +383,18 @@ export class Game {
       if (c) c.target = p.id;
       if (h.ref?.contrib) h.ref.contrib.set(p.id, (h.ref.contrib.get(p.id) || 0) + h.amount);
       if (h.killed && CREEPS[h.kind]?.worldBoss) { this.bosses.killed(h); continue; }
+      if (h.killed) {
+        const sh = rank(p.prog, 'soulharvest');
+        if (sh && !p.dead) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.02 * sh); this.stats(p); }
+        if (rank(p.prog, 'pyroclasm') && h.ref?.st?.burn?.until > Date.now() && !h.pyro) {
+          this.creeps.fx.push({ t: 'boom', id: 0, x: Math.round(h.x), y: Math.round(h.y), shape: 'circle', r: 80, col: 'fire' });
+          const more = this.creeps.area(h.x, h.y, 80, p.der.damage * 0.8, Date.now(), 0, { el: 'fire', burn: 0.3, pid: p.id });
+          for (const m of more) m.pyro = true;
+          hits.push(...more);
+        }
+      }
       if (h.killed) this.creeps.fx.push({ t: 'die', x: Math.round(h.x), y: Math.round(h.y), k: h.kind, e: h.elite ? 1 : 0, m: h.mod ? CHAMPS.findIndex((x) => x.key === h.mod) + 1 : 0, big: CREEPS[h.kind]?.spawner ? 1 : 0 });
-      this.broadcastNear(p, { t: 'hit', id: h.id, a: h.amount, c: h.crit ? 1 : 0, k: h.killed ? 1 : 0, x: h.x, y: h.y, by: p.id, e: h.elite ? 1 : 0 });
+      this.broadcastNear(p, { t: 'hit', id: h.id, a: h.amount, c: h.crit ? 1 : 0, k: h.killed ? 1 : 0, x: h.x, y: h.y, by: p.id, e: h.elite ? 1 : 0, ef: h.ef || 0, el: h.el || h.dot || null, dot: h.dot ? 1 : 0 });
       if (!h.killed) continue;
       const { combo, mult } = this.progress.onKill(p, h.kind);
       const members = this.partyMembers(p).filter((q) => !q.dead && Math.hypot(q.s.x - p.s.x, q.s.y - p.s.y) < SHARE_RANGE);
@@ -313,6 +407,7 @@ export class Game {
       this.send(p, { t: 'coins', n: loot.coins, x: h.x, y: h.y, total: p.inv.coins });
       if (loot.item) this.giveItem(p, loot.item, h.elite ? `from a golden ${CREEPS[h.kind]?.name || h.kind}` : `from a ${CREEPS[h.kind]?.name || h.kind}`);
       if (loot.item && loot.item.rarity >= 2) this.creeps.fx.push({ t: 'lootbeam', x: Math.round(h.x), y: Math.round(h.y), r: loot.item.rarity });
+      if (h.elite && Math.random() < 0.1) this.dropRune(p, h.level + 2, h);
       this.bountyEvent(p, 'kill', { kind: h.kind, night, elite: h.elite, level: h.level });
       this.quests.event(p, 'kill', { kind: h.kind, night, elite: h.elite, boss: !!CREEPS[h.kind]?.boss, x: h.x, y: h.y }, this);
       if (loot.item) this.sendInv(p);
@@ -337,6 +432,7 @@ export class Game {
     const ub = Object.entries(BASES).find(([, x]) => x.unique === k)?.[0];
     if (ub && (first || Math.random() < 0.25)) this.giveItem(p, makeItem(ub, { rarity: 4, ilvl: b.level }), `from ${b.short}`);
     if (first && b.title) { pr.title = b.title; this.rosterDirty = true; }
+    if (Math.random() < 0.4) this.dropRune(p, b.level + 3, h);
     this.send(p, { t: 'bossDone', name: b.name, first, title: first ? b.title : null, final: !!b.final });
     this.bountyEvent(p, 'kill', { kind: k, night: this.isNight(), elite: true, level: b.level, boss: true });
     this.quests.event(p, 'kill', { kind: k, night: this.isNight(), elite: true, boss: true, worldBoss: true, x: h.x, y: h.y }, this);
@@ -421,6 +517,7 @@ export class Game {
     };
     conn.player = p;
     this.players.set(user.id, p);
+    this.ensureTree(p);
     if (!prog.kit) {
       // first visit: the outfit picked in the creator becomes your starter kit
       prog.kit = true;
@@ -430,7 +527,7 @@ export class Game {
     this.recompute(p);
     p.hp = p.maxHp;
     this.send(p, {
-      t: 'welcome', id: p.id, name: p.name, guest: !!user.guest, admin: !!user.admin, look,
+      t: 'welcome', id: p.id, name: p.name, guest: !!user.guest, admin: !!user.admin, look, v: BOOT_ID, kinds: CREEP_KINDS_LIST,
       x: p.s.x, y: p.s.y, tick: this.tick, tickRate: TICK_RATE, classic: this.classic,
       day: { len: DAY_MS, phase: ((Date.now() - this.epoch) % DAY_MS) / DAY_MS },
       claims: this.world.claimsList(),
@@ -531,6 +628,7 @@ export class Game {
         const b = BASES[it.base];
         if (b.heal) { if (p.hp >= p.maxHp) return this.send(p, { t: 'toast', m: 'Already at full health.' }); p.hp = Math.min(p.maxHp, p.hp + p.maxHp * b.heal); }
         if (b.buff === 'xp') { p.tonicUntil = Date.now() + 10 * 60000; this.send(p, { t: 'toast', m: 'XP Tonic: +25% XP for 10 minutes!' }); }
+        if (it.base === 'rune') { p.prog.sp = (p.prog.sp || 0) + 1; this.send(p, { t: 'toast', m: 'The rune dissolves into light: +1 skill point! (T to open the skill tree)' }); this.send(p, { t: 'used', base: 'rune' }); }
         if ((it.qty || 1) > 1) it.qty--; else takeFromBag(p.inv, it.uid);
         this.send(p, { t: 'used', base: it.base });
         this.sendInv(p);
@@ -598,12 +696,43 @@ export class Game {
       }
       case 'leaveParty': return this.leaveParty(p);
       case 'skill': return this.skills.use(p, msg.i | 0, msg.x, msg.y);
+      case 'rune': return this.skills.useRune(p, String(msg.k || ''), msg.x, msg.y);
+      case 'learnNode': {
+        const err = canLearn(p.prog, msg.id);
+        if (err) return this.send(p, { t: 'toast', m: err, bad: true });
+        const n = ALL_NODES[msg.id];
+        p.prog.sp--;
+        p.prog.tree[msg.id] = (p.prog.tree[msg.id] || 0) + 1;
+        if (n.kind === 'rune' && !p.prog.runes.includes(n.rune)) { p.prog.runes.push(n.rune); this.barAdd(p, `r:${n.rune}`); }
+        this.gearChanged(p);
+        this.send(p, { t: 'nodeLearned', id: msg.id, rank: p.prog.tree[msg.id] });
+        return;
+      }
+      case 'resetTree': {
+        if (Math.hypot(RUNESMITH.x - p.s.x, RUNESMITH.y - p.s.y) > 3 * TILE) return this.send(p, { t: 'toast', m: 'Ysolde the Runesmith in Riverhub can reset your skill tree.', bad: true });
+        const cost = 25 * p.prog.level;
+        if (p.inv.coins < cost) return this.send(p, { t: 'toast', m: `Resetting costs ${cost} 🪙.`, bad: true });
+        p.inv.coins -= cost;
+        const spent = Object.values(p.prog.tree || {}).reduce((a, b) => a + b, 0);
+        p.prog.sp += spent; p.prog.tree = {}; p.prog.runes = [];
+        p.prog.bar = p.prog.bar.map((e) => (e && e.startsWith('r:') ? null : e));
+        this.gearChanged(p);
+        return this.send(p, { t: 'toast', m: `Your skill tree is reset: ${spent} points back. ✨` });
+      }
+      case 'setBar': {
+        if (!Array.isArray(msg.bar) || msg.bar.length !== 8) return;
+        const ok = (e) => e === null || e === 'potion' || (/^c:[0-3]$/.test(e) && p.prog.cls) || (/^r:\w+$/.test(e) && p.prog.runes.includes(e.slice(2)));
+        if (!msg.bar.every(ok)) return;
+        p.prog.bar = msg.bar;
+        return this.sendInv(p);
+      }
       case 'chooseClass': {
         const c = CLASSES[msg.cls];
         if (!c || p.prog.cls || p.prog.level < CLASS_LEVEL) return;
         const pos = this.quests.npcPos[c.trainer];
         if (!pos || Math.hypot(pos.x - p.s.x, pos.y - p.s.y) > 3 * TILE) return this.send(p, { t: 'toast', m: `Talk to your trainer to become a ${c.name}.`, bad: true });
         p.prog.cls = msg.cls;
+        for (let i = 0; i < 4; i++) this.barAdd(p, `c:${i}`);
         this.gearChanged(p);
         this.rosterDirty = true;
         this.send(p, { t: 'classChosen', cls: msg.cls });
@@ -758,6 +887,8 @@ export class Game {
         if (!p.user.admin) return reply('Admins only.', true);
         const n = Math.max(1, Math.min(MAX_LEVEL, parseInt(args[0], 10) || 1));
         p.prog.level = n; p.prog.xp = 0;
+        this.ensureTree(p);
+        p.prog.sp = Math.max(0, n - 1 - Object.values(p.prog.tree).reduce((x, y) => x + y, 0));
         this.quests.state(p);
         for (const id of ['m1', 'm2', 'm3']) if (n > 3 && !p.prog.q.done.includes(id)) p.prog.q.done.push(id);
         this.gearChanged(p); this.sendInv(p); this.quests.evaluate(p, this); this.rosterDirty = true;
@@ -901,7 +1032,7 @@ export class Game {
     if (!force && k === p.chunkKey) return;
     p.chunkKey = k;
     if (p.prog && this.progress.explore(p, cx, cy)) {
-      this.giveXp(p, 8, 'Discovered new land');
+      this.giveXp(p, p.prog.level < 5 ? 4 : 8, 'Discovered new land');
       this.bountyEvent(p, 'explore', { n: 1 });
       this.quests.event(p, 'explore', { n: 1 }, this);
     }
@@ -937,7 +1068,7 @@ export class Game {
           p.lastSeq = inp.seq;
           p.lastB = inp.b;
           p.starved = 0;
-          if (!p.dead) stepPlayer(p.s, inp.b, this.world.solid);
+          if (!p.dead) stepPlayer(p.s, (p.st?.root > Date.now() || p.st?.freeze > Date.now()) ? 0 : inp.b, this.world.solid);
         } else {
           // late packet: pause rather than guess (keeps prediction exact);
           // a silent client (hidden tab) just stands still
@@ -954,8 +1085,10 @@ export class Game {
     for (const ev of this.creeps.step(dt, [...this.players.values()], this.isNight())) {
       const p = this.players.get(ev.pid);
       const c = this.creeps.list.get(ev.cid);
-      if (p) this.hurt(p, ev.dmg, { name: ev.src || (c ? `a level ${c.level} ${CREEPS[c.kind]?.name || c.kind}` : 'a creature') });
+      if (ev.type === 'dot') { if (p) this.creepHits(p, ev.hits); else for (const h of ev.hits) if (h.killed && CREEPS[h.kind]?.worldBoss) this.bosses.killed(h); continue; }
+      if (p) this.hurt(p, ev.dmg, { name: ev.src || (c ? `a level ${c.level} ${CREEPS[c.kind]?.name || c.kind}` : 'a creature'), el: ev.el, dot: ev.dot, status: ev.status });
     }
+    this.stepPlayerStatus(now);
     this.skills.step();
     if (this.tick % 30 === 0) this.bosses.step();
     if (this.tick % (30 * 30) === 0) this.broadcastAll({ t: 'bosses', list: this.bosses.list() });

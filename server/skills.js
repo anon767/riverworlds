@@ -1,5 +1,20 @@
 // Class skills: validated + resolved on the server; clients only draw the effects.
 import { CLASSES, skillsFor, cooldownOf } from '../shared/classes.js';
+import { RUNES, SKILL_EL } from '../shared/elements.js';
+import { MASTERY, rank } from '../shared/tree.js';
+
+// tree passives that shape every elemental hit a player makes
+export function treeOpts(p, el, base = {}) {
+  const o = { ...base };
+  if (o.burn) o.burn *= 1 + 0.25 * rank(p.prog, 'kindling');
+  if (o.chill) o.chill += rank(p.prog, 'deepchill');
+  if (o.poison) o.maxStacks = 5 + rank(p.prog, 'virulence');
+  if (rank(p.prog, 'shatter')) o.shatter = true;
+  if (o.shock && rank(p.prog, 'overload')) o.overload = true;
+  return o;
+}
+export const masteryMult = (p, el) => 1 + 0.08 * rank(p.prog, MASTERY[el]);
+import { TILE } from '../shared/catalog.js';
 
 const now = () => Date.now();
 
@@ -7,18 +22,192 @@ export class Skills {
   constructor(game) {
     this.game = game;
     this.pending = []; // delayed effects: { at, fn }
+    this.zones = []; // lingering player rune zones
   }
 
   buffs(p) {
     const t = now(), b = {};
     if (p.guardUntil > t) b.guard = p.guardAmt || 0.4;
     if (p.markUntil > t) { b.crit = 0.5; b.speed = 0.3; }
+    if (p.st?.chill > t) b.speed = (b.speed || 0) - 0.4;
+    if (p.st?.curse > t) b.curse = 0.25;
     return b;
+  }
+
+  // ---- rune skills (elemental, any class) ------------------------------------------
+  useRune(p, key, ax, ay) {
+    const g = this.game;
+    const R = RUNES[key];
+    if (!R || p.dead || !(p.prog.runes || []).includes(key) || p.prog.level < R.level) return;
+    if (p.st?.silence > now() || p.st?.freeze > now()) return this.game.send(p, { t: 'toast', m: 'You can\u2019t cast right now!', bad: true });
+    p.runeCd ||= {};
+    const t = now();
+    if ((p.runeCd[key] || 0) > t + 80) return;
+    if (g.playerSafe(p)) return g.send(p, { t: 'toast', m: 'No fighting in the village.', bad: true });
+    const cd = R.cd * 1000 * (p.prog.cls === 'mage' ? 0.85 : 1);
+    p.runeCd[key] = t + cd;
+    g.send(p, { t: 'skillCd', k: `r_${key}`, cd });
+    const ox = p.s.x, oy = p.s.y - 18;
+    let dx = (Number(ax) || ox) - ox, dy = (Number(ay) || oy) - oy;
+    let dist = Math.hypot(dx, dy) || 1;
+    if (Math.abs(dx) > Math.abs(dy)) p.s.face = dx < 0 ? 1 : 2; else p.s.face = dy < 0 ? 3 : 0;
+    const ux = dx / dist, uy = dy / dist;
+    if (R.range && dist > R.range) { dist = R.range; }
+    const tx = ox + ux * dist, ty = oy + uy * dist;
+    const dmg = p.der.damage * (R.mult || 1) * p.der.skillMult * masteryMult(p, R.el);
+    const crit = p.der.crit;
+    const st = treeOpts(p, R.el, { el: R.el, pid: p.id, burn: R.burn, chill: R.chill, shock: R.shock, poison: R.poison, curse: R.curse, freeze: R.freeze, root: R.root, silence: R.silence, fear: R.fear, blind: R.blind });
+    const hit = (list) => g.creepHits(p, list);
+    const fx = (extra) => g.broadcastNear(p, { t: 'rfx', k: key, s: R.shape, el: R.el, id: p.id, x: Math.round(ox), y: Math.round(oy), f: p.s.face, ...extra });
+    const cr = g.creeps;
+    switch (R.shape) {
+      case 'bolt': {
+        const f = cr.firstOnRay(ox, oy, ux, uy, R.range);
+        const len = f ? f.dist : R.range;
+        fx({ ax: Math.round(ox + ux * len), ay: Math.round(oy + uy * len), hit: f ? 1 : 0 });
+        if (f) hit([cr.damage(f.c, dmg, t, crit, ox, oy, p.id, { knock: 160, ...st })]);
+        break;
+      }
+      case 'pierce': {
+        const hits = [];
+        for (const c of [...cr.list.values()]) {
+          const rx = c.x - ox, ry = c.y - 10 - oy, along = rx * ux + ry * uy;
+          if (along < 0 || along > R.range || Math.abs(rx * uy - ry * ux) > 20) continue;
+          hits.push(cr.damage(c, dmg, t, crit, ox, oy, p.id, { knock: 120, ...st }));
+        }
+        fx({ ax: Math.round(ox + ux * R.range), ay: Math.round(oy + uy * R.range) });
+        hit(hits);
+        break;
+      }
+      case 'chain': {
+        let cur = cr.firstOnRay(ox, oy, ux, uy, R.range)?.c;
+        if (!cur) { // nearest to the cursor
+          let bd = 90;
+          for (const c of cr.list.values()) { const d = Math.hypot(c.x - tx, c.y - ty); if (d < bd) { bd = d; cur = c; } }
+        }
+        const pts = [[Math.round(ox), Math.round(oy)]];
+        const seen = new Set();
+        let m = 1;
+        const hits = [];
+        const jumps = R.jumps + rank(p.prog, 'conductor');
+        for (let j = 0; cur && j <= jumps; j++) {
+          seen.add(cur.id);
+          pts.push([Math.round(cur.x), Math.round(cur.y - 14)]);
+          hits.push(cr.damage(cur, dmg * m, t, crit, ox, oy, p.id, { knock: 60, ...st }));
+          m *= 0.85;
+          let next = null, bd = 170;
+          for (const c of cr.list.values()) { if (seen.has(c.id)) continue; const d = Math.hypot(c.x - cur.x, c.y - cur.y); if (d < bd) { bd = d; next = c; } }
+          cur = next;
+        }
+        if (pts.length === 1) pts.push([Math.round(tx), Math.round(ty)]);
+        fx({ pts });
+        hit(hits);
+        break;
+      }
+      case 'nova':
+        fx({ r: R.r });
+        hit(cr.area(ox, oy + 8, R.r, dmg, t, crit, st));
+        break;
+      case 'field': {
+        const hits = [];
+        for (const c of [...cr.list.values()]) {
+          if (Math.hypot(c.x - ox, c.y - 8 - oy) > R.r) continue;
+          const pct = c.bossKey ? R.bossPct : R.pct;
+          hits.push(cr.damage(c, c.hp * pct, t, 0, ox, oy, p.id, { knock: 0, shock: R.shock }));
+        }
+        fx({ r: R.r });
+        hit(hits);
+        break;
+      }
+      case 'line': {
+        const seen = new Map();
+        const n = Math.round(R.len / 36);
+        for (let j = 1; j <= n; j++) {
+          const sx = ox + ux * j * 36, sy = oy + 10 + uy * j * 36;
+          for (const c of cr.list.values()) if (!seen.has(c.id) && Math.hypot(c.x - sx, c.y - 8 - sy) < 34) seen.set(c.id, c);
+        }
+        fx({ ax: Math.round(ox + ux * R.len), ay: Math.round(oy + 10 + uy * R.len), n });
+        hit([...seen.values()].map((c) => cr.damage(c, dmg, t, crit, ox, oy, p.id, st)));
+        break;
+      }
+      case 'smite':
+        fx({ ax: Math.round(tx), ay: Math.round(ty + 10), r: R.r });
+        this.pending.push({ at: t + 250, pid: p.id, fn: (q) => hit(cr.area(tx, ty + 10, R.r, dmg, now(), crit, { ...st, stun: 0.6 })) });
+        if (rank(p.prog, 'wrath')) {
+          const near = [...cr.list.values()].filter((c) => Math.hypot(c.x - tx, c.y - ty) < 220 && Math.hypot(c.x - tx, c.y - ty) > R.r).slice(0, 2);
+          for (const c of near) {
+            g.broadcastNear(p, { t: 'rfx', k: key, s: 'smite', el: 'holy', id: p.id, x: Math.round(ox), y: Math.round(oy), ax: Math.round(c.x), ay: Math.round(c.y), r: R.r });
+            this.pending.push({ at: t + 400, pid: p.id, fn: () => hit(cr.area(c.x, c.y, R.r, dmg * 0.8, now(), crit, st)) });
+          }
+        }
+        break;
+      case 'beam': {
+        let tgt = cr.firstOnRay(ox, oy, ux, uy, R.range)?.c;
+        if (!tgt) { let bd = 100; for (const c of cr.list.values()) { const d = Math.hypot(c.x - tx, c.y - ty); if (d < bd) { bd = d; tgt = c; } } }
+        if (!tgt) { fx({ ax: Math.round(tx), ay: Math.round(ty), miss: 1 }); break; }
+        fx({ cid: tgt.id, ax: Math.round(tgt.x), ay: Math.round(tgt.y - 16) });
+        const h = cr.damage(tgt, dmg, t, crit, ox, oy, p.id, { knock: 0, ...st });
+        p.hp = Math.min(p.maxHp, p.hp + h.amount * R.heal);
+        g.stats(p);
+        hit([h]);
+        break;
+      }
+      case 'detonate': {
+        const hits = [], pops = [];
+        for (const c of [...cr.list.values()]) {
+          if (Math.hypot(c.x - ox, c.y - oy) > R.r || !(c.st?.poison?.until > t)) continue;
+          const stacks = c.st.poison.stacks;
+          delete c.st.poison;
+          pops.push([Math.round(c.x), Math.round(c.y - 12), stacks]);
+          for (const o of [...cr.list.values()]) if (Math.hypot(o.x - c.x, o.y - c.y) < 50 + stacks * 8) hits.push(cr.damage(o, dmg * (0.6 + stacks * 0.5), t, crit, c.x, c.y, p.id, { el: 'poison', poison: o === c ? 0 : 1 }));
+        }
+        fx({ pops });
+        hit(hits);
+        break;
+      }
+      case 'ground': {
+        const cx = R.self ? ox : tx, cy = R.self ? oy + 10 : ty + 10;
+        fx({ ax: Math.round(cx), ay: Math.round(cy), r: R.r, dur: R.dur });
+        this.zones.push({ pid: p.id, x: cx, y: cy, r: R.r, until: t + R.dur * 1000, next: t + 200, every: 500, dmg, st, heal: R.heal, follow: R.self });
+        break;
+      }
+      case 'orb':
+        fx({ ax: Math.round(tx), ay: Math.round(ty), dur: R.dur, r: R.r });
+        this.zones.push({ pid: p.id, x: ox, y: oy, from: [ox, oy], to: [tx, ty], start: t, r: R.r, until: t + R.dur * 1000, next: t, every: 200, dmg, st });
+        break;
+      case 'storm': {
+        fx({ ax: Math.round(tx), ay: Math.round(ty + 10), r: R.r, n: R.strikes });
+        for (let j = 0; j < R.strikes; j++) this.pending.push({ at: t + 200 + j * 150, pid: p.id, fn: (q) => {
+          const inside = [...cr.list.values()].filter((c) => Math.hypot(c.x - tx, c.y - ty - 10) < R.r);
+          const c = inside[Math.floor(Math.random() * inside.length)];
+          const sx = c ? c.x : tx + (Math.random() - 0.5) * R.r, sy = c ? c.y : ty + 10 + (Math.random() - 0.5) * R.r;
+          g.broadcastNear(q, { t: 'rfx', k: key, s: 'strike', el: 'shock', x: Math.round(sx), y: Math.round(sy) });
+          hit(cr.area(sx, sy, 40, dmg, now(), crit, st));
+        } });
+        break;
+      }
+    }
+  }
+
+  stepZones(t) {
+    const g = this.game;
+    for (let i = this.zones.length - 1; i >= 0; i--) {
+      const z = this.zones[i];
+      const p = g.players.get(z.pid);
+      if (!p || t > z.until) { this.zones.splice(i, 1); continue; }
+      if (z.to) { const k = Math.min(1, (t - z.start) / (z.until - z.start)); z.x = z.from[0] + (z.to[0] - z.from[0]) * k; z.y = z.from[1] + (z.to[1] - z.from[1]) * k; }
+      if (z.follow) { z.x = p.s.x; z.y = p.s.y - 8; }
+      if (t < z.next) continue;
+      z.next = t + z.every;
+      g.creepHits(p, g.creeps.area(z.x, z.y, z.r, z.dmg, t, p.der.crit * 0.5, { ...z.st, knock: 0 }));
+      if (z.heal && !p.dead) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * z.heal); g.stats(p); }
+    }
   }
 
   // called every tick
   step() {
     const t = now();
+    if (this.zones.length) this.stepZones(t);
     if (this.pending.length) {
       const due = this.pending.filter((e) => e.at <= t);
       this.pending = this.pending.filter((e) => e.at > t);
@@ -32,6 +221,7 @@ export class Skills {
   use(p, idx, ax, ay) {
     const g = this.game;
     if (p.dead || !p.prog.cls) return;
+    if (p.st?.silence > now() || p.st?.freeze > now()) return this.game.send(p, { t: 'toast', m: 'You can\u2019t cast right now!', bad: true });
     const list = skillsFor(p.prog.cls, p.prog.level);
     const s = CLASSES[p.prog.cls].skills[idx];
     if (!s || !list.includes(s)) return;
@@ -39,7 +229,8 @@ export class Skills {
     const t = now();
     if ((p.skillCd[s.key] || 0) > t + 80) return;
     if (g.playerSafe(p) && !['rally', 'mark'].includes(s.key)) return g.send(p, { t: 'toast', m: 'No fighting in the village.', bad: true });
-    const cd = cooldownOf(p.prog.cls, s) * 1000;
+    const rk = rank(p.prog, `cls_${s.key}`);
+    const cd = cooldownOf(p.prog.cls, s) * 1000 * (1 - 0.08 * rk);
     p.skillCd[s.key] = t + cd;
     g.send(p, { t: 'skillCd', k: s.key, cd });
     // aim: clamp to range
@@ -50,10 +241,11 @@ export class Skills {
     const range = s.range || 0;
     if (range && dist > range) { dx *= range / dist; dy *= range / dist; dist = range; }
     const tx = ox + dx, ty = oy + dy;
-    const dmg = p.der.damage * (s.mult || 1) * p.der.skillMult;
+    const dmg = p.der.damage * (s.mult || 1) * p.der.skillMult * (1 + 0.15 * rk) * masteryMult(p, SKILL_EL[s.key]);
     const crit = p.der.crit;
     const fx = (extra) => g.broadcastNear(p, { t: 'fx', k: s.key, id: p.id, x: ox, y: oy, f: p.s.face, ...extra });
-    const area = (x, y, r, opts = {}) => g.creepHits(p, g.creeps.area(x, y, r, dmg, t, crit, opts));
+    const EL = treeOpts(p, SKILL_EL[s.key], { el: SKILL_EL[s.key], pid: p.id });
+    const area = (x, y, r, opts = {}) => g.creepHits(p, g.creeps.area(x, y, r, dmg, t, crit, { ...EL, ...opts }));
     switch (s.key) {
       case 'whirlwind': fx({ r: s.radius }); area(ox, oy + 4, s.radius); break;
       case 'quake': fx({ r: s.radius }); area(ox, oy + 10, s.radius, { stun: s.stun }); break;
@@ -94,12 +286,12 @@ export class Skills {
         const ex = ox + ux * len, ey = oy + uy * len;
         const at = t + (len / 520) * 1000;
         fx({ ax: ex, ay: ey, r: s.radius });
-        this.pending.push({ at, pid: p.id, fn: (q) => g.creepHits(q, g.creeps.area(ex, ey, s.radius, dmg, now(), crit)) });
+        this.pending.push({ at, pid: p.id, fn: (q) => g.creepHits(q, g.creeps.area(ex, ey, s.radius, dmg, now(), crit, { ...EL, burn: 0.3 })) });
         break;
       }
       case 'meteor':
         fx({ ax: tx, ay: ty, r: s.radius, d: s.delay });
-        this.pending.push({ at: t + s.delay * 1000, pid: p.id, fn: (q) => g.creepHits(q, g.creeps.area(tx, ty, s.radius, dmg, now(), crit, { stun: 1 })) });
+        this.pending.push({ at: t + s.delay * 1000, pid: p.id, fn: (q) => g.creepHits(q, g.creeps.area(tx, ty, s.radius, dmg, now(), crit, { ...EL, stun: 1, burn: 0.5 })) });
         break;
       case 'judgement': {
         const ang = Math.atan2(dy, dx);
@@ -109,7 +301,7 @@ export class Skills {
           const rx = c.x - ox, ry = c.y - 8 - oy, d = Math.hypot(rx, ry);
           if (d > s.len) continue;
           if (d > 16 && Math.acos(Math.max(-1, Math.min(1, (rx * Math.cos(ang) + ry * Math.sin(ang)) / d))) > s.arc / 2) continue;
-          hits.push(g.creeps.damage(c, dmg, t, crit, ox, oy, p.id, { stun: s.stun }));
+          hits.push(g.creeps.damage(c, dmg, t, crit, ox, oy, p.id, { ...EL, stun: s.stun }));
         }
         g.creepHits(p, hits);
         break;
@@ -127,7 +319,7 @@ export class Skills {
       }
       case 'blizzard':
         fx({ ax: tx, ay: ty, r: s.radius, n: s.waves });
-        for (let i = 0; i < s.waves; i++) this.pending.push({ at: t + 300 + i * 380, pid: p.id, fn: (q) => g.creepHits(q, g.creeps.area(tx, ty, s.radius, dmg, now(), crit, { freeze: s.freeze })) });
+        for (let i = 0; i < s.waves; i++) this.pending.push({ at: t + 300 + i * 380, pid: p.id, fn: (q) => g.creepHits(q, g.creeps.area(tx, ty, s.radius, dmg, now(), crit, { ...EL, freeze: s.freeze, chill: 2 })) });
         break;
       case 'rain':
         fx({ ax: tx, ay: ty, r: s.radius, n: s.waves });

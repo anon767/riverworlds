@@ -13,13 +13,13 @@ export function cast(cr, c, a, ctx) {
   const el = a.el || ctx.el;
   const col = el && el !== 'self' ? el : undefined;
   const dmg = ctx.dmg * (a.mult || 1);
-  const base = { cid: c.id, src: ctx.src, col };
+  const base = { cid: c.id, src: ctx.src, col, status: a.status };
   const tx = target ? target.s.x : c.x, ty = target ? target.s.y - 10 : c.y;
   const ang = Math.atan2(ty - c.y, tx - c.x);
   const now = Date.now();
   switch (mech) {
     case 'proj':
-      cr.shoot(c.x, c.y - 22, ang, a.speed, a.kind, dmg, ctx.src, c.id, { life: a.life || (a.range * 1.5) / a.speed, explode: a.explode, col });
+      cr.shoot(c.x, c.y - 22, ang, a.speed, a.kind, dmg, ctx.src, c.id, { life: a.life || (a.range * 1.5) / a.speed, explode: a.explode, col, status: a.status });
       return 300;
     case 'volley':
       for (let i = 0; i < a.n; i++) {
@@ -155,7 +155,7 @@ export function cast(cr, c, a, ctx) {
 
 // Pick a spell this creep can cast right now (or null).
 export function pickSpell(cr, c, target, d) {
-  if (!c.spells?.length || c.scd > 0) return null;
+  if (!c.spells?.length || c.scd > 0 || c.st?.silence > Date.now()) return null;
   const ok = c.spells.map((k) => [k, SPELLS[k]]).filter(([, s]) => {
     if (!s || d > s.range) return false;
     if (s.needHurt) return [...cr.list.values()].some((m) => m.hp < m.maxHp * 0.7 && Math.hypot(m.x - c.x, m.y - c.y) < s.r);
