@@ -482,10 +482,6 @@ export class UI {
     this.bar = bar; this.barCls = cls;
     const el0 = $('skillbar');
     el0.textContent = '';
-    const prim = el('button', 'skill primary'); prim.id = 'primary';
-    prim.append(el('span', 'ico', '⚔️'), el('kbd', '', '🖱'));
-    el0.append(prim, el('span', 'barsep'));
-    this.setPrimary(this.primaryE ?? null, this.primaryCls ?? cls);
     this.skillEls = [];
     bar.forEach((e, i) => {
       const E = this.barEntry(e, cls);
