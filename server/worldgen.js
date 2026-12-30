@@ -221,14 +221,16 @@ function buildVillage(gen) {
   for (let y = -W; y < south + 2; y++) for (let x = -W; x <= W; x++) if (!wetAt(x, y)) set(x, y, T.grass, 0);
   const cobble = (x, y) => { if (!wetAt(x, y)) set(x, y, T.cobble, 0); };
   // 2. streets: main cross, a ring road, the plaza
-  for (let x = -W; x <= W; x++) for (let y = -1; y <= 0; y++) cobble(x, y);
-  for (let y = -W; y < south; y++) for (let x = -1; x <= 0; x++) cobble(x, y);
+  // the main cross street always goes through: plank bridges wherever it meets water
+  const road = (x, y) => set(x, y, wetAt(x, y) ? T.planks : T.cobble, 0);
+  for (let x = -W; x <= W; x++) for (let y = -1; y <= 0; y++) road(x, y);
+  for (let y = -W; y < south; y++) for (let x = -1; x <= 0; x++) road(x, y);
   for (let k = -13; k <= 13; k++) { cobble(k, -13); cobble(-13, k); cobble(13, k); if (k < south) {} }
   for (let y = -13; y < south; y++) { cobble(-13, y); cobble(13, y); }
   for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) if (Math.hypot(x, y) <= 4.6) cobble(x, y);
   // outer roads + south road and bridge
-  for (let x = -40; x <= 40; x++) for (let y = -1; y <= 0; y++) if (Math.abs(x) > W) set(x, y, T.dirt, 0);
-  for (let y = -40; y < -W; y++) for (let x = -1; x <= 0; x++) set(x, y, T.dirt, 0);
+  for (let x = -40; x <= 40; x++) for (let y = -1; y <= 0; y++) if (Math.abs(x) > W) set(x, y, wetAt(x, y) ? T.planks : T.dirt, 0);
+  for (let y = -40; y < -W; y++) for (let x = -1; x <= 0; x++) set(x, y, wetAt(x, y) ? T.planks : T.dirt, 0);
   for (let y = south; y <= 44; y++) {
     const bridge = wetAt(-1, y) || wetAt(0, y);
     for (let x = -1; x <= 0; x++) set(x, y, bridge ? T.planks : T.dirt, 0);

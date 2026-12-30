@@ -194,3 +194,27 @@ test('generated stamps never overlap footprints, also across chunk borders', () 
   }
   assert.ok(seen.size > 300);
 });
+
+test('everyone and everything important can be walked to from the plaza (no blocked gates)', async () => {
+  const { world } = fresh();
+  const { QUEST_NPCS } = await import('../shared/quests.js');
+  const { RESPAWN_AT } = await import('../shared/lore.js');
+  const reach = (tx, ty, lim = 260) => {
+    const seen = new Set(['0,3']); const q = [[0, 3]];
+    while (q.length) {
+      const [x, y] = q.shift();
+      if (Math.abs(x - tx) <= 1 && Math.abs(y - ty) <= 1) return true;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
+        if (seen.has(k) || Math.abs(nx) > lim || Math.abs(ny) > lim) continue;
+        seen.add(k); if (!world.solid(nx, ny)) q.push([nx, ny]);
+      }
+    }
+    return false;
+  };
+  for (const [k, n] of Object.entries(QUEST_NPCS)) { const p = world.findOpen(n.x, n.y); assert.ok(reach(Math.floor(p.x / TILE), Math.floor(p.y / TILE)), `${k} is reachable`); }
+  assert.ok(reach(RESPAWN_AT[0], RESPAWN_AT[1]), 'the Shrine of Waking is reachable');
+  // the east and west gates are open
+  for (const x of [-26, 26]) assert.ok([-1, 0].some((y) => !world.solid(x, y)), `gate at x=${x} is open`);
+  for (const a of world.gen.arenas.slice(0, 3)) assert.ok(reach(a.x, a.y - 9), `${a.name} is reachable`);
+});
