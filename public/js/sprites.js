@@ -298,8 +298,9 @@ export function drawCreep(ctx, kind, x, y, face, moving, t, hit, elite = false, 
   }
   const img = sheets.creeps[kind];
   if (!def || !img) return;
-  const frame = frozen ? 1 : moving || def.fly ? Math.floor(t * 8) % def.frames : 1;
-  const row = def.dormantRow ? (angry || windup ? 1 + (FACE_ROW[face] % 3) : 0) : FACE_ROW[face];
+  const col0 = def.col0 || 0;
+  const frame = col0 + (frozen ? (def.rows ? 0 : 1) : moving || def.fly ? Math.floor(t * 8) % def.frames : def.rows ? 0 : 1);
+  const row = def.dormantRow ? (angry || windup ? 1 + (FACE_ROW[face] % 3) : 0) : def.rows ? def.rows[face] : FACE_ROW[face];
   const castBob = casting ? Math.sin(t * 30) * 1.5 : 0;
   const lift = castBob + (def.fly ? 14 + Math.sin(t * 3) * 3 : def.hop && moving ? Math.abs(Math.sin(t * 6)) * 6 : 0);
   ctx.fillStyle = 'rgba(20,20,30,0.25)';

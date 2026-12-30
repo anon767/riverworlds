@@ -8,6 +8,14 @@ Riverworlds uses artwork from the Liberated Pixel Cup (LPC) family of assets. Th
 - **LPC Tile Atlas** and **LPC Tile Atlas 2** (compiled by Casper Nilsson / "C.Nilsson", with art by Lanea Zimmerman, Daniel Eddeland, Johann Charlot, Stephen Challener and other LPC participants): CC-BY-SA 3.0 / GPL 3.0, https://opengameart.org/content/lpc-tile-atlas and https://opengameart.org/content/lpc-tile-atlas2
 - **LPC monsters** (slime, bat, bee, snake, ghost, eyeball) from the LPC Base Assets.
 
+## Creatures from OpenGameArt
+
+- **LPC Spiders** (giant, blood and venom spiders): Stephen "Redshrike" Challener (graphic artist), William.ThompsonJ (contributor). CC-BY 3.0/4.0, GPL. https://opengameart.org/content/lpc-spider
+- **LPC Golem**: Stephen "Redshrike" Challener, William.ThompsonJ. CC-BY 3.0/4.0, GPL, OGA-BY. https://opengameart.org/content/lpc-golem
+- **LPC Beetle** (fire, ice, poison, black): Stephen "Redshrike" Challener, hosted by OpenGameArt.org. CC-BY 3.0, CC-BY-SA 3.0, GPL, OGA-BY. https://opengameart.org/content/lpc-beetle
+- **LPC animals 2022** (grizzly and polar bear, lion): tapatilorenzo; giant rat and walking mushroom adapted from work by Sevarihk. CC-BY 4.0. https://opengameart.org/content/lpc-bears-deer-lions-and-more
+- **Arachne**: Stephen Challener (Redshrike), William.ThompsonJ, Svetlana Kushnariova (Cabbit) and Jordan Irwin (AntumDeluge). CC-BY 3.0, OGA-BY 3.0. https://opengameart.org/content/arachne
+
 ## Characters
 
 Layers from the [Universal LPC Spritesheet Character Generator](https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator).

@@ -38,6 +38,7 @@ export const SPELLS = {
   poisonnova: { name: 'Poison Nova', el: 'poison', mech: 'nova', n: 10, kind: 'poison', speed: 160, mult: 0.7, cast: 0.6, cd: 6, range: 160 },
   // shadow / blood
   shadowbolt: { name: 'Shadow Volley', el: 'shadow', mech: 'volley', n: 3, kind: 'shadow', speed: 230, spread: 0.45, mult: 0.9, cast: 0.5, cd: 3.6, range: 240 },
+  web: { name: 'Web', el: 'poison', mech: 'proj', kind: 'web', speed: 220, mult: 0.4, status: { root: 2 }, cast: 0.45, cd: 6, range: 220 },
   hex: { name: 'Hex', el: 'shadow', mech: 'proj', kind: 'shadow', speed: 240, mult: 0.7, status: { silence: 3 }, cast: 0.5, cd: 7, range: 240 },
   lifedrain: { name: 'Life Drain', el: 'blood', mech: 'beam', r: 46, delay: 0.8, mult: 1.4, heal: 1, cast: 0.3, cd: 6, range: 210 },
   bloodnova: { name: 'Blood Nova', el: 'blood', mech: 'ring', r: 115, delay: 0.9, mult: 1.5, cast: 0.5, cd: 7, range: 95 },
@@ -45,6 +46,7 @@ export const SPELLS = {
   // support & tricks
   raise: { name: 'Raise Dead', el: 'shadow', mech: 'summon', kind: 'skeleton', n: 2, max: 4, cast: 1, cd: 9, range: 320 },
   brood: { name: 'Spawn Brood', el: 'poison', mech: 'summon', kind: 'slime', n: 3, max: 6, cast: 0.8, cd: 6, range: 320 },
+  callspiders: { name: 'Call the Brood', el: 'poison', mech: 'summon', kind: 'spider', n: 2, max: 4, cast: 0.9, cd: 11, range: 320 },
   callpack: { name: 'Call the Pack', el: 'self', mech: 'summon', kind: 'self', n: 2, max: 3, cast: 0.9, cd: 12, range: 320 },
   heal: { name: 'Mend', el: 'holy', mech: 'buff', buff: 'heal', amount: 0.3, r: 170, cast: 0.8, cd: 7, range: 400, needHurt: true },
   haste: { name: 'Frenzy', el: 'blood', mech: 'buff', buff: 'haste', dur: 5, r: 170, cast: 0.6, cd: 10, range: 260 },

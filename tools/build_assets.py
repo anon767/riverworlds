@@ -383,6 +383,14 @@ os.makedirs(cdst, exist_ok=True)
 for n in ['slime', 'bat', 'bee', 'snake', 'ghost', 'eyeball', 'small_worm', 'big_worm', 'man_eater_flower', 'pumpking']:
     shutil.copy(os.path.join(SRC, 'base/LPC Base Assets/sprites/monsters', f'{n}.png'), os.path.join(cdst, f'{n}.png'))
 
+# extra LPC-compatible creatures from OpenGameArt (see CREDITS.md)
+EXTRA_CREEPS = ['spider_dark', 'spider_blood', 'spider_venom', 'golem', 'beetle_fire', 'beetle_ice', 'beetle_poison', 'beetle_black',
+                'bear_grizzly', 'bear_polar', 'lion', 'giant_rat', 'shroom', 'arachne']
+for n in EXTRA_CREEPS:
+    src = os.path.join(SRC, 'extra', f'{n}.png')
+    if os.path.exists(src):
+        shutil.copy(src, os.path.join(cdst, f'{n}.png'))
+
 # --------------------------------------------------------------------------
 # Generated modules
 # --------------------------------------------------------------------------
@@ -423,6 +431,12 @@ with open(os.path.join(ROOT, 'CREDITS.md'), 'w') as f:
     f.write('- **LPC Base Assets** (Lanea Zimmerman "Sharm", Stephen Challener "Redshrike", Charles Sanchez "CharlesGabriel", Manuel Riecke "MrBeast", Daniel Armstrong "HughSpectrum"): CC-BY-SA 3.0 / GPL 3.0, https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles\n')
     f.write('- **LPC Tile Atlas** and **LPC Tile Atlas 2** (compiled by Casper Nilsson / "C.Nilsson", with art by Lanea Zimmerman, Daniel Eddeland, Johann Charlot, Stephen Challener and other LPC participants): CC-BY-SA 3.0 / GPL 3.0, https://opengameart.org/content/lpc-tile-atlas and https://opengameart.org/content/lpc-tile-atlas2\n')
     f.write('- **LPC monsters** (slime, bat, bee, snake, ghost, eyeball) from the LPC Base Assets.\n\n')
+    f.write('## Creatures from OpenGameArt\n\n')
+    f.write('- **LPC Spiders** (giant, blood and venom spiders): Stephen "Redshrike" Challener (graphic artist), William.ThompsonJ (contributor). CC-BY 3.0/4.0, GPL. https://opengameart.org/content/lpc-spider\n')
+    f.write('- **LPC Golem**: Stephen "Redshrike" Challener, William.ThompsonJ. CC-BY 3.0/4.0, GPL, OGA-BY. https://opengameart.org/content/lpc-golem\n')
+    f.write('- **LPC Beetle** (fire, ice, poison, black): Stephen "Redshrike" Challener, hosted by OpenGameArt.org. CC-BY 3.0, CC-BY-SA 3.0, GPL, OGA-BY. https://opengameart.org/content/lpc-beetle\n')
+    f.write('- **LPC animals 2022** (grizzly and polar bear, lion): tapatilorenzo; giant rat and walking mushroom adapted from work by Sevarihk. CC-BY 4.0. https://opengameart.org/content/lpc-bears-deer-lions-and-more\n')
+    f.write('- **Arachne**: Stephen Challener (Redshrike), William.ThompsonJ, Svetlana Kushnariova (Cabbit) and Jordan Irwin (AntumDeluge). CC-BY 3.0, OGA-BY 3.0. https://opengameart.org/content/arachne\n\n')
     f.write('## Characters\n\nLayers from the [Universal LPC Spritesheet Character Generator](https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator).\n\n')
     f.write(f'**Licences:** {", ".join(sorted(licenses))}\n\n**Artists:** {", ".join(sorted(authors))}\n\n**Sources:**\n\n')
     for u in sorted(urls):

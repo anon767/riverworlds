@@ -10,7 +10,7 @@ import { elementVs, WHEEL } from '../shared/elements.js';
 export const CREEP_KINDS = Object.keys(CREEPS);
 const SPAWN_MIN = 6, SPAWN_MAX = 15; // tiles from a player
 const DESPAWN = 40; // tiles
-const PER_PLAYER = 13;
+const PER_PLAYER = 16;
 const GLOBAL_CAP = 450;
 const LEASH = 14; // tiles from home before giving up a chase
 const WINDUP = 0.45; // seconds of telegraph before a strike
@@ -19,7 +19,7 @@ const RECOVER = 0.9;
 function rand(a, b) { return a + Math.random() * (b - a); }
 
 export { CHAMPS };
-const PROJ_EL = { firebolt: 'fire', fireball: 'fire', ice: 'frost', wisp: 'frost', spark: 'shock', poison: 'poison', thorn: 'poison', stinger: 'poison', shadow: 'shadow', blood: 'blood' };
+const PROJ_EL = { web: 'poison', firebolt: 'fire', fireball: 'fire', ice: 'frost', wisp: 'frost', spark: 'shock', poison: 'poison', thorn: 'poison', stinger: 'poison', shadow: 'shadow', blood: 'blood' };
 
 // Is point (px, py) inside a hazard shape?
 export function inHazard(h, px, py) {
@@ -129,7 +129,7 @@ export class Creeps {
   spawn(kind, tx, ty, night, opts = {}) {
     const def = CREEPS[kind];
     const level = def.worldBoss ? def.level : Math.min(40, creepLevelAt(tx, ty) + (night ? 1 : 0));
-    const elite = !def.worldBoss && !opts.minion && !def.noElite && (opts.elite || (!this.noRandomElite && Math.random() < (night ? 0.08 : 0.05)));
+    const elite = !def.worldBoss && !opts.minion && !def.noElite && (opts.elite || (!this.noRandomElite && Math.random() < (night ? 0.08 : 0.05) + Math.min(0.06, level * 0.0015)));
     const mod = elite ? CHAMPS[Math.floor(Math.random() * CHAMPS.length)] : null;
     // health grows a little faster than linearly so creatures keep up with gear and skill points
     // early creatures get extra health (x2 at level 1, fading out by level 10) so new players can't one-shot everything
@@ -182,15 +182,18 @@ export class Creeps {
         const lvlHere = creepLevelAt(tx, ty) + (night ? 1 : 0);
         const choices = Object.entries(CREEPS).filter(([, d]) => !d.noSpawn && d.where.includes(TERRAIN[g]?.key) && !(d.night && !night) && !(d.day && night) && (!d.minLvl || lvlHere >= d.minLvl));
         if (!choices.length) continue;
-        const total = choices.reduce((s, [, d]) => s + d.density, 0);
+        // level banding: creatures near their tier show up most, outlevelled ones fade away
+        const weight = (d) => { const over = lvlHere - (d.minLvl || 1); return d.density * (over > 14 ? 0.08 : over > 9 ? 0.35 : over < 6 ? 1.6 : 1); };
+        const total = choices.reduce((s, [, d]) => s + weight(d), 0);
         if (Math.random() > Math.min(1, total)) continue;
         let pick = Math.random() * total, kind = choices[0][0];
-        for (const [k, d] of choices) { pick -= d.density; if (pick <= 0) { kind = k; break; } }
+        for (const [k, d] of choices) { pick -= weight(d); if (pick <= 0) { kind = k; break; } }
         if (!CREEPS[kind].fly && this.world.solid(tx, ty)) continue;
         const first = this.spawn(kind, tx, ty, night);
-        const pk = CREEPS[kind].pack;
+        // Diablo-style adds: bigger packs deeper in; from level 15 most creatures roam in groups
+        const pk = CREEPS[kind].pack || (lvlHere >= 15 && !CREEPS[kind].spawner && !CREEPS[kind].boss ? [1, 2] : null);
         if (pk) {
-          const extra = Math.floor(rand(pk[0], pk[1] + 1)) - 1;
+          const extra = Math.floor(rand(pk[0], pk[1] + 1)) - 1 + Math.floor(Math.max(0, lvlHere - 8) / 9);
           for (let k = 0; k < extra; k++) {
             const ex = tx + Math.floor(rand(-2, 3)), ey = ty + Math.floor(rand(-2, 3));
             if (!this.world.solid(ex, ey) && !this.isSafe(ex, ey)) { const m = this.spawn(kind, ex, ey, night); m.hx = first.hx; m.hy = first.hy; }

@@ -14,7 +14,7 @@ const PROJ = {
   blood: { el: 'blood', size: 5 }, stinger: { el: 'holy', size: 3, dart: true },
   shadow: { el: 'shadow', size: 6 }, wisp: { el: 'frost', size: 6 },
   thorn: { el: 'poison', size: 4, dart: true }, ice: { el: 'frost', size: 5, dart: true },
-  spark: { el: 'shock', size: 6, spark: true }, poison: { el: 'poison', size: 5 },
+  spark: { el: 'shock', size: 6, spark: true }, poison: { el: 'poison', size: 5 }, web: { el: 'frost', size: 6, web: true },
 };
 const RARE = ['#fff', '#5fe06a', '#4fa8ff', '#c37bff', '#ffb02e'];
 
@@ -332,6 +332,10 @@ export class WorldFx {
         ctx.fillStyle = E.light; ctx.strokeStyle = '#3e2731'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(-7, -3.5); ctx.lineTo(-7, 3.5); ctx.closePath(); ctx.fill(); ctx.stroke();
         ctx.restore();
+      } else if (P.web) {
+        ctx.strokeStyle = 'rgba(245,245,255,0.9)'; ctx.lineWidth = 1;
+        for (let j = 0; j < 4; j++) { const a2 = j * Math.PI / 4; ctx.beginPath(); ctx.moveTo(p.x - Math.cos(a2) * 7, p.y - Math.sin(a2) * 7); ctx.lineTo(p.x + Math.cos(a2) * 7, p.y + Math.sin(a2) * 7); ctx.stroke(); }
+        ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.stroke();
       } else if (P.spark) {
         ctx.strokeStyle = E.light; ctx.lineWidth = 1.5;
         for (let j = 0; j < 3; j++) { lightningPath(ctx, p.x, p.y, p.x + rand(-12, 12), p.y + rand(-12, 12), 3); ctx.stroke(); }

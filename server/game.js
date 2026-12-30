@@ -1102,7 +1102,7 @@ export class Game {
         if (!p.user.admin) return reply('Admins only.', true);
         if (!CREEPS[args[0]] || CREEPS[args[0]].worldBoss) return reply('Unknown creature.', true);
         const c = this.creeps.spawn(args[0], tx + 3, ty, this.isNight(), { elite: args[1] === 'elite' });
-        c.x = p.s.x + 110; c.y = p.s.y; c.hx = c.x; c.hy = c.y;
+        c.x = p.s.x + 90 + Math.random() * 160; c.y = p.s.y - 100 + Math.random() * 200; c.hx = c.x; c.hy = c.y;
         return reply(`Summoned ${CREEPS[args[0]].name}.`);
       }
       case 'giverune': {
