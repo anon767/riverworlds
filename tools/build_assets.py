@@ -213,7 +213,7 @@ for key, name, cat, im, foot, opts in stamps:
 # --------------------------------------------------------------------------
 GEN = os.path.join(SRC, 'gen')
 SS = os.path.join(GEN, 'spritesheets')
-ANIMS = ['walk', 'idle', 'slash', 'hurt', 'spellcast']
+ANIMS = ['walk', 'idle', 'slash', 'hurt', 'spellcast', 'thrust']
 used_files = []
 
 def defn(rel):
@@ -299,6 +299,60 @@ for metal in METALS:
         used_files.append(p)
 wardrobe['sword'] = {'slot': 'weapon', 'name': 'Arming sword', 'z': 140, 'zBack': 9, 'material': None, 'weapon': True,
                      'paths': {bt: 'char/weapon/sword/' for bt in BODY_TYPES}, 'slashFrame': 128}
+
+# more weapons + shields, copied to a uniform layout: char/weapon/<key>/<anim>_<fg|bg>_<variant>.png
+def put(src_rel, key, anim, layer, variant):
+    src = os.path.join(SS, src_rel)
+    if not os.path.exists(src):
+        return False
+    d = os.path.join(OUT, 'char', 'weapon', key)
+    os.makedirs(d, exist_ok=True)
+    shutil.copy(src, os.path.join(d, f'{anim}_{layer}_{variant}.png'))
+    used_files.append(src_rel)
+    return True
+
+EXTRA = {}
+# mace + war axe: oversize (192px) slash, single colour
+for key, folder, behind in [('mace', 'weapon/blunt/mace', 'universal_behind'), ('axe', 'weapon/blunt/waraxe', 'behind')]:
+    name = folder.split('/')[-1]
+    put(f'{folder}/walk/{name}.png', key, 'walk', 'fg', 'base'); put(f'{folder}/{behind}/walk/{name}.png', key, 'walk', 'bg', 'base')
+    put(f'{folder}/hurt/{name}.png', key, 'hurt', 'fg', 'base')
+    put(f'{folder}/attack_slash/{name}.png', key, 'slash', 'fg', 'base'); put(f'{folder}/attack_slash/behind/{name}.png', key, 'slash', 'bg', 'base')
+    EXTRA[key] = {'variants': ['base'], 'attack': 'slash', 'slashFrame': 192}
+# staff: walk / hurt / spellcast / thrust
+for a in ['walk', 'hurt', 'spellcast', 'thrust']:
+    put(f'weapon/magic/simple/foreground/{a}/simple.png', 'staff', a, 'fg', 'base'); put(f'weapon/magic/simple/background/{a}/simple.png', 'staff', a, 'bg', 'base')
+EXTRA['staff'] = {'variants': ['base'], 'attack': 'thrust', 'twoHanded': True}
+# wand: slash only (first 6 frames used)
+put('weapon/magic/wand/male/slash/wand.png', 'wand', 'slash', 'fg', 'base')
+EXTRA['wand'] = {'variants': ['base'], 'attack': 'slash', 'slashCols': 13}
+# spear: metals
+SPEAR = ['copper', 'bronze', 'iron', 'steel', 'silver', 'gold', 'ceramic', 'brass']
+for m in SPEAR:
+    for a in ['walk', 'hurt', 'thrust']:
+        put(f'weapon/polearm/spear/foreground/{a}/{m}.png', 'spear', a, 'fg', m); put(f'weapon/polearm/spear/background/{a}/{m}.png', 'spear', a, 'bg', m)
+EXTRA['spear'] = {'variants': SPEAR, 'attack': 'thrust', 'twoHanded': True}
+# shields (off-hand): round in colours, kite by body type
+ROUND = ['brown', 'black', 'gold', 'green', 'silver', 'yellow']
+for c in ROUND:
+    for a in ['walk', 'slash', 'thrust']:
+        put(f'shield/round/{a}/{c}.png', 'shield_round', a, 'fg', c)
+EXTRA['shield_round'] = {'variants': ROUND, 'offhand': True}
+KITE = ['gray', 'orange', 'blue_blue', 'red_gray', 'green_gray', 'gray_gray']
+for c in KITE:
+    for a in ['walk', 'slash', 'thrust']:
+        put(f'shield/kite/male/{a}/kite_{c}.png', 'shield_kite', a, 'fg', c)
+EXTRA['shield_kite'] = {'variants': KITE, 'offhand': True}
+# record which <anim>_<layer> files exist so the client never asks for missing ones
+def present(key):
+    d = os.path.join(OUT, 'char', 'weapon', key)
+    return sorted({'_'.join(f.split('_')[:2]) for f in os.listdir(d)})
+for key, meta in EXTRA.items():
+    meta['files'] = present(key)
+for key, meta in EXTRA.items():
+    wardrobe[key] = {'slot': 'offhand' if meta.get('offhand') else 'weapon', 'name': key, 'z': 110 if meta.get('offhand') else 140, 'material': None, 'weapon': True,
+                     'paths': {bt: f'char/weapon/{key}/' for bt in BODY_TYPES}, **meta}
+wardrobe['sword'].update({'variants': METALS, 'attack': 'slash', 'files': present('sword')})
 
 # skeleton body for humanoid creeps
 sk = os.path.join(OUT, 'char', 'body', 'skeleton')

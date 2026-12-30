@@ -442,7 +442,7 @@ export class Creeps {
     for (const c of this.list.values()) {
       const dx = c.x - ox, dy = c.y - 8 - oy;
       const d = Math.hypot(dx, dy);
-      if (d > 58) continue;
+      if (d > (opts.reach || 58)) continue;
       if (d > 14 && (dx * fx + dy * fy) / d < 0.15) continue; // behind you
       hits.push(this.damage(c, dmg, now, critChance, p.s.x, p.s.y, p.id, opts));
     }

@@ -449,3 +449,6 @@ body.touch .side-btns button { min-width: 46px; min-height: 46px; }
 .forge-item canvas { width: 32px; height: 32px; flex: none; }
 .forge-item.sel { border-color: var(--outline); background: #fff0c8; box-shadow: 0 0 0 2px var(--gold) inset; }
 button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.4); }
+
+.tbind { position: absolute; right: 4px; bottom: 3px; font: 800 9px var(--ui); background: var(--outline); color: #fff; border-radius: 6px; padding: 1px 5px; cursor: pointer; }
+.tbind:hover { background: var(--leaf); }

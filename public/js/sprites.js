@@ -103,6 +103,7 @@ const ANIM = {
   slash: { frames: 6, size: 64 },
   hurt: { frames: 6, size: 64 },
   spellcast: { frames: 7, size: 64 },
+  thrust: { frames: 8, size: 64 },
 };
 const FACE_ROW = [2, 1, 3, 0]; // our face (down,left,right,up) → LPC row (up,left,down,right)
 const imgCache = new Map();
@@ -193,34 +194,60 @@ async function composeLook(look) {
   add('hat', look.hat, look.hatColor);
   parts.sort((a, b) => a.it.z - b.it.z);
   const weapon = look.weapon && WARDROBE_ITEMS[look.weapon];
+  const shield = look.offhand && WARDROBE_ITEMS[look.offhand];
   const out = {};
+  // a weapon/shield layer for one animation; idle falls back to the first walk frame
+  const layer = async (it, anim, which, variant) => {
+    if (!it) return null;
+    const base = `/assets/lpc/${it.paths[bt] || it.paths.male}`;
+    const v = (it.variants || ['base']).includes(variant) ? variant : (it.variants || ['base'])[0];
+    const has = (a2) => !it.files || it.files.includes(`${a2}_${which}`);
+    let img = has(anim) ? await layerImage(`${base}${anim}_${which}_${v}.png`) : null;
+    if (img || anim !== 'idle' || !has('walk')) return img;
+    const walk = await layerImage(`${base}walk_${which}_${v}.png`);
+    if (!walk) return null;
+    const c = document.createElement('canvas');
+    c.width = 64 * ANIM.idle.frames; c.height = walk.height;
+    const g = c.getContext('2d');
+    for (let f = 0; f < ANIM.idle.frames; f++) g.drawImage(walk, 0, 0, 64, walk.height, f * 64, 0, 64, walk.height);
+    return c;
+  };
   for (const [anim, spec] of Object.entries(ANIM)) {
     const imgs = await Promise.all(parts.map((p) => layerImage(`/assets/lpc/${p.path}${anim}.png`)));
     const base = imgs.find(Boolean);
     if (!base) continue;
-    const big = weapon && anim === 'slash';
-    const cell = big ? 128 : 64;
+    const big = weapon && anim === 'slash' && weapon.slashFrame ? weapon.slashFrame : 0;
+    const cell = big || 64;
     const rows = base.height / 64;
     const c = document.createElement('canvas');
     c.width = spec.frames * cell; c.height = rows * cell;
     const g = c.getContext('2d');
-    const off = big ? 32 : 0;
-    let wbg = null, wfg = null;
-    if (weapon && anim !== 'spellcast') {
-      const wpath = `/assets/lpc/${weapon.paths[bt] || weapon.paths.male}`;
-      const metal = look.weaponMetal || 'steel';
-      [wbg, wfg] = await Promise.all([layerImage(`${wpath}${anim}_bg_${metal}.png`), layerImage(`${wpath}${anim}_fg_${metal}.png`)]);
-    }
-    const drawCells = (img) => {
+    const off = (cell - 64) / 2;
+    const variant = look.weaponMetal || 'steel';
+    const noWeapon = anim === 'spellcast' && weapon && !weapon.variants?.length;
+    const [wbg, wfg] = weapon && !(anim === 'spellcast' && look.weapon !== 'staff')
+      ? await Promise.all([layer(weapon, anim, 'bg', variant), layer(weapon, anim, 'fg', variant)]) : [null, null];
+    void noWeapon;
+    const sh = shield ? await layer(shield, anim, 'fg', look.offhandColor) : null;
+    // body-sized layers go into the middle of oversize cells
+    const drawCells = (img, cols = spec.frames) => {
       if (!img) return;
-      if (!big) { g.drawImage(img, 0, 0); return; }
-      for (let r = 0; r < rows; r++) for (let f = 0; f < spec.frames; f++) {
-        g.drawImage(img, f * 64, r * 64, 64, 64, f * 128 + off, r * 128 + off, 64, 64);
-      }
+      if (!big) { for (let r = 0; r < rows; r++) for (let f = 0; f < spec.frames; f++) g.drawImage(img, (f % cols) * 64, r * 64, 64, 64, f * 64, r * 64, 64, 64); return; }
+      for (let r = 0; r < rows; r++) for (let f = 0; f < spec.frames; f++) g.drawImage(img, (f % cols) * 64, r * 64, 64, 64, f * cell + off, r * cell + off, 64, 64);
     };
-    if (wbg) g.drawImage(wbg, 0, 0);
-    parts.forEach((p, i) => drawCells(imgs[i] && recolor(imgs[i], p.material, p.variant)));
-    if (wfg) g.drawImage(wfg, 0, 0);
+    const drawWeapon = (img) => {
+      if (!img) return;
+      if (weapon.slashCols && anim === 'slash') { drawCells(img, weapon.slashCols); return; } // wand: wider sheet, first frames
+      if (big || img.width === spec.frames * 64 || img.width === ANIM.idle.frames * 64) { if (big) g.drawImage(img, 0, 0); else drawCells(img); return; }
+      drawCells(img);
+    };
+    drawWeapon(wbg);
+    parts.forEach((p, i) => {
+      drawCells(imgs[i] && recolor(imgs[i], p.material, p.variant));
+      if (sh && p.it.z <= 110 && !(parts[i + 1] && parts[i + 1].it.z <= 110)) { drawCells(sh); }
+    });
+    if (sh && !parts.some((p) => p.it.z <= 110)) drawCells(sh);
+    drawWeapon(wfg);
     out[anim] = { canvas: c, cell, frames: spec.frames, rows };
   }
   return out;
@@ -233,6 +260,7 @@ export function drawCharacter(ctx, look, x, y, st) {
   const sh = characterSheets(look);
   if (!sh) return false;
   let anim = st.anim || (st.moving ? 'walk' : 'idle');
+  if (anim === 'slash' && look.weapon && WARDROBE_ITEMS[look.weapon]?.attack === 'thrust') anim = 'thrust';
   let a = sh[anim] || sh.walk;
   if (!a) return false;
   let frame;

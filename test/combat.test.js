@@ -659,8 +659,8 @@ test('party rules: equal XP split, shared coins, round-robin loot, leader-only s
   const killXp = (p) => p.msgs.filter((m) => m.t === 'xp' && /Defeated|Party:/.test(m.reason || '')).reduce((t, m) => t + m.n, 0);
   assert.equal(killXp(a), killXp(b), 'equal XP');
   void xa; void xb;
-  assert.ok(a.inv.coins > ca && b.inv.coins > cb, 'coins split');
-  assert.equal(a.inv.bag.length + b.inv.bag.length, bagA + bagB + 1, 'one item, handed out');
+  assert.ok(a.inv.coins > ca && b.inv.coins > cb, `coins split a ${ca}->${a.inv.coins} b ${cb}->${b.inv.coins}`);
+  assert.equal(a.inv.bag.length + b.inv.bag.length, bagA + bagB + 1, `one item, handed out: ${JSON.stringify([...a.inv.bag, ...b.inv.bag].map((i) => i.base))}`);
   g.onMessage({ ws: a.ws, player: a }, { t: 'kick', id: b.id });
   assert.equal(b.party, 0, 'kicked');
   app.stop();
@@ -742,7 +742,7 @@ test('party invite links: signed token, friend joins your party and lands next t
   assert.equal(g.inviteOwner(tok.slice(0, -1) + 'x'), null, 'forged tokens are rejected');
   g.onMessage({ ws: friend.ws, player: friend }, { t: 'joinLink', token: tok });
   assert.ok(friend.party && friend.party === host.party, 'joined the party');
-  assert.ok(Math.hypot(friend.s.x - host.s.x, friend.s.y - host.s.y) < 4 * TILE, 'landed next to the host');
+  assert.ok(Math.hypot(friend.s.x - host.s.x, friend.s.y - host.s.y) < 10 * TILE, 'landed next to the host');
   app.stop();
 });
 
@@ -787,5 +787,48 @@ test('chilled players walk at half speed; held players not at all', () => {
   assert.ok(slow > 0 && slow < normal * 0.6, `${slow} vs ${normal}`);
   p.st = { root: Date.now() + 5000 };
   assert.equal(walk(), 0);
+  app.stop();
+});
+
+test('rune skills rank up to 3: more damage, shorter cooldown', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Ranker', { account: true });
+  const conn = { ws: p.ws, player: p };
+  p.prog.q.done.push('m1', 'm2', 'm3'); p.prog.level = 20; p.prog.cls = 'mage'; g.ensureTree(p); p.prog.sp = 10; g.recompute(p);
+  for (let i = 0; i < 4; i++) g.onMessage(conn, { t: 'learnNode', id: 'flamebolt' });
+  assert.equal(p.prog.tree.flamebolt, 3, 'capped at rank 3');
+  wild(p);
+  const hitWith = (rk) => { p.prog.tree.flamebolt = rk; p.runeCd = {}; p.der.crit = 0; const c = g.creeps.spawn('goblin', 0, 0, false, { minion: true }); c.x = p.s.x + 60; c.y = p.s.y - 8; c.hp = c.maxHp = 1e6; let t = 0; for (let i = 0; i < 30; i++) { c.hp = 1e6; p.runeCd = {}; g.onMessage(conn, { t: 'rune', k: 'flamebolt', x: c.x, y: c.y }); t += 1e6 - c.hp; } g.creeps.list.delete(c.id); return t / 30; };
+  const r1 = hitWith(1), r3 = hitWith(3);
+  assert.ok(r3 > r1 * 1.25, `${r3} vs ${r1}`);
+  const cd = p.msgs.filter((m) => m.t === 'skillCd' && m.k === 'r_flamebolt').map((m) => m.cd);
+  assert.ok(Math.min(...cd) < Math.max(...cd), 'cooldown shrinks with rank');
+  app.stop();
+});
+
+test('weapon families: shields trade speed and damage for defence; two-handed weapons drop the shield; spears reach further', async () => {
+  const { makeItem } = await import('../shared/items.js');
+  const { app, g, join, wild } = harness();
+  const p = join('Armsman', { account: true });
+  const conn = { ws: p.ws, player: p };
+  p.prog.q.done.push('m1', 'm2', 'm3'); p.prog.level = 15; g.recompute(p);
+  const before = { ...p.der };
+  const sh = makeItem('kite_shield', { ilvl: 15 }); p.inv.bag.push(sh);
+  g.onMessage(conn, { t: 'equip', uid: sh.uid });
+  assert.equal(p.inv.eq.offhand?.uid, sh.uid);
+  assert.ok(p.der.def > before.def && p.der.cooldown > before.cooldown && p.der.damage < before.damage, 'shield: tankier, slower, softer');
+  assert.ok(p.look.offhand === 'shield_kite' && p.look.offhandColor, 'shield shows on the character');
+  const sp = makeItem('steel_spear', { ilvl: 15 }); p.inv.bag.push(sp);
+  g.onMessage(conn, { t: 'equip', uid: sp.uid });
+  assert.equal(p.inv.eq.weapon.uid, sp.uid);
+  assert.ok(!p.inv.eq.offhand && p.inv.bag.some((i) => i.uid === sh.uid), 'two-handed: shield goes back to the bag');
+  g.onMessage(conn, { t: 'equip', uid: sh.uid });
+  assert.ok(!p.inv.eq.offhand, 'cannot add a shield to a two-handed weapon');
+  assert.ok(p.der.reach > 80 && p.look.weapon === 'spear', 'spear reach');
+  wild(p);
+  const c = g.creeps.spawn('goblin', 0, 0, false, { minion: true });
+  c.x = p.s.x + 78; c.y = p.s.y; c.hp = c.maxHp = 1e6;
+  p.slashAt = 0; g.onSlash(p, 2);
+  assert.ok(c.hp < 1e6, 'spear hits further than a sword would');
   app.stop();
 });

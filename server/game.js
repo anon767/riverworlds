@@ -437,9 +437,11 @@ export class Game {
     const el = imb ? imb.el : p.der.el;
     const critChance = p.stepCrit ? 1 : p.der.crit;
     p.stepCrit = false;
-    const proc = imb ? { burn: imb.burn, poison: imb.poison } : el && Math.random() < (p.der.runed ? 0.45 : 0.3) ? { fire: { burn: 0.4 }, frost: { chill: 1.5 }, shock: { shock: 2 }, poison: { poison: 1 }, shadow: { curse: 3 }, holy: {} }[el] : {};
+    const stunProc = p.der.stun && Math.random() < p.der.stun ? { stun: 0.8 } : {};
+    const proc0 = imb ? { burn: imb.burn, poison: imb.poison } : el && Math.random() < (p.der.runed ? 0.45 : 0.3) ? { fire: { burn: 0.4 }, frost: { chill: 1.5 }, shock: { shock: 2 }, poison: { poison: 1 }, shadow: { curse: 3 }, holy: {} }[el] : {};
+    const proc = { ...proc0, ...stunProc };
     if (p.st?.blind > now && Math.random() < 0.5) this.broadcastNear(p, { t: 'miss', x: Math.round(p.s.x + [0, -30, 30, 0][p.s.face]), y: Math.round(p.s.y - 40 + [20, 0, 0, -20][p.s.face]) });
-    else this.creepHits(p, this.creeps.slash(p, p.s.face, dmg * (el ? masteryMult(p, el) : 1) * (imb ? imb.mult : 1), now, critChance, treeOpts(p, el, { el, ...proc })));
+    else this.creepHits(p, this.creeps.slash(p, p.s.face, dmg * (el ? masteryMult(p, el) : 1) * (imb ? imb.mult : 1), now, critChance, treeOpts(p, el, { el, ...proc, reach: p.der.reach })));
     this.pvpSlash(p, dmg * (el ? masteryMult(p, el) : 1) * (imb ? imb.mult : 1), now, { el, crit: critChance, ...proc });
   }
 
@@ -618,7 +620,7 @@ export class Game {
     const [fx, fy] = dirs[p.s.face];
     for (const q of this.hostilesOf(p)) {
       const dx = q.s.x - p.s.x, dy = q.s.y - p.s.y, d = Math.hypot(dx, dy);
-      if (d > 52 || (d > 12 && (dx * fx + dy * fy) / d < 0.15)) continue;
+      if (d > (p.der.reach || 58) - 6 || (d > 12 && (dx * fx + dy * fy) / d < 0.15)) continue;
       if (p.st?.blind > now && Math.random() < 0.5) { this.broadcastNear(p, { t: 'miss', x: Math.round(q.s.x), y: Math.round(q.s.y - 40) }); continue; }
       this.pvpHit(p, q, dmg, { crit: opts.crit ?? 0.1, ...opts });
     }

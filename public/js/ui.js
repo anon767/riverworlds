@@ -441,9 +441,11 @@ export class UI {
       const node = el('button', `tnode ${n.kind}${r ? ' has' : ''}${avail ? ' avail' : ''}${lvl < n.level || missing ? ' locked' : ''}${gated && !r ? ' gated' : ''}`);
       node.style.gridRow = `${n.row + 1}`; node.style.gridColumn = `${n.col + 1}`;
       const icon = n.kind === 'rune' ? RUNE_ICONS[n.rune] : n.kind === 'class' ? SKILL_ICONS[CLASSES[g.cls]?.skills[n.skill]?.key] : n.icon;
-      const status = gated && !r ? (g.cls ? '🔒 other classes' : '🔒 needs a class') : n.max > 1 ? `${n.kind === 'class' ? 'Rank ' : ''}${r}/${n.max}` : r ? 'Learned' : `Lv ${n.level}`;
+      const status = gated && !r ? (g.cls ? '🔒 other classes' : '🔒 needs a class') : !r && n.kind === 'rune' ? `Lv ${n.level}` : n.max > 1 ? `${n.kind !== 'passive' ? 'Rank ' : ''}${r}/${n.max}` : r ? 'Learned' : `Lv ${n.level}`;
       node.append(el('span', 'ico', icon || '✦'), el('b', '', n.name), el('small', '', status));
       if (n.kind === 'passive') node.append(el('i', 'kind', 'passive'));
+      // learned active skills: a small button to put them on the hotbar (tapping the node itself ranks it up)
+      if (entry) { const bb = el('span', 'tbind', '＋ bar'); bb.title = 'Put on your hotbar'; bb.onclick = (ev) => { ev.stopPropagation(); this.startBinding(entry, n.name); }; node.append(bb); }
       node.title = `${n.name}${n.kind === 'rune' ? ` (${SHAPE_NAME[RUNES[n.rune].shape]}, ${RUNES[n.rune].cd}s)` : ''}\n${n.text}\nNeeds level ${n.level}.${missing ? `\n${missing}` : ''}`;
       node.onclick = () => {
         if (entry && (r >= n.max || !avail)) { this.startBinding(entry, n.name); return; }

@@ -71,7 +71,8 @@ export class Skills {
     const t = now();
     if ((p.runeCd[key] || 0) > t + 80) return;
     if (g.playerSafe(p)) return g.send(p, { t: 'toast', m: 'No fighting in the village.', bad: true });
-    const cd = R.cd * 1000 * (p.prog.cls === 'mage' ? 0.85 : 1) * (1 - 0.06 * rank(p.prog, 'm_flow'));
+    const rr = Math.max(1, rank(p.prog, key)); // rune rank 1–3
+    const cd = R.cd * 1000 * (p.prog.cls === 'mage' ? 0.85 : 1) * (1 - 0.06 * rank(p.prog, 'm_flow')) * (1 - 0.08 * (rr - 1));
     p.runeCd[key] = t + cd;
     g.send(p, { t: 'skillCd', k: `r_${key}`, cd });
     const ox = p.s.x, oy = p.s.y - 18;
@@ -81,7 +82,7 @@ export class Skills {
     const ux = dx / dist, uy = dy / dist;
     if (R.range && dist > R.range) { dist = R.range; }
     const tx = ox + ux * dist, ty = oy + uy * dist;
-    const dmg = p.der.damage * (R.mult || 1) * p.der.skillMult * masteryMult(p, R.el);
+    const dmg = p.der.damage * (R.mult || 1) * p.der.skillMult * masteryMult(p, R.el) * (1 + 0.2 * (rr - 1));
     const crit = p.der.crit;
     const st = treeOpts(p, R.el, { el: R.el, pid: p.id, burn: R.burn, chill: R.chill, shock: R.shock, poison: R.poison, curse: R.curse, freeze: R.freeze, root: R.root, silence: R.silence, fear: R.fear, blind: R.blind });
     const hit = (list) => g.creepHits(p, list);

@@ -51,7 +51,10 @@ export function equip(inv, uid, level, cls = null) {
   if (!SLOTS.includes(slot)) return 'That can’t be equipped.';
   if (it.req > level) return `Requires level ${it.req}.`;
   if (BASES[it.base].cls && BASES[it.base].cls !== cls) return `Only ${CLASSES[BASES[it.base].cls].name}s can wear that.`;
+  // two-handed weapons and shields don't mix
+  if (slot === 'offhand' && inv.eq.weapon && BASES[inv.eq.weapon.base].twoHanded) return 'Your weapon needs both hands.';
   takeFromBag(inv, uid);
+  if (slot === 'weapon' && BASES[it.base].twoHanded && inv.eq.offhand) { inv.bag.push(inv.eq.offhand); delete inv.eq.offhand; }
   const prev = inv.eq[slot];
   inv.eq[slot] = it;
   if (prev) inv.bag.push(prev);
@@ -78,8 +81,12 @@ export function lookFromGear(base, eq) {
     if (it) L[`${slot}Color`] = it.color || BASES[it.base].metal || L[`${slot}Color`];
   }
   if (L.legs == null) L.legs = 'pants'; // never fully bare-legged
-  L.weapon = eq.weapon ? 'sword' : null;
-  L.weaponMetal = eq.weapon ? BASES[eq.weapon.base].metal : undefined;
+  const wb = eq.weapon && BASES[eq.weapon.base];
+  L.weapon = wb ? wb.ward : null;
+  L.weaponMetal = wb ? wb.metal || 'steel' : undefined;
+  const ob = eq.offhand && BASES[eq.offhand.base];
+  L.offhand = ob ? ob.ward : null;
+  L.offhandColor = eq.offhand?.color2 || undefined;
   return L;
 }
 

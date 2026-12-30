@@ -1,6 +1,6 @@
 // Items, attributes and the origin questionnaire. Pure data + helpers shared by
 // server (authoritative) and client (tooltips, character sheet).
-import { maxHpFor, swordDamage } from './catalog.js';
+import { maxHpFor, swordDamage, WARDROBE_ITEMS } from './catalog.js';
 import { CLASSES } from './classes.js';
 
 // ---- attributes -------------------------------------------------------------
@@ -21,8 +21,8 @@ export const RARITIES = [
 ];
 
 // Equipment slots. Clothing/weapon slots change how you look.
-export const SLOTS = ['weapon', 'hat', 'torso', 'legs', 'feet', 'charm', 'ring', 'amulet'];
-export const SLOT_NAMES = { weapon: 'Weapon', hat: 'Head', torso: 'Top', legs: 'Bottoms', feet: 'Shoes', charm: 'Charm', ring: 'Ring', amulet: 'Amulet' };
+export const SLOTS = ['weapon', 'offhand', 'hat', 'torso', 'legs', 'feet', 'charm', 'ring', 'amulet'];
+export const SLOT_NAMES = { weapon: 'Weapon', offhand: 'Off-hand', hat: 'Head', torso: 'Top', legs: 'Bottoms', feet: 'Shoes', charm: 'Charm', ring: 'Ring', amulet: 'Amulet' };
 
 const CLOTH_COLORS = ['white', 'brown', 'leather', 'walnut', 'yellow', 'tan', 'orange', 'rose', 'maroon', 'red', 'pink', 'lavender', 'purple', 'blue', 'navy', 'teal', 'sky', 'forest', 'green', 'gray', 'black', 'charcoal'];
 
@@ -43,6 +43,34 @@ export const BASES = {
   starsteel_blade: { slot: 'weapon', name: 'Starsteel Blade', ward: 'sword', metal: 'ceramic', dmg: 35, speed: 1.15, crit: 5, req: 31, value: 2100, weight: 0.9 },
   moonsilver_sword: { slot: 'weapon', name: 'Moonsilver Sword', ward: 'sword', metal: 'silver', dmg: 40, speed: 1.05, crit: 6, req: 35, value: 2900, weight: 0.8 },
   kingsblade: { slot: 'weapon', name: 'Kingsblade', ward: 'sword', metal: 'gold', dmg: 46, speed: 1, str: 3, coin: 10, req: 38, value: 3800, weight: 0.6 },
+  // ---- weapon families: each has its own trade-off ----
+  // maces: slow, heavy, chance to stun
+  iron_mace: { slot: 'weapon', name: 'Iron Mace', ward: 'mace', family: 'mace', dmg: 8, speed: 0.8, stun: 12, req: 3, value: 40, weight: 4 },
+  flanged_mace: { slot: 'weapon', name: 'Flanged Mace', ward: 'mace', family: 'mace', dmg: 17, speed: 0.8, stun: 14, req: 11, value: 260, weight: 3 },
+  morningstar: { slot: 'weapon', name: 'Morningstar', ward: 'mace', family: 'mace', dmg: 30, speed: 0.78, stun: 16, req: 21, value: 1000, weight: 2 },
+  heavenfall: { slot: 'weapon', name: 'Heavenfall', ward: 'mace', family: 'mace', dmg: 47, speed: 0.76, stun: 18, str: 3, req: 33, value: 2800, weight: 1 },
+  // war axes: big crits
+  bearded_axe: { slot: 'weapon', name: 'Bearded Axe', ward: 'axe', family: 'axe', dmg: 8, speed: 0.88, crit: 8, req: 4, value: 50, weight: 4 },
+  war_axe: { slot: 'weapon', name: 'War Axe', ward: 'axe', family: 'axe', dmg: 16, speed: 0.88, crit: 10, req: 12, value: 280, weight: 3 },
+  executioner: { slot: 'weapon', name: 'Executioner', ward: 'axe', family: 'axe', dmg: 29, speed: 0.86, crit: 12, req: 22, value: 1050, weight: 2 },
+  worldsplitter: { slot: 'weapon', name: 'Worldsplitter', ward: 'axe', family: 'axe', dmg: 44, speed: 0.85, crit: 15, req: 34, value: 2900, weight: 1 },
+  // spears: two-handed, long reach
+  copper_spear: { slot: 'weapon', name: 'Copper Spear', ward: 'spear', family: 'spear', metal: 'copper', twoHanded: true, reach: 30, dmg: 5, speed: 0.95, req: 2, value: 20, weight: 4 },
+  bronze_spear: { slot: 'weapon', name: 'Bronze Spear', ward: 'spear', family: 'spear', metal: 'bronze', twoHanded: true, reach: 30, dmg: 9, speed: 0.95, req: 7, value: 120, weight: 3 },
+  steel_spear: { slot: 'weapon', name: 'Steel Spear', ward: 'spear', family: 'spear', metal: 'steel', twoHanded: true, reach: 34, dmg: 18, speed: 0.95, req: 15, value: 420, weight: 2 },
+  gold_spear: { slot: 'weapon', name: 'Golden Spear', ward: 'spear', family: 'spear', metal: 'gold', twoHanded: true, reach: 38, dmg: 33, speed: 0.95, req: 28, value: 1800, weight: 1 },
+  // staffs: two-handed, weak swings, big skill damage
+  oak_staff: { slot: 'weapon', name: 'Oak Staff', ward: 'staff', family: 'staff', twoHanded: true, dmg: 2, speed: 0.9, skill: 20, req: 3, value: 45, weight: 3 },
+  sage_staff: { slot: 'weapon', name: 'Sage\u2019s Staff', ward: 'staff', family: 'staff', twoHanded: true, dmg: 6, speed: 0.9, skill: 35, req: 12, value: 320, weight: 2 },
+  archmage_staff: { slot: 'weapon', name: 'Archmage\u2019s Staff', ward: 'staff', family: 'staff', twoHanded: true, dmg: 12, speed: 0.9, skill: 55, luk: 2, req: 25, value: 1500, weight: 1 },
+  // wands: quick and light, some skill damage
+  twig_wand: { slot: 'weapon', name: 'Twig Wand', ward: 'wand', family: 'wand', dmg: 2, speed: 1.3, skill: 10, req: 2, value: 30, weight: 3 },
+  bone_wand: { slot: 'weapon', name: 'Bone Wand', ward: 'wand', family: 'wand', dmg: 5, speed: 1.3, skill: 18, crit: 4, req: 11, value: 260, weight: 2 },
+  star_wand: { slot: 'weapon', name: 'Starwand', ward: 'wand', family: 'wand', dmg: 10, speed: 1.3, skill: 30, crit: 6, req: 24, value: 1300, weight: 1 },
+  // shields (off-hand): lots of defence, but slower swings and less damage
+  round_shield: { slot: 'offhand', name: 'Round Shield', ward: 'shield_round', family: 'shield', def: 6, hp: 15, speedPct: -12, dmgPct: -10, req: 2, value: 30, weight: 4 },
+  kite_shield: { slot: 'offhand', name: 'Kite Shield', ward: 'shield_kite', family: 'shield', def: 12, hp: 35, speedPct: -14, dmgPct: -10, req: 10, value: 260, weight: 3 },
+  tower_shield: { slot: 'offhand', name: 'Bulwark Shield', ward: 'shield_kite', family: 'shield', def: 22, hp: 70, speedPct: -18, dmgPct: -12, vit: 2, req: 22, value: 1100, weight: 2 },
   // tops
   shirt: { slot: 'torso', name: 'Linen Shirt', ward: 'longsleeve', cloth: true, def: 1, req: 1, value: 6, weight: 6 },
   tshirt: { slot: 'torso', name: 'T-shirt', ward: 'tshirt', cloth: true, def: 1, req: 1, value: 6, weight: 5 },
@@ -122,8 +150,8 @@ export const BASES = {
 // Affixes added by rarity: [stat, base amount, name prefix]
 const AFFIXES = [['str', 1, 'Mighty'], ['agi', 1, 'Swift'], ['vit', 1, 'Sturdy'], ['luk', 1, 'Lucky'], ['crit', 2, 'Keen'], ['hp', 8, 'Hale'], ['xp', 4, 'Wise'], ['coin', 5, 'Gilded'], ['fireRes', 6, 'Fireproof'], ['frostRes', 6, 'Fur-lined'], ['shockRes', 6, 'Grounded'], ['poisonRes', 6, 'Antivenom'], ['shadowRes', 6, 'Hallowed']];
 export const WEAPON_EL = { fire: 'of Embers', frost: 'of Frost', shock: 'of Storms', poison: 'of Venom', shadow: 'of Shadows', holy: 'of Light' };
-const STAT_KEYS = ['dmg', 'def', 'hp', 'str', 'agi', 'vit', 'luk', 'crit', 'xp', 'coin', 'dmgPct', 'regen', 'skill', 'fireRes', 'frostRes', 'shockRes', 'poisonRes', 'shadowRes'];
-export const STAT_NAMES = { dmg: 'Damage', def: 'Defence', hp: 'Max HP', str: 'Strength', agi: 'Agility', vit: 'Vitality', luk: 'Luck', crit: 'Crit %', xp: 'XP %', coin: 'Coins %', dmgPct: 'Damage %', regen: 'Regen %', skill: 'Skill dmg %', speed: 'Swing speed', fireRes: '🔥 Fire resist %', frostRes: '❄️ Frost resist %', shockRes: '⚡ Lightning resist %', poisonRes: '☠️ Poison resist %', shadowRes: '🌑 Shadow resist %' };
+const STAT_KEYS = ['dmg', 'def', 'hp', 'str', 'agi', 'vit', 'luk', 'crit', 'xp', 'coin', 'dmgPct', 'regen', 'skill', 'speedPct', 'stun', 'reach', 'fireRes', 'frostRes', 'shockRes', 'poisonRes', 'shadowRes'];
+export const STAT_NAMES = { dmg: 'Damage', def: 'Defence', hp: 'Max HP', str: 'Strength', agi: 'Agility', vit: 'Vitality', luk: 'Luck', crit: 'Crit %', xp: 'XP %', coin: 'Coins %', dmgPct: 'Damage %', regen: 'Regen %', skill: 'Skill dmg %', speedPct: 'Swing speed %', stun: 'Stun chance %', reach: 'Reach', speed: 'Swing speed', fireRes: '🔥 Fire resist %', frostRes: '❄️ Frost resist %', shockRes: '⚡ Lightning resist %', poisonRes: '☠️ Poison resist %', shadowRes: '🌑 Shadow resist %' };
 
 function rng(seed) {
   let s = seed >>> 0 || 1;
@@ -136,7 +164,7 @@ export function makeItem(baseKey, { rarity = 0, ilvl = 1, rand = Math.random, co
   const R = RARITIES[rarity];
   const scale = 1 + Math.max(0, ilvl - b.req) * 0.06;
   const stats = {};
-  for (const k of STAT_KEYS) if (b[k]) stats[k] = Math.max(1, Math.round(b[k] * (k === 'dmg' || k === 'def' || k === 'hp' ? R.mult * scale : R.mult)));
+  for (const k of STAT_KEYS) if (b[k]) stats[k] = b[k] < 0 || k === 'reach' || k === 'speedPct' ? b[k] : Math.max(1, Math.round(b[k] * (k === 'dmg' || k === 'def' || k === 'hp' ? R.mult * scale : R.mult)));
   let prefix = '';
   const pool = [...AFFIXES];
   for (let i = 0; i < R.affixes && pool.length; i++) {
@@ -150,6 +178,7 @@ export function makeItem(baseKey, { rarity = 0, ilvl = 1, rand = Math.random, co
     name: `${prefix ? `${prefix} ` : ''}${b.name}`, stats,
   };
   if (b.cloth) item.color = color || CLOTH_COLORS[Math.floor(rand() * CLOTH_COLORS.length)];
+  if (b.family === 'shield') { const vs = WARDROBE_ITEMS[b.ward]?.variants || []; item.color2 = vs[Math.floor(rand() * vs.length)]; }
   // magic weapons carry an element: their hits use the element wheel and can inflict its status
   if (b.slot === 'weapon' && (b.el || (rarity >= 1 && rand() < 0.35))) {
     const els = Object.keys(WEAPON_EL);
@@ -201,7 +230,7 @@ export function derive(level, attrs, eq, cls = null, buffs = {}) {
   const a = {};
   for (const k of ATTR_KEYS) a[k] = (attrs?.[k] || 0) + (g[k] || 0);
   const weapon = eq?.weapon;
-  const speed = (weapon?.speed || 1) * (1 + Math.min(0.45, a.agi * 0.025)) * (1 + (P.speedPct || 0) / 100 + (buffs.speed || 0));
+  const speed = (weapon?.speed || 1) * (1 + Math.min(0.45, a.agi * 0.025)) * (1 + (P.speedPct || 0) / 100 + (buffs.speed || 0) + (g.speedPct || 0) / 100);
   // strength counts for more as you level (keeps the first levels from being one-hit kills)
   const dmg = (swordDamage(level) + (g.dmg || 0) + a.str * (0.5 + level / 20)) * (1 + (g.dmgPct || 0) / 100) * (1 - (buffs.curse || 0));
   const maxHp = (maxHpFor(level) + a.vit * 9 + (g.hp || 0)) * (1 + (P.hpPct || 0) / 100);
@@ -218,6 +247,8 @@ export function derive(level, attrs, eq, cls = null, buffs = {}) {
     skillMult: 1 + ((g.skill || 0) + (P.skillPct || 0)) / 100,
     res: { fire: Math.min(0.6, (g.fireRes || 0) / 100), frost: Math.min(0.6, (g.frostRes || 0) / 100), shock: Math.min(0.6, (g.shockRes || 0) / 100), poison: Math.min(0.6, (g.poisonRes || 0) / 100), shadow: Math.min(0.6, (g.shadowRes || 0) / 100) },
     el: eq?.weapon?.el || null,
+    stun: (g.stun || 0) / 100,
+    reach: 58 + (g.reach || 0),
     runed: !!eq?.weapon?.runed,
     regen: 1 + a.vit * 0.06 + (g.regen || 0) / 100,
     xpBonus: (g.xp || 0) / 100,

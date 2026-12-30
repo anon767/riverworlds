@@ -14,7 +14,7 @@ Layers from the [Universal LPC Spritesheet Character Generator](https://github.c
 
 **Licences:** CC-BY 3.0, CC-BY 4.0, CC-BY-SA 3.0, CC0, GPL 2.0, GPL 3.0, OGA-BY 3.0
 
-**Artists:** Ahmad3366, AntumDeluge, Benjamin K. Smith (BenCreating), Bluecarrot16, Daniel Eddeland (daneeklu), Durrani, Eliza Wyatt (ElizaWy), ElizaWy, ElizaWy; walk and down by JaidynReiman, Evert, JaidynReiman, Joe White, Johannes Sjölund (wulax), Manuel Riecke (MrBeast), Matthew Krohn (makrohn), Michael Whitlock (bigbeargames), MuffinElZangano, Napsio, Napsio (Vitruvian Studio), Nila122, Page, Pierre Vigier (pvigier), Sander Frenken (castelonia), Stephen Challener (Redshrike), TheraHedwig, Tuomo Untinen (reemax), William.Thompsonj, William.Thomsponj, Zi Ye, bluecarrot16, dalonedrau
+**Artists:** Ahmad3366, AntumDeluge, Benjamin K. Smith (BenCreating), Bluecarrot16, Daniel Eddeland (daneeklu), DarkwallLKE, Dr. Jamgo, Durrani, Eliza Wyatt (ElizaWy), ElizaWy, ElizaWy; walk and down by JaidynReiman, Evert, Inboxninja, JaidynReiman, Joe White, Johannes Sjölund (wulax), Manuel Riecke (MrBeast), Matthew Krohn (makrohn), Michael Whitlock (bigbeargames), MuffinElZangano, Napsio, Napsio (Vitruvian Studio), Nila122, Page, Pierre Vigier (pvigier), Sander Frenken (castelonia), Stephen Challener (Redshrike), TheraHedwig, Tuomo Untinen (reemax), William.Thompsonj, William.Thomsponj, Zi Ye, bluecarrot16, dalonedrau
 
 **Sources:**
 
@@ -44,6 +44,7 @@ Layers from the [Universal LPC Spritesheet Character Generator](https://github.c
 - https://opengameart.org/content/lpc-expanded-simple-shirts
 - https://opengameart.org/content/lpc-expanded-sit-run-jump-more
 - https://opengameart.org/content/lpc-expanded-socks-shoes
+- https://opengameart.org/content/lpc-extended-weapon-animations
 - https://opengameart.org/content/lpc-faun-and-minotaur
 - https://opengameart.org/content/lpc-folk
 - https://opengameart.org/content/lpc-goblin
@@ -51,11 +52,13 @@ Layers from the [Universal LPC Spritesheet Character Generator](https://github.c
 - https://opengameart.org/content/lpc-helmets
 - https://opengameart.org/content/lpc-items-and-game-effects
 - https://opengameart.org/content/lpc-jump-expanded
+- https://opengameart.org/content/lpc-kite-shield
 - https://opengameart.org/content/lpc-ladies
 - https://opengameart.org/content/lpc-lizard-headgear
 - https://opengameart.org/content/lpc-male-jumping-animation-by-durrani
 - https://opengameart.org/content/lpc-male-sheets
 - https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+- https://opengameart.org/content/lpc-medieval-weapons
 - https://opengameart.org/content/lpc-muscular-hurt-animation
 - https://opengameart.org/content/lpc-muscular-swing-animation
 - https://opengameart.org/content/lpc-pirates
@@ -63,8 +66,12 @@ Layers from the [Universal LPC Spritesheet Character Generator](https://github.c
 - https://opengameart.org/content/lpc-revised-character-basics
 - https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle
 - https://opengameart.org/content/lpc-runcycle-for-male-muscular-and-pregnant-character-bases-with-modular-heads
+- https://opengameart.org/content/lpc-shields-pack
+- https://opengameart.org/content/lpc-simple-staff
 - https://opengameart.org/content/lpc-skeleton
+- https://opengameart.org/content/lpc-spear-and-shovel-reworked
 - https://opengameart.org/content/lpc-style-farm-animals
+- https://opengameart.org/content/lpc-wands
 - https://opengameart.org/content/lpc-wild-boar
 - https://opengameart.org/content/lpc-wolf-animation
 - https://opengameart.org/content/lpc-wolfman

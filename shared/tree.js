@@ -6,7 +6,8 @@
 import { RUNES } from './elements.js';
 import { CLASSES } from './classes.js';
 
-const rune = (id, row, col, req = [], any = []) => ({ id, row, col, tier: row, req, any, kind: 'rune', rune: id, max: 1, level: RUNES[id].level, name: RUNES[id].name, text: RUNES[id].text });
+// rune skills can be ranked up to 3: each extra rank +20% damage, -8% cooldown
+const rune = (id, row, col, req = [], any = []) => ({ id, row, col, tier: row, req, any, kind: 'rune', rune: id, max: 3, level: RUNES[id].level, name: RUNES[id].name, text: `${RUNES[id].text} Ranks 2–3: +20% damage and −8% cooldown each.` });
 const passive = (id, row, col, req, any, level, max, name, icon, text) => ({ id, row, col, tier: row, req, any, kind: 'passive', max, level, name, icon, text });
 
 export const BRANCHES = {

@@ -87,7 +87,7 @@ function drawTrinket(g, b, it) {
 }
 
 export function itemIcon(it) {
-  const key = `${it.base}|${it.color || ''}|${it.el || ''}`;
+  const key = `${it.base}|${it.color || ''}|${it.el || ''}|${it.color2 || ''}`;
   const c = document.createElement('canvas');
   c.width = c.height = 40;
   c.className = 'pix';
@@ -98,7 +98,7 @@ export function itemIcon(it) {
   const cached = iconCache.get(key);
   if (cached) { paint(cached); return c; }
   const done = (canvas) => { iconCache.set(key, canvas); paint(canvas); };
-  if (b.ward && b.ward !== 'sword') {
+  if (b.ward && !['sword', 'mace', 'axe', 'spear', 'staff', 'wand', 'shield_round', 'shield_kite'].includes(b.ward)) {
     const w = WARDROBE_ITEMS[b.ward];
     loadImage(`/assets/lpc/${w.paths.male}idle.png`).then((img) => {
       const rc = recolorCanvas(img, w.material, it.color || b.metal);
@@ -110,6 +110,29 @@ export function itemIcon(it) {
       og.drawImage(rc, crop[0], 128 + crop[1], crop[2], crop[3], 20 - (crop[2] * s) / 2, 20 - (crop[3] * s) / 2, crop[2] * s, crop[3] * s);
       done(out);
     }).catch(() => {});
+  } else if (['mace', 'axe', 'spear', 'staff', 'wand', 'shield_round', 'shield_kite'].includes(b.ward)) {
+    const out = document.createElement('canvas'); out.width = out.height = 40;
+    const og = out.getContext('2d');
+    const metal = PALETTES.metal.colors[b.metal] || PALETTES.metal.colors.iron;
+    og.save(); og.translate(20, 20); og.lineWidth = 2; og.strokeStyle = '#3e2731';
+    if (b.ward === 'shield_round' || b.ward === 'shield_kite') {
+      const col = { brown: '#8a5a3a', black: '#3a3040', gold: '#e0b030', green: '#3a8a4a', silver: '#c8ccd8', yellow: '#e8d050', gray: '#9aa0aa', orange: '#e08a3a', blue_blue: '#4a6ad0', red_gray: '#c04a4a', green_gray: '#4a9a6a', gray_gray: '#7a808a' }[it.color2] || '#9aa0aa';
+      og.fillStyle = col;
+      og.beginPath();
+      if (b.ward === 'shield_round') og.arc(0, 0, 15, 0, Math.PI * 2); else { og.moveTo(-13, -15); og.lineTo(13, -15); og.lineTo(13, 2); og.quadraticCurveTo(13, 12, 0, 17); og.quadraticCurveTo(-13, 12, -13, 2); og.closePath(); }
+      og.fill(); og.stroke();
+      og.fillStyle = '#e8e4da'; og.beginPath(); og.arc(0, 0, 4, 0, Math.PI * 2); og.fill(); og.stroke();
+    } else {
+      og.rotate(-Math.PI / 4);
+      og.fillStyle = '#7a4a30'; og.fillRect(-1.5, -6, 3, 26); og.strokeRect(-1.5, -6, 3, 26); // shaft
+      if (b.ward === 'mace') { og.fillStyle = metal[3]; og.beginPath(); og.arc(0, -10, 7, 0, Math.PI * 2); og.fill(); og.stroke(); og.fillStyle = metal[5]; for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; og.fillRect(Math.cos(a) * 8 - 1.5, -10 + Math.sin(a) * 8 - 1.5, 3, 3); } }
+      else if (b.ward === 'axe') { og.fillStyle = metal[4]; og.beginPath(); og.moveTo(1, -16); og.quadraticCurveTo(14, -10, 11, 2); og.lineTo(1, -4); og.closePath(); og.fill(); og.stroke(); }
+      else if (b.ward === 'spear') { og.fillStyle = metal[4]; og.beginPath(); og.moveTo(0, -19); og.lineTo(4, -9); og.lineTo(-4, -9); og.closePath(); og.fill(); og.stroke(); }
+      else if (b.ward === 'staff') { og.fillStyle = '#7fe7ff'; og.beginPath(); og.arc(0, -11, 5, 0, Math.PI * 2); og.fill(); og.stroke(); og.globalAlpha = 0.4; og.beginPath(); og.arc(0, -11, 8, 0, Math.PI * 2); og.fill(); }
+      else if (b.ward === 'wand') { og.fillStyle = '#ffd23f'; og.beginPath(); for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 - Math.PI / 2, r = k % 2 ? 2.5 : 6; og.lineTo(Math.cos(a) * r, -10 + Math.sin(a) * r); } og.closePath(); og.fill(); og.stroke(); }
+    }
+    og.restore();
+    done(out);
   } else if (b.ward === 'sword') {
     const out = document.createElement('canvas'); out.width = out.height = 40;
     const og = out.getContext('2d');
@@ -157,6 +180,8 @@ function itemCard(it, { price, sell, level, cls } = {}) {
   if (it.el) { const e2 = el('div', 'is', `${EL_ICON[it.el]} ${EL_NAME[it.el]} damage · can inflict ${STATUS[EL_STATUS[it.el]]?.name || 'holy wrath'}`); e2.style.color = '#8a36cf'; card.append(e2); }
   if (it.base === 'rune') card.append(el('div', 'is', 'Use: +1 skill point'));
   if (it.base === 'elrune') card.append(el('div', 'is', 'Super rare. Ysolde the Runesmith can inscribe it into a weapon.'));
+  if (BASES[it.base]?.twoHanded) card.append(el('div', 'ir', '✋✋ Two-handed (no shield)'));
+  if (BASES[it.base]?.family === 'shield') card.append(el('div', 'ir', 'Off-hand: blocks a lot, but you swing slower and hit softer'));
   if (it.runed) card.append(el('div', 'is', `💠 Runed: +10% damage, inflicts ${STATUS[EL_STATUS[it.el]]?.name || 'its element'} far more often`));
   if (it.req > 1) { const r = el('div', `ir${level && it.req > level ? ' bad' : ''}`, `Requires level ${it.req}`); card.append(r); }
   const cr = BASES[it.base].cls;
