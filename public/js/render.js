@@ -502,6 +502,26 @@ export class Renderer {
     }
   }
 
+  cloudSprite() {
+    if (!this._cloud) {
+      const c = document.createElement('canvas'); c.width = c.height = 128;
+      const g = c.getContext('2d'); const gr = g.createRadialGradient(64, 64, 12, 64, 64, 64);
+      gr.addColorStop(0, 'rgba(20,30,60,0.11)'); gr.addColorStop(1, 'rgba(20,30,60,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+      this._cloud = c;
+    }
+    return this._cloud;
+  }
+
+  beamSprite() {
+    if (!this._beam) {
+      const c = document.createElement('canvas'); c.width = 64; c.height = 4;
+      const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 64, 0);
+      gr.addColorStop(0, 'rgba(255,240,200,0)'); gr.addColorStop(0.5, 'rgba(255,240,200,1)'); gr.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 4);
+      this._beam = c;
+    }
+    return this._beam;
+  }
+
   // soft cloud shadows drifting over the land, and the occasional slanted sunbeam
   drawAtmosphereWorld(scene, o, dt) {
     const ctx = this.ctx;
@@ -515,12 +535,9 @@ export class Renderer {
       const h = Math.abs(Math.sin(gx * 127.1 + gy * 311.7) * 43758.5453) % 1;
       if (h < 0.45) continue;
       const cx = gx * cell + sx + (h * 7 % 1) * cell, cy = gy * cell + sy + (h * 13 % 1) * cell, r = 220 + h * 260;
-      const g = ctx.createRadialGradient(cx, cy, r * 0.2, cx, cy, r);
-      g.addColorStop(0, `rgba(20,30,60,${0.11 * day})`); g.addColorStop(1, 'rgba(20,30,60,0)');
-      ctx.fillStyle = g;
-      ctx.save(); ctx.translate(cx, cy); ctx.scale(1.6, 0.9); ctx.translate(-cx, -cy);
-      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
-      ctx.restore();
+      ctx.globalAlpha = day;
+      ctx.drawImage(this.cloudSprite(), cx - r * 1.6, cy - r * 0.9, r * 3.2, r * 1.8);
+      ctx.globalAlpha = 1;
     }
     // sunbeams: soft diagonal bands of light
     if (scene.rain < 0.3) {
@@ -530,10 +547,9 @@ export class Renderer {
       for (let k = 0; k < 3; k++) {
         const x = o.x + ((T * 6 + k * 420) % (w + 600)) - 300;
         ctx.globalAlpha = (0.035 + 0.02 * Math.sin(T * 0.5 + k)) * day;
-        const g = ctx.createLinearGradient(x, o.y, x + 160, o.y);
-        g.addColorStop(0, 'rgba(255,240,200,0)'); g.addColorStop(0.5, 'rgba(255,240,200,1)'); g.addColorStop(1, 'rgba(255,240,200,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.moveTo(x, o.y); ctx.lineTo(x + 160, o.y); ctx.lineTo(x + 160 - hgt * 0.5, o.y + hgt); ctx.lineTo(x - hgt * 0.5, o.y + hgt); ctx.closePath(); ctx.fill();
+        ctx.save(); ctx.translate(x, o.y); ctx.transform(1, 0, -0.5, 1, 0, 0);
+        ctx.drawImage(this.beamSprite(), 0, 0, 160, hgt);
+        ctx.restore();
       }
       ctx.restore();
     }
@@ -551,12 +567,20 @@ export class Renderer {
     ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = 'source-over';
     // a dreamy haze at the top of the screen
-    const hz = ctx.createLinearGradient(0, 0, 0, H * 0.45);
-    hz.addColorStop(0, `rgba(255,236,214,${0.10 * day})`); hz.addColorStop(1, 'rgba(255,236,214,0)');
-    ctx.fillStyle = hz; ctx.fillRect(0, 0, W, H * 0.45);
-    const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
-    v.addColorStop(0, 'rgba(30,15,40,0)'); v.addColorStop(1, `rgba(30,15,40,${0.28 + 0.12 * scene.night})`);
-    ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+    // haze + vignette are baked once per screen size
+    const key = `${W}x${H}`;
+    if (this.gradeKey !== key) {
+      this.gradeKey = key;
+      const mk = () => { const c = document.createElement('canvas'); c.width = Math.ceil(W / 2); c.height = Math.ceil(H / 2); return c; };
+      this.hazeC = mk(); this.vigC = mk();
+      let g = this.hazeC.getContext('2d'); const hz = g.createLinearGradient(0, 0, 0, this.hazeC.height * 0.45);
+      hz.addColorStop(0, 'rgba(255,236,214,1)'); hz.addColorStop(1, 'rgba(255,236,214,0)'); g.fillStyle = hz; g.fillRect(0, 0, this.hazeC.width, this.hazeC.height * 0.45);
+      g = this.vigC.getContext('2d'); const w2 = this.vigC.width, h2 = this.vigC.height;
+      const v = g.createRadialGradient(w2 / 2, h2 / 2, Math.min(w2, h2) * 0.35, w2 / 2, h2 / 2, Math.max(w2, h2) * 0.75);
+      v.addColorStop(0, 'rgba(30,15,40,0)'); v.addColorStop(1, 'rgba(30,15,40,1)'); g.fillStyle = v; g.fillRect(0, 0, w2, h2);
+    }
+    ctx.globalAlpha = 0.10 * day; ctx.drawImage(this.hazeC, 0, 0, W, H);
+    ctx.globalAlpha = 0.28 + 0.12 * scene.night; ctx.drawImage(this.vigC, 0, 0, W, H);
     ctx.restore();
   }
 
