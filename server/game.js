@@ -67,6 +67,7 @@ export class Game {
     this.merchants = new Merchants(world, (tx, ty) => this.isSafe(tx, ty), (m) => this.system(m));
     this.quests = new Quests(world);
     this.skills = new Skills(this);
+    this.creeps.levelOf = (pid) => this.players.get(pid)?.prog.level ?? null;
     { const pos = world.findOpen(4, 2); RUNESMITH.x = pos.x; RUNESMITH.y = pos.y; }
     this.bosses = new Bosses(this);
   }
@@ -1224,6 +1225,8 @@ export class Game {
       const p = this.players.get(ev.pid);
       const c = this.creeps.list.get(ev.cid);
       if (ev.type === 'dot') { if (p) this.creepHits(p, ev.hits); else for (const h of ev.hits) if (h.killed && CREEPS[h.kind]?.worldBoss) this.bosses.killed(h); continue; }
+      // creatures above your level hit harder (+10% per level, up to double)
+      if (p && c && !ev.dot) ev.dmg *= Math.min(2, 1 + 0.1 * Math.max(0, c.level - p.prog.level));
       if (p) this.hurt(p, ev.dmg, { name: ev.src || (c ? `a level ${c.level} ${CREEPS[c.kind]?.name || c.kind}` : 'a creature'), el: ev.el, dot: ev.dot, status: ev.status, cid: ev.cid });
     }
     this.stepPlayerStatus(now);

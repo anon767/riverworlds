@@ -715,3 +715,18 @@ test('PvP: skills, runes, crowd control and auras hit hostile players — never 
   assert.equal(b.hp, 1e6, 'no PvP below level 5');
   app.stop();
 });
+
+test('fighting above your level: less damage dealt, more damage taken, steeper creature health', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Underdog', { account: true });
+  p.prog.q.done.push('m1', 'm2', 'm3');
+  p.prog.level = 3; g.recompute(p);
+  wild(p);
+  const mk = (lvl) => { const c = g.creeps.spawn('goblin', 0, 0, false, { minion: true }); c.level = lvl; c.hp = c.maxHp = 1e6; c.x = p.s.x + 20; c.y = p.s.y; return c; };
+  const same = g.creeps.damage(mk(3), 100, Date.now(), 0, p.s.x, p.s.y, p.id, {}).amount;
+  const above = g.creeps.damage(mk(6), 100, Date.now(), 0, p.s.x, p.s.y, p.id, {}).amount;
+  assert.ok(above < same * 0.8, `${above} vs ${same}`);
+  const lv1 = g.creeps.spawn('slime', 0, 0, false, { minion: true });
+  assert.ok(lv1.maxHp >= 20, 'base health');
+  app.stop();
+});

@@ -674,7 +674,9 @@ export class Renderer {
     ctx.strokeStyle = 'rgba(30,20,40,0.8)';
     const label = c.minion && !c.elite ? '' : `Lv ${c.level} ${name}`;
     ctx.strokeText(label, s.x, s.y - 4);
-    ctx.fillStyle = c.elite ? '#ffd23f' : c.minion ? '#8cc8ff' : c.angry ? '#ff9a8a' : '#ffffff';
+    // level gap colour: red = dangerous, orange = tough
+    const gap = c.level - (this.myLevel || 1);
+    ctx.fillStyle = gap >= 4 ? '#ff4a4a' : gap >= 2 ? '#ffa040' : c.elite ? '#ffd23f' : c.minion ? '#8cc8ff' : c.angry ? '#ff9a8a' : '#ffffff';
     ctx.fillText(label, s.x, s.y - 4);
     ctx.fillStyle = 'rgba(30,20,40,0.85)'; ctx.fillRect(s.x - 19, s.y - 2, 38, 6);
     ctx.fillStyle = c.elite ? '#ffd23f' : '#ff5d5d'; ctx.fillRect(s.x - 18, s.y - 1, 36 * c.hp / 100, 4);

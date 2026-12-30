@@ -131,7 +131,8 @@ export class Creeps {
     const level = def.worldBoss ? def.level : Math.min(40, creepLevelAt(tx, ty) + (night ? 1 : 0));
     const elite = !def.worldBoss && !opts.minion && !def.noElite && (opts.elite || (!this.noRandomElite && Math.random() < (night ? 0.08 : 0.05)));
     const mod = elite ? CHAMPS[Math.floor(Math.random() * CHAMPS.length)] : null;
-    const mul = def.worldBoss ? 1 : 1 + (level - 1) * 0.35;
+    // health grows a little faster than linearly so creatures keep up with gear and skill points
+    const mul = def.worldBoss ? 1 : 1 + (level - 1) * 0.4 + 0.006 * (level - 1) ** 2;
     const id = this.nextId++;
     const x = tx * TILE + TILE / 2, y = ty * TILE + TILE / 2;
     const c = {
@@ -357,10 +358,13 @@ export class Creeps {
   damage(c, dmg, now, critChance, fromX, fromY, pid, opts = {}) {
     const crit = Math.random() < critChance;
     const ev = elementVs(opts.el, c.el);
+    // fighting above your level: -10% damage per level the creature is above you (down to half)
+    const atk = pid && this.levelOf ? this.levelOf(pid) : null;
+    const gap = atk ? Math.max(0.5, 1 - 0.1 * Math.max(0, c.level - atk)) : 1;
     c.st ||= {};
     const shockAmp = c.st.shock > now ? (c.st.overload ? 1.5 : 1.25) : 1;
     const shat = opts.shatter && (c.frozenUntil > now || c.st.chill > now) ? 1.4 : 1;
-    const amount = Math.round(dmg * (crit ? 2 : 1) * (0.9 + Math.random() * 0.2) * (c.shieldUntil > now ? 0.5 : 1) * ev.mult * shockAmp * shat);
+    const amount = Math.round(dmg * (crit ? 2 : 1) * (0.9 + Math.random() * 0.2) * (c.shieldUntil > now ? 0.5 : 1) * ev.mult * shockAmp * shat * gap);
     // statuses
     if (pid) c.st.src = pid;
     if (opts.burn) c.st.burn = { until: now + 3000, dps: Math.max(c.st.burn?.until > now ? c.st.burn.dps : 0, (dmg * opts.burn) * ev.mult) };

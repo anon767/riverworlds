@@ -142,6 +142,7 @@ export class Game {
         this.dead = m.dead;
         this.ui.setStats(m);
         this.rpg.level = m.level;
+        this.r.myLevel = m.level;
         break;
       case 'xp': {
         const at = m.x != null ? { x: m.x, y: m.y - 20 } : { x: this.me.x, y: this.me.y - 70 };
