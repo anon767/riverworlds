@@ -10,6 +10,9 @@ const RUNE_SOUND = { bolt: 'fireball', pierce: 'volley', chain: 'zap', nova: 'no
 import { BOSSES } from '/shared/bosses.js';
 import { CLASSES, skillsFor } from '/shared/classes.js';
 import { RARITIES } from '/shared/items.js';
+import { DreamRoom } from './dream.js';
+import { statue } from './vael.js';
+import { statueStage } from '/shared/lore.js';
 import { ClientWorld } from './chunks.js';
 
 const BUILD_RANGE = 12;
@@ -211,12 +214,13 @@ export class Game {
       case 'npcs': this.npcs = m.list; this.applyNpcMarks(); break;
       case 'quests':
         this.quests = m;
+        statue.stage = statueStage(m.doneIds || []);
         this.ui.setQuests(m);
         this.applyNpcMarks();
         break;
       case 'dialog': {
         const n = this.npcs.find((x) => x.key === m.npc);
-        const VOICES = { rowan: { base: 150, wobble: 0.6, type: 'triangle' }, fen: { base: 125, wobble: 1.4, type: 'sawtooth' }, ilsa: { base: 290, wobble: 0.8, type: 'square' }, moss: { base: 380, wobble: 1.3, type: 'triangle' }, bran: { base: 110, wobble: 0.5, type: 'square' } };
+        const VOICES = { rowan: { base: 150, wobble: 0.6, type: 'triangle' }, fen: { base: 125, wobble: 1.4, type: 'sawtooth' }, ilsa: { base: 290, wobble: 0.8, type: 'square' }, moss: { base: 380, wobble: 1.3, type: 'triangle' }, bran: { base: 110, wobble: 0.5, type: 'square' }, moth: { base: 150, wobble: 0.5, type: 'sine' }, vael: { base: 70, wobble: 0.2, type: 'sine' } };
         this.ui.dialog(m, n ? n.look : null, (id) => this.net.send({ t: 'qaccept', id }), (cls) => this.net.send({ t: 'chooseClass', cls }), VOICES[m.npc] || { base: 240, wobble: 1, type: 'square' });
         if (m.reward && !m.accept && m.lines.length === 1 && m.reward.xp != null) this.audio.play('bounty');
         break;
@@ -233,6 +237,8 @@ export class Game {
         this.fx.bursts.push({ x: this.me.x, y: this.me.y - 30, t: 0, max: 1.2, gold: true });
         break;
       case 'needOrigin': setTimeout(() => this.rpg.openOrigin(), 600); break;
+      case 'dream': this.enterDream(!!m.ask); break;
+      case 'fragment': setTimeout(() => { if (!this.ui.modal) this.ui.openFragment(m.text); else this.ui.toast('🌙 You had a strange dream. (Journal: J)'); }, 200); break;
       case 'shopOpen': {
         this.rpg.openShop(m);
         const v = m.rare ? { base: 200, wobble: 1.6, type: 'sawtooth' } : { base: 330, wobble: 1, type: 'triangle' };
@@ -358,7 +364,7 @@ export class Game {
       if (this.holdAttack && this.input.mouse.left && !this.build.on) this.attackAtCursor();
       if (!this.input.mouse.left) this.holdAttack = false;
       const it = this.interact, btn = document.getElementById('act-btn');
-      const label = it && !this.build.on && !this.ui.blocking() ? (it.kind === 'npc' ? (it.npc.kind === 'runes' ? '💠 Forge' : it.npc.kind === 'quest' ? '💬 Talk' : '🪙 Trade') : it.kind === 'way' ? '🧭 Travel' : '📜 Read') : '';
+      const label = it && !this.build.on && !this.ui.blocking() ? (it.kind === 'npc' ? (it.npc.kind === 'runes' ? '💠 Forge' : it.npc.kind === 'quest' || it.npc.kind === 'moth' ? '💬 Talk' : '🪙 Trade') : it.kind === 'way' ? '🧭 Travel' : it.kind === 'statue' ? '🗿 Look' : '📜 Read') : '';
       if (btn && btn.dataset.l !== label) { btn.dataset.l = label; btn.textContent = label; btn.hidden = !label; }
     }
     let dt = Math.max(0, (now - this.last) / 1000);
@@ -407,7 +413,7 @@ export class Game {
       world: this.world, players, creeps, fx: this.fx, me: this.myRender, night: day.night, dusk: day.dusk, rain: day.rain, rustle: this.rustle,
       build: this.build.on ? this.buildScene(mx, my) : null,
       signPopup: !this.build.on && interact && interact.kind === 'sign' ? interact : null,
-      hint: this.build.on || !interact ? null : interact.kind === 'way' ? { x: interact.x * TILE + 16, y: (interact.y - 1) * TILE - 4, text: `Travel from ${interact.name}` } : interact.kind === 'npc' ? { x: interact.npc.x, y: interact.npc.y - 70, text: interact.npc.kind === 'quest' ? `Talk to ${interact.npc.name}` : interact.npc.kind === 'runes' ? `${interact.npc.name}: rune forge` : `Trade with ${interact.npc.name}` } : null,
+      hint: this.build.on || !interact ? null : interact.kind === 'way' ? { x: interact.x * TILE + 16, y: (interact.y - 1) * TILE - 4, text: `Travel from ${interact.name}` } : interact.kind === 'statue' ? { x: (interact.x + 1) * TILE, y: (interact.y - 5) * TILE, text: 'The Statue of Vael' } : interact.kind === 'npc' ? { x: interact.npc.x, y: interact.npc.y - (interact.npc.kind === 'moth' ? 44 : 70), text: interact.npc.kind === 'moth' ? 'Talk to Moth' : interact.npc.kind === 'quest' ? `Talk to ${interact.npc.name}` : interact.npc.kind === 'runes' ? `${interact.npc.name}: rune forge` : `Trade with ${interact.npc.name}` } : null,
       markers: this.markers(),
       npcs: this.npcs,
     };
@@ -661,18 +667,20 @@ export class Game {
   }
 
   findInteract(x, y) {
-    for (const n of this.npcs) if (Math.hypot(n.x - x, n.y - y) < 60) return { kind: 'npc', npc: n };
-    const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
+    // the nearest thing wins: an NPC, a sign, a waystone or the statue
     let best = null, bd = 99;
+    for (const n of this.npcs) { const d = Math.hypot(n.x - x, n.y - y); if (d < 60 && d < bd) { best = { kind: 'npc', npc: n }; bd = d; } }
+    const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
       const id = this.world.object(tx + dx, ty + dy);
       if (!id) continue;
       const def = OBJ_BY_ID[id];
-      if (!def || (!def.sign && !def.waystone)) continue;
+      if (!def || (!def.sign && !def.waystone && def.custom !== 'vael')) continue;
       const d = Math.hypot((tx + dx) * TILE + 16 - x, (ty + dy) * TILE + 16 - y);
-      if (d < 52 && d < bd) {
+      if (d < (def.custom === 'vael' ? 80 : 52) && d < bd) {
         const t = this.world.tile(tx + dx, ty + dy);
-        if (def.sign) {
+        if (def.custom === 'vael') best = { kind: 'statue', x: tx + dx, y: ty + dy };
+        else if (def.sign) {
           const s = t.c.signs.find((q) => q[0] === tx + dx && q[1] === ty + dy);
           best = { kind: 'sign', x: tx + dx, y: ty + dy, text: s ? s[2] : '…' };
         } else {
@@ -685,8 +693,23 @@ export class Game {
     return best;
   }
 
+  // the Dreaming Room: new dreamers wake up here before the river sets them down in Riverhub
+  enterDream(ask) {
+    if (this.ui.dreaming) return;
+    const q = new URLSearchParams(location.search);
+    if (q.has('debug') && !q.has('dream')) return this.net.send(ask ? { t: 'origin', answers: [0, 0, 0, 0] } : { t: 'woke' }); // test runs skip it
+    this.ui.dreaming = true;
+    this.ui.closeModal?.();
+    new DreamRoom(this.audio).run({ ask, name: this.myName, look: this.look }).then((answers) => {
+      this.ui.dreaming = false;
+      this.net.send(ask ? { t: 'origin', answers } : { t: 'woke' });
+    });
+  }
+
   interactKey() {
     if (this.interact && this.interact.kind === 'way') this.net.send({ t: 'waystones' });
+    if (this.interact && this.interact.kind === 'statue') this.net.send({ t: 'statue' });
+    if (this.interact?.kind === 'npc' && this.interact.npc.kind === 'moth') return this.net.send({ t: 'moth' });
     if (this.interact && this.interact.kind === 'npc') {
       if (this.interact.npc.kind === 'runes') { this.ui.openForge(); this.audio.babble && [...'hello traveller'].forEach((ch, i) => { if (ch !== ' ' && i % 2 === 0) setTimeout(() => this.audio.babble(ch, { base: 300, wobble: 1.2, type: 'triangle' }), i * 70); }); }
       else this.net.send(this.interact.npc.kind === 'quest' ? { t: 'talk', npc: this.interact.npc.key } : { t: 'shop', id: this.interact.npc.id });

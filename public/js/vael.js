@@ -1,0 +1,103 @@
+// The statue of Vael on the plaza: a tall hooded figure in grey stone, cupped hands empty,
+// no face under the hood. It changes with your story (stage from shared/lore.js):
+// 1 a faint blue hum in its hands · 2 warm light in its hands · 3 two pale eyes under the hood.
+import { characterSheets, loadImage } from './sprites.js';
+
+export const statue = { stage: 0 };
+
+const LOOK = { bt: 'female', skin: 'light', head: 'human_f', hair: 'long', hairColor: 'platinum', hat: 'hood', hatColor: 'white', torso: 'cardigan', torsoColor: 'white', legs: 'skirt', legsColor: 'white', feet: 'shoes', feetColor: 'tan', weapon: null };
+let baked = null;
+
+function bake() {
+  const sh = characterSheets(LOOK);
+  if (!sh) return null;
+  const a = sh.idle || sh.walk;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.filter = 'grayscale(1) contrast(0.8) brightness(1.05) sepia(0.18)';
+  g.drawImage(a.canvas, 0, 2 * a.cell, a.cell, a.cell, 0, 0, 64, 64); // row 2 = facing down
+  g.filter = 'none';
+  // no face: smooth dark stone under the hood
+  const f = g.createRadialGradient(32, 25, 1, 32, 25, 8);
+  f.addColorStop(0, '#0d0a14'); f.addColorStop(0.75, '#1e1a26'); f.addColorStop(1, 'rgba(40,36,48,0)');
+  g.fillStyle = f; g.beginPath(); g.ellipse(32, 25.5, 6, 7.5, 0, 0, Math.PI * 2); g.fill();
+  // weathering: a few lighter and darker specks
+  for (let i = 0; i < 70; i++) {
+    const x = Math.floor(Math.random() * 64), y = Math.floor(Math.random() * 64);
+    if (g.getImageData(x, y, 1, 1).data[3] < 200) continue;
+    g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.18)'; g.fillRect(x, y, 1, 1);
+  }
+  return c;
+}
+
+// x, bottom: the stamp's left edge and ground line (world px)
+export function drawVael(ctx, x, bottom, t) {
+  baked ||= bake();
+  const cx = x + 32, top = bottom - 30;
+  // pedestal
+  ctx.fillStyle = 'rgba(30,20,40,0.3)'; ctx.beginPath(); ctx.ellipse(cx, bottom - 2, 36, 7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#6f6a78'; ctx.fillRect(x + 1, top, 62, 28);
+  ctx.fillStyle = '#8c8796'; ctx.fillRect(x - 1, top - 4, 66, 6);
+  ctx.fillStyle = '#5a5563'; ctx.fillRect(x + 1, bottom - 4, 62, 2);
+  ctx.fillStyle = '#3a3542'; ctx.fillRect(cx - 15, top + 8, 30, 12);
+  ctx.fillStyle = '#c9a45a'; for (let i = 0; i < 4; i++) ctx.fillRect(cx - 12 + i * 7, top + 11, 4, 1), ctx.fillRect(cx - 10 + i * 6, top + 15, 3, 1);
+  ctx.fillStyle = '#5d8a4a'; ctx.fillRect(x + 2, bottom - 6, 6, 3); ctx.fillRect(x + 54, top + 2, 5, 2); ctx.fillRect(x + 57, bottom - 7, 4, 4);
+  if (!baked) return;
+  // the figure, twice life size
+  const dy = top - 4 - 120, dx = cx - 64;
+  ctx.drawImage(baked, 0, 0, 64, 64, dx, dy, 128, 128);
+  const st = statue.stage;
+  const hx = cx, hy = dy + 76;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  if (st >= 1) {
+    const pulse = 0.5 + 0.5 * Math.sin(t * (st >= 2 ? 1.5 : 2.4));
+    const col = st >= 2 ? [255, 214, 120] : [120, 190, 255];
+    const r = st >= 2 ? 20 + pulse * 4 : 10 + pulse * 3;
+    const gr = ctx.createRadialGradient(hx, hy, 1, hx, hy, r);
+    gr.addColorStop(0, `rgba(${col},${st >= 2 ? 0.75 : 0.35 + pulse * 0.2})`); gr.addColorStop(1, `rgba(${col},0)`);
+    ctx.fillStyle = gr; ctx.fillRect(hx - r, hy - r, r * 2, r * 2);
+  }
+  if (st >= 3) {
+    const flick = 0.75 + 0.25 * Math.sin(t * 3.1);
+    for (const ex of [-5, 5]) {
+      const gr = ctx.createRadialGradient(hx + ex, dy + 49, 0, hx + ex, dy + 49, 6);
+      gr.addColorStop(0, `rgba(220,240,255,${flick})`); gr.addColorStop(1, 'rgba(160,200,255,0)');
+      ctx.fillStyle = gr; ctx.fillRect(hx + ex - 6, dy + 43, 12, 12);
+      ctx.fillStyle = `rgba(255,255,255,${flick})`; ctx.fillRect(hx + ex - 1, dy + 49, 2, 1);
+    }
+  }
+  ctx.restore();
+}
+
+// light the night pass should add for the statue (or null)
+export function vaelLight(ax, ay) {
+  const st = statue.stage;
+  const x = ax * 32 + 32, y = (ay + 1) * 32 - 34 - 124 + 76;
+  if (!st) return { x, y: y - 30, r: 3.2 * 32, c: '#a8b8ff', night: true, fire: false, seed: 3 }; // moonlight on the stone
+  return st >= 2 ? { x, y, r: 4.5 * 32, c: '#ffd27a', night: false, fire: false, seed: 3 } : { x, y, r: 2 * 32, c: '#7ab8ff', night: true, fire: false, seed: 3 };
+}
+
+// Moth's small form around town: the black cat from "[LPC] Cats and Dogs" by bluecarrot16
+let catImg = null;
+loadImage('/assets/lpc/creeps/cat.png').then((i) => { catImg = i; }).catch(() => {});
+export function drawMoth(ctx, x, y, t, night) {
+  ctx.fillStyle = 'rgba(30,20,40,0.28)';
+  ctx.beginPath(); ctx.ellipse(x, y + 1, 10, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+  if (!catImg) return;
+  // asleep (curled up) at night, otherwise sitting and glancing around now and then
+  const phase = Math.floor(t / 5) % 6;
+  const [col, row] = night ? [15, 0] : phase === 2 || phase === 5 ? [12, 0] : [12, 3];
+  ctx.drawImage(catImg, col * 32, row * 32, 32, 32, Math.round(x - 24), Math.round(y - 46), 48, 48);
+  if (night) { ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = '700 9px Pixelify, monospace'; ctx.fillText('z', x + 10 + Math.sin(t) * 2, y - 26 - ((t * 6) % 10)); }
+}
+
+// the hooded, faceless head of the statue, for dialogs
+export function vaelPortrait(size = 64) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  baked ||= bake();
+  const g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  if (baked) g.drawImage(baked, 16, 4, 32, 32, 0, 0, size, size);
+  if (statue.stage >= 3) { g.fillStyle = '#e8f4ff'; const k = size / 32; g.fillRect(Math.round((29.5 - 16) * k), Math.round((24.5 - 4) * k), Math.ceil(k), Math.ceil(k / 2)); g.fillRect(Math.round((34.5 - 16) * k), Math.round((24.5 - 4) * k), Math.ceil(k), Math.ceil(k / 2)); }
+  return c;
+}

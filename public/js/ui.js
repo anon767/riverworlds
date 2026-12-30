@@ -2,6 +2,11 @@ import { TILE, CHUNK, OBJECTS, OBJ_BY_ID, TERRAIN, CATEGORIES, unlockLevel, cree
 import { ClientWorld } from './chunks.js';
 import { objectIcon, terrainIcon } from './sprites.js';
 import { mountCreator, portrait } from './creator.js';
+import { mothPortrait } from './dream.js';
+import { vaelPortrait } from './vael.js';
+import { MYSTERIES, FRAGMENTS, PLAQUE } from '/shared/lore.js';
+import { BOSSES as BOSS_DEFS } from '/shared/bosses.js';
+import { MAIN } from '/shared/quests.js';
 import { CLASSES, CLASS_LEVEL } from '/shared/classes.js';
 import { zoneAt } from '/shared/bosses.js';
 import { RUNES, EL_ICON, EL_NAME, WHEEL_TEXT, STATUS } from '/shared/elements.js';
@@ -47,7 +52,7 @@ export class UI {
   }
 
   bind(game) { this.game = game; this.buildPalette(); }
-  blocking() { return this.chatOpen || !!this.modal; }
+  blocking() { return this.chatOpen || !!this.modal || !!this.dreaming; }
   pointerOverUi() { return this.overUi; }
 
   show(v) { $('hud').hidden = !v; }
@@ -565,7 +570,9 @@ export class UI {
 
   dialog(d, look, onAccept, onClass, voice = null) {
     const who = el('div', 'who');
-    who.append(portrait(look, 64));
+    const pic = d.portrait === 'moth' ? mothPortrait(64) : d.portrait === 'vael' ? vaelPortrait(64) : portrait(look, 64);
+    if (d.portrait) pic.style.setProperty('background', 'radial-gradient(circle at 50% 70%, #4a3d6e, #1e1730)', 'important');
+    who.append(pic);
     const nm = el('div', '');
     nm.append(el('small', '', d.chapter ? `Chapter ${d.chapter}` : d.side ? 'Side quest' : ''), el('b', '', d.name || ''));
     who.append(nm);
@@ -583,11 +590,13 @@ export class UI {
       c.onclick = () => this.classCard(d.classOffer, onClass);
       out.push(c);
     }
-    const close = el('button', 'ghost', d.accept ? 'Not now' : 'Goodbye');
+    for (const c of d.choices || []) { const b = el('button', 'primary', c.label); b.onclick = () => this.game?.net.send(c.msg); out.push(b); }
+    const close = el('button', 'ghost', d.accept ? 'Not now' : d.choices ? 'Step back' : 'Goodbye');
     close.onclick = () => this.closeModal();
     out.push(close);
     this.openModal('dialog', out);
     $('modal-root').querySelector('.card').classList.add('dialog');
+    if (d.eerie) $('modal-root').querySelector('.card').classList.add('eerie');
     // typewriter, one line after another
     let i = 0;
     const next = () => {
@@ -952,6 +961,65 @@ export class UI {
     this.openModal('players', [el('h2', '', `Online (${g.roster.size})`), ...rows]);
   }
 
+  // the Journal: what you know of the story, the dreams you've had, and what nobody can answer yet
+  openJournal() {
+    const g = this.game;
+    const qv = g.quests || {};
+    const done = qv.doneIds || [];
+    const lore = qv.lore || [];
+    const out = [el('h2', '', '📔 Journal')];
+    const story = el('div', 'jsec');
+    story.append(el('h3', '', 'The story so far'));
+    const p0 = el('p', 'jline', 'You woke in the Dreaming Room above the river. An enormous cat called Moth told you about Riverhub and Vael, the Undertide, Lord of Riverworlds, who sleeps beneath the water. A hundred years ago Vael’s bell was drowned, and the dark has crept closer ever since. Then the river set you down at the feet of Vael’s faceless statue.');
+    story.append(p0);
+    let lastCh = 0;
+    for (const m of MAIN) {
+      if (!done.includes(m.id)) continue;
+      if (m.chapter !== lastCh) { lastCh = m.chapter; story.append(el('small', 'jch', `Chapter ${m.chapter}`)); }
+      story.append(el('p', 'jline', `✓ ${m.title}: ${m.done}`));
+    }
+    const cur = qv.main ? `Now: ${qv.main.title} (${qv.main.text})` : qv.next ? `Next: ${qv.next.title}, from ${qv.next.giver}${qv.next.level > (this.level || 1) ? ` at level ${qv.next.level}` : ''}.` : '';
+    if (cur) story.append(el('p', 'jnow', cur));
+    out.push(story);
+    const dreams = el('div', 'jsec');
+    const keys = Object.keys(FRAGMENTS);
+    const have = keys.filter((k) => lore.includes(`f:${k}`));
+    dreams.append(el('h3', '', `Dream fragments · ${have.length} / ${keys.length}`));
+    dreams.append(el('p', 'sub', 'Fell a world boss for the first time and you dream a piece of Vael’s dream.'));
+    for (const k of keys) {
+      const got = lore.includes(`f:${k}`);
+      const row = el('p', got ? 'jdream' : 'jdream locked', got ? FRAGMENTS[k] : `??? · defeat ${BOSS_DEFS[k]?.name || k} to dream this`);
+      dreams.append(row);
+    }
+    out.push(dreams);
+    const myst = el('div', 'jsec');
+    myst.append(el('h3', '', 'Mysteries'));
+    const state = { done, lore };
+    for (const m of MYSTERIES) {
+      if (!m.when(state)) continue;
+      const ans = m.answer?.(state);
+      const row = el('div', ans ? 'jmyst solved' : 'jmyst');
+      row.append(el('b', '', `${ans ? '✓' : '?'} ${m.q}`));
+      if (ans) row.append(el('small', '', ans));
+      myst.append(row);
+    }
+    out.push(myst);
+    const close = el('button', 'ghost', 'Close');
+    close.onclick = () => this.closeModal();
+    out.push(close);
+    this.openModal('journal', out);
+  }
+
+  // a dream fragment, after felling a world boss for the first time
+  openFragment(text) {
+    const out = [el('p', 'sub', '🌙 A dream fragment'), el('p', 'jfrag', text), el('p', 'sub', 'Written down in your Journal (J).')];
+    const ok = el('button', 'primary', 'Wake up');
+    ok.onclick = () => this.closeModal();
+    out.push(ok);
+    this.openModal('fragment', out);
+    $('modal-root').querySelector('.card').classList.add('eerie');
+  }
+
   openMenu() {
     const g = this.game;
     const grid = el('div', '');
@@ -975,7 +1043,9 @@ export class UI {
       ? '<b>Left side</b> move (joystick) · <b>tap</b> an enemy to walk up and fight · <b>tap</b> the ground to walk · <b>double-tap</b> to swing · <b>hold</b> to keep swinging · <b>Talk</b> button near NPCs · hotbar buttons cast skills<br>'
       : '<b>WASD</b> walk · <b>Shift</b> run · <b>Click/F</b> attack · <b>1–8</b> hotbar · <b>Alt+1–8</b> emotes · <b>E</b> talk/use · <b>C</b> character · <b>T</b> skill tree · <b>K</b> bosses · <b>R</b> potion · <b>B</b> build · <b>Enter</b> chat · <b>M</b> music · <b>wheel</b> zoom<br>')
       + 'Commands: <code>/claim</code> <code>/unclaim</code> <code>/invite name</code> <code>/p message</code> <code>/who</code> <code>/top</code> <code>/spawn</code>';
-    const out = [el('h2', '', 'Riverworlds'), el('p', 'sub', 'Your look'), grid, volRow, musRow, help];
+    const jb = el('button', 'primary', '📔 Journal: the story so far');
+    jb.onclick = () => this.openJournal();
+    const out = [el('h2', '', 'Riverworlds'), jb, el('p', 'sub', 'Your look'), grid, volRow, musRow, help];
     out.push(el('p', 'sub', 'Invite a friend: they join your party when they open this link.'), this.linkBox());
     if (g.guest) {
       const up = el('button', 'primary', 'Create an account (keep your stuff)');

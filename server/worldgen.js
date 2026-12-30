@@ -203,6 +203,7 @@ function buildVillage(gen) {
   for (const [x, y] of [[-4, -3], [4, -3], [-4, 4], [4, 4]]) place(x, y, 'torch', T.cobble);
   for (let k = -11; k <= 11; k += 4) { if (free(k, -12) && Math.abs(k) > 2) place(k, -12, 'young_tree', T.grass); }
   // 6. plaza: waystone, fountain (birdbath), lion statues
+  place(-1, 1, 'vael', T.cobble); // the statue of Vael, Lord of Riverworlds
   place(2, -2, 'waystone', T.cobble);
   m.extras.waystones.push({ x: 2, y: -2, name: 'Riverhub' });
   place(-3, 2, 'birdbath', T.cobble);
@@ -232,8 +233,8 @@ function buildVillage(gen) {
   for (const [x, y] of [[-22, 3], [-21, 3], [-20, 4], [20, 4], [21, 3], [-3, -9], [2, -9]]) if (free(x, y)) set(x, y, T.meadow, 0);
   place(-20, 5, 'campfire', T.grass);
   const signs = [
-    [-2, 3, 'Welcome to Riverhub! A town everyone builds together. B builds, Enter chats, F swings your sword.'],
-    [2, 4, 'South: the river. The bridge was the first thing anyone built here.'],
+    [-2, 3, 'Riverhub, under the watch of Vael, Lord of Riverworlds. Dreamers welcome. B builds, Enter chats, F swings your sword.'],
+    [2, 4, 'South: the river. The bridge was the first thing anyone built here. Do not stare at the water after dark.'],
     [-6, 2, 'West gate. Unclaimed land beyond: build anything, but be kind.'],
     [6, 2, 'Market square: Marta trades on the plaza, Ysolde forges runes nearby.'],
   ];

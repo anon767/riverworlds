@@ -19,6 +19,7 @@ import { BUILD_RANGE, cleanText } from './world.js';
 import { Creeps } from './creeps.js';
 
 import { ALL_QUESTS } from '../shared/quests.js';
+import { STATUE_AT, MOTH_AT, ARRIVE_AT, PLAQUE, SCRATCHED, STATUE_LINES, HOOD, MOTH_WHISPERS, FRAGMENTS, statueStage, mothStage } from '../shared/lore.js';
 const ALL_STEPS_VISIT = (a) => ALL_QUESTS[a.id]?.steps[a.step]?.t === 'visit';
 const PARTY_MAX = 5;
 export const inscribeCost = (w) => 150 + 60 * (w.req || 1);
@@ -27,6 +28,8 @@ export const BOOT_ID = Date.now().toString(36); // changes on every deploy
 const CREEP_KINDS_LIST = Object.keys(CREEPS);
 const RUNESMITH = { id: 300, key: 'ysolde', kind: 'runes', name: 'Ysolde the Runesmith', x: 4 * 32 + 16, y: 2 * 32 + 16, face: 0,
   look: { bt: 'female', skin: 'bronze', head: 'human_f', hair: 'bob', hairColor: 'platinum', hat: 'hood', hatColor: 'purple', torso: 'cardigan', torsoColor: 'purple', legs: 'skirt', legsColor: 'black', feet: 'boots', feetColor: 'black', weapon: null } };
+// Moth, the cat from the Dreaming Room, in its small form beside the statue
+const MOTH = { id: 301, key: 'moth', kind: 'moth', name: 'Moth', x: MOTH_AT[0] * 32 + 16, y: MOTH_AT[1] * 32 + 20, face: 0 };
 const SHARE_RANGE = 30 * TILE;
 export const PVP_LEVEL = 5;
 const REF_LEVEL = 5; // friend must reach this level before the inviter is rewarded
@@ -133,7 +136,7 @@ export class Game {
     this.send(p, { t: 'stats', hp: Math.round(p.hp), maxHp: p.maxHp, level: pr.level, xp: pr.xp, next: xpForLevel(pr.level), dead: p.dead, respawn: p.dead ? Math.max(0, p.respawnAt - Date.now()) : 0 });
   }
 
-  npcList() { return [...this.merchants.list(), ...this.quests.npcs(), RUNESMITH]; }
+  npcList() { return [...this.merchants.list(), ...this.quests.npcs(), RUNESMITH, MOTH]; }
 
   // the super-rare elemental runes (they take after the creature that dropped them)
   dropElRune(p, el, at) {
@@ -374,7 +377,7 @@ export class Game {
   // ---- combat ---------------------------------------------------------------
   hurt(p, dmg, source) {
     if (p.dead || this.playerSafe(p)) return;
-    if (p.god) return;
+    if (p.god || p.dreaming) return;
     const now = Date.now();
     const el = source.el;
     p.st ||= {};
@@ -422,7 +425,7 @@ export class Game {
   respawn(p) {
     p.dead = false;
     p.hp = p.maxHp;
-    this.teleport(p, 0, 1, 'You wake up in Riverhub, safe and sound.');
+    this.teleport(p, ARRIVE_AT[0], ARRIVE_AT[1], 'You wake at Vael’s feet, safe and sound. Somewhere, a cat sighs.');
     this.stats(p);
   }
 
@@ -510,12 +513,34 @@ export class Game {
   }
 
   // Rewards for one fighter when a world boss dies.
+  // story knowledge: statue read, hood looked under, dream fragments. true if it's new.
+  addLore(p, id) {
+    p.prog.lore ||= [];
+    if (p.prog.lore.includes(id)) return false;
+    p.prog.lore.push(id);
+    this.quests.evaluate(p, this);
+    return true;
+  }
+
+  // leave the Dreaming Room: the river sets you down at Vael's feet
+  wake(p) {
+    const first = !p.prog.woke;
+    p.prog.woke = true;
+    if (!p.dreaming) return;
+    p.dreaming = false;
+    this.teleport(p, ARRIVE_AT[0], ARRIVE_AT[1], first ? 'You wake on cold cobblestones at the feet of a hooded statue. Riverhub.' : null);
+    this.creeps.fx.push({ t: 'summon', x: Math.round(p.s.x), y: Math.round(p.s.y), col: 'arcane' });
+    this.broadcastAll({ t: 'sys', m: `🌙 A new dreamer, ${p.name}, has washed up in Riverhub.` });
+    this.rosterDirty = true;
+  }
+
   bossReward(p, k, h) {
     const b = BOSSES[k];
     const pr = p.prog;
     pr.bossKills ||= {};
     const first = !pr.bossKills[k];
     pr.bossKills[k] = (pr.bossKills[k] || 0) + 1;
+    if (first && FRAGMENTS[k] && this.addLore(p, `f:${k}`)) setTimeout(() => this.send(p, { t: 'fragment', boss: k, text: FRAGMENTS[k] }), 2500);
     this.giveXp(p, b.xp * (first ? 1.5 : 1), `${first ? 'First victory over' : 'Defeated'} ${b.name}!`, { x: h.x, y: h.y });
     const coins = Math.round(b.coins * (0.8 + Math.random() * 0.4) * (1 + (p.der?.coinBonus || 0)));
     p.inv.coins += coins;
@@ -536,7 +561,7 @@ export class Game {
 
   // ---- PvP: anywhere outside safe areas (Riverhub, claimed land), both level 5+, never your own party ---------------------
   hostile(p, q) {
-    return q && q !== p && !q.dead && !p.dead && p.prog.level >= PVP_LEVEL && q.prog.level >= PVP_LEVEL
+    return q && q !== p && !q.dead && !p.dead && !p.dreaming && !q.dreaming && p.prog.level >= PVP_LEVEL && q.prog.level >= PVP_LEVEL
       && !this.playerSafe(p) && !this.playerSafe(q) && !(p.party && p.party === q.party);
   }
 
@@ -671,7 +696,7 @@ export class Game {
     const prog = this.progress.load(user);
     let pos;
     if (user.x != null && !this.world.solid(Math.floor(user.x / TILE), Math.floor(user.y / TILE))) pos = { x: user.x, y: user.y };
-    else pos = this.world.findOpen(0, 1);
+    else pos = this.world.findOpen(ARRIVE_AT[0], ARRIVE_AT[1]);
     const p = {
       id: user.id, user, ws: conn.ws, name: user.name, look, baseLook: look, slashAt: 0, prog, inv: loadInv(user), maxHp: maxHpFor(prog.level), hp: maxHpFor(prog.level), dead: false, hurtAt: 0, party: 0, invites: new Set(), tonicUntil: 0,
       s: makeState(pos.x, pos.y), inputs: [], lastSeq: 0, starved: 0, lastB: 0,
@@ -697,7 +722,8 @@ export class Game {
     });
     this.updateSubscriptions(p, true);
     this.rosterDirty = true;
-    this.system(`${p.name} arrived${user.guest ? ' (guest)' : ''}.`);
+    if (!prog.origin) p.dreaming = true; // still asleep in the Dreaming Room
+    else this.system(`${p.name} arrived${user.guest ? ' (guest)' : ''}.`);
     // daily bounties, login streak, banked rewards
     const d = this.progress.daily(p);
     this.stats(p);
@@ -705,7 +731,8 @@ export class Game {
     this.send(p, { t: 'npcs', list: this.npcList() });
     this.send(p, { t: 'bosses', list: this.bosses.list() });
     this.quests.evaluate(p, this);
-    if (!prog.origin) this.send(p, { t: 'needOrigin' });
+    if (!prog.origin) this.send(p, { t: 'dream', ask: true });
+    else if (!prog.woke) this.send(p, { t: 'dream', ask: false });
     this.sendBounties(p);
     if (d.fresh) this.send(p, { t: 'daily', streak: d.streak, bonus: d.bonus });
     if (d.bonus) this.giveXp(p, d.bonus, `Day ${d.streak} login streak`);
@@ -812,10 +839,29 @@ export class Game {
         p.prog.origin = msg.answers;
         for (const k of ATTR_KEYS) p.prog.attrs[k] += r.attrs[k];
         p.inv.coins += r.coins;
-        for (const g of r.gifts) this.giveItem(p, makeItem(g, { rarity: 1 }), 'a gift from your past');
+        for (const g of r.gifts) this.giveItem(p, makeItem(g, { rarity: 1 }), 'a keepsake from the world you came from');
         this.gearChanged(p);
         p.hp = p.maxHp;
+        this.wake(p);
         return this.stats(p);
+      }
+      case 'woke': { if (p.prog.origin) this.wake(p); return; }
+      case 'statue': {
+        if (Math.hypot(p.s.x - (STATUE_AT[0] + 1) * TILE, p.s.y - (STATUE_AT[1] + 0.5) * TILE) > 3.5 * TILE) return this.send(p, { t: 'toast', m: 'Walk closer to the statue.', bad: true });
+        this.addLore(p, 'statue');
+        const done = this.quests.state(p).done;
+        return this.send(p, { t: 'dialog', npc: 'vael', name: 'The Statue of Vael', title: 'Lord of Riverworlds', portrait: 'vael', lines: [...PLAQUE, SCRATCHED, STATUE_LINES[statueStage(done)]], choices: [{ label: 'Look under the hood…', msg: { t: 'hood' } }] });
+      }
+      case 'hood': {
+        if (Math.hypot(p.s.x - (STATUE_AT[0] + 1) * TILE, p.s.y - (STATUE_AT[1] + 0.5) * TILE) > 3.5 * TILE) return;
+        this.addLore(p, 'hood');
+        return this.send(p, { t: 'dialog', npc: 'moth', name: 'Under the hood', portrait: 'vael', lines: HOOD, eerie: true });
+      }
+      case 'moth': {
+        if (Math.hypot(p.s.x - MOTH.x, p.s.y - MOTH.y) > 3 * TILE) return this.send(p, { t: 'toast', m: 'Walk closer to Moth.', bad: true });
+        const list = MOTH_WHISPERS[mothStage(this.quests.state(p).done)];
+        p.mothI = ((p.mothI ?? Math.floor(Math.random() * list.length)) + 1) % list.length;
+        return this.send(p, { t: 'dialog', npc: 'moth', name: 'Moth', title: 'a cat, apparently', portrait: 'moth', lines: [list[p.mothI]] });
       }
       case 'shop': {
         const n = this.merchants.near(p, msg.id);
@@ -983,6 +1029,7 @@ export class Game {
       if (Math.hypot(x + 0.5 - ptx, y + 0.5 - pty) > BUILD_RANGE + 1 && !p.user.admin) { err = 'Too far away — walk closer to build.'; rejected.push([x, y]); continue; }
       const def = layer === 'o' && v ? OBJ_BY_ID[v] : null;
       if (p.prog.level < BUILD_LEVEL && !p.user.admin) { err = `Building unlocks at level ${BUILD_LEVEL}. Elder Rowan will show you how.`; rejected.push([x, y]); continue; }
+      if (def?.hidden) { err = 'That can\u2019t be built.'; rejected.push([x, y]); continue; }
       if (def && unlockLevel(def) > p.prog.level && !p.user.admin) { err = `${def.name} unlocks at level ${unlockLevel(def)}.`; rejected.push([x, y]); continue; }
       const r = this.world.edit(p.user, x, y, layer, v, { text: msg.text, name: msg.name });
       if (r.error) { err = r.error; rejected.push([x, y]); continue; }
@@ -1279,7 +1326,7 @@ export class Game {
           p.lastSeq = inp.seq;
           p.lastB = inp.b;
           p.starved = 0;
-          if (!p.dead) {
+          if (!p.dead && !p.dreaming) {
             const tnow = Date.now();
             const held = p.st?.root > tnow || p.st?.freeze > tnow;
             const b = held ? 0 : (p.st?.chill > tnow ? inp.b | 32 : inp.b); // chilled: half speed
@@ -1298,7 +1345,7 @@ export class Game {
     }
     const now = Date.now();
     const dt = 1 / TICK_RATE;
-    for (const ev of this.creeps.step(dt, [...this.players.values()], this.isNight())) {
+    for (const ev of this.creeps.step(dt, [...this.players.values()].filter((q) => !q.dreaming), this.isNight())) {
       const p = this.players.get(ev.pid);
       const c = this.creeps.list.get(ev.cid);
       if (ev.type === 'dot') { if (p) this.creepHits(p, ev.hits); else for (const h of ev.hits) if (h.killed && CREEPS[h.kind]?.worldBoss) this.bosses.killed(h); continue; }
@@ -1339,7 +1386,7 @@ export class Game {
     for (const p of all) {
       const others = [];
       for (const q of all) {
-        if (q === p) continue;
+        if (q === p || q.dreaming) continue;
         if (Math.abs(q.s.x - p.s.x) > AOI || Math.abs(q.s.y - p.s.y) > AOI) continue;
         others.push([q.id, Math.round(q.s.x * 10) / 10, Math.round(q.s.y * 10) / 10, q.s.face, q.s.moving ? 1 : 0, Math.round((q.hp / q.maxHp) * 100), q.dead ? 1 : 0, this.stBits(q, now)]);
       }

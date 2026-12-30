@@ -212,6 +212,7 @@ async function boot() {
     else if (code === 'KeyC' || code === 'KeyI') game.rpg.openChar();
     else if (code === 'KeyR') game.rpg.usePotion();
     else if (code === 'KeyK') game.ui.openBosses();
+    else if (code === 'KeyJ') game.ui.openJournal();
     else if (code === 'KeyP') game.ui.openParty();
     else if (/^Digit[1-8]$/.test(code) && !e.altKey && game.useBar(Number(code.slice(5)) - 1)) { /* hotbar */ }
     else if (code === 'KeyT' || code === 'KeyV') game.ui.openTree();
@@ -264,6 +265,7 @@ async function boot() {
   $('build-btn').onclick = () => game && game.toggleBuild();
   $('char-btn').onclick = () => game && game.rpg.openChar();
   $('boss-btn').onclick = () => game && game.ui.openBosses();
+  $('journal-btn').onclick = () => game && game.ui.openJournal();
   $('tree-btn').onclick = () => game && game.ui.openTree();
   $('act-btn').onclick = () => game && game.interactKey();
   $('party-btn').onclick = () => game && game.ui.openParty();

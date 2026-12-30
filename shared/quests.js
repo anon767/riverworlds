@@ -34,9 +34,9 @@ export const MAIN = [
   // ---- Chapter 1: New in Riverhub (lv 1–3)
   {
     id: 'm1', chapter: 1, title: 'Welcome to Riverhub', giver: 'rowan', level: 1,
-    intro: ['Ah, a new face! Welcome to Riverhub, traveller.', 'Long ago, a great bronze bell hung over this village. Its toll kept the night creatures away. Then the river took it.', 'Since then the slimes grow bold even by day. Show me you can handle a blade: squish three of them south of the river.'],
+    intro: ['Another dreamer! So the river still answers. Welcome to Riverhub.', 'You met the cat, then. Don’t mind Moth. It says strange things to everyone, and most of them turn out to be true.', 'Vael’s bronze bell once hung over this town. Its toll kept the night creatures away, until someone drowned it. Since then the slimes grow bold even by day.', 'Show me you can handle a blade: squish three of them south of the river.'],
     steps: [{ t: 'kill', kind: 'slime', n: 3, text: 'Squish 3 slimes' }, { t: 'talk', npc: 'rowan', text: 'Return to Elder Rowan' }],
-    done: 'Ha! Not bad at all. Here, take this for your trouble.',
+    done: 'Ha! Not bad at all. The river chose well. Here, take this for your trouble.',
     reward: { xp: 60, coins: 30, item: { base: 'potion' } },
   },
   {
@@ -57,7 +57,7 @@ export const MAIN = [
   // ---- Chapter 3: Whispers in the Reeds (lv 4–8)
   {
     id: 'm4', chapter: 3, title: 'Whispers in the Reeds', giver: 'fen', level: 4,
-    intro: ['Shh! Hear that? The reeds have been whispering since the bell went down.', 'Worms dig up the riverbank at night. Drive them off, and bring me any whispering reeds you find in their tunnels.'],
+    intro: ['Shh! Hear that? The reeds have been whispering since the bell went down. Always the same name: Vael… Vael…', 'Worms dig up the riverbank at night. Drive them off, and bring me any whispering reeds you find in their tunnels.'],
     steps: [{ t: 'collect', item: 'reed', n: 4, from: ['worm', 'sandworm', 'snake'], chance: 0.45, text: 'Collect whispering reeds from worms and snakes' }, { t: 'talk', npc: 'fen', text: 'Bring the reeds to Old Fen' }],
     done: 'Listen… "the bell sleeps where the water is deepest." I knew it! The bell is still down there.',
     reward: { xp: 260, coins: 60, item: { base: 'bronze_sword', rarity: 1 } },
@@ -146,7 +146,7 @@ export const MAIN = [
     id: 'm15', chapter: 8, title: 'The Bell Rings Again', giver: 'rowan', level: 28,
     intro: ['Every friend you made, every fence you built: this valley is ready.', 'Reach level 30, then ring the bell with me. Let the whole world hear it.'],
     steps: [{ t: 'level', n: 30, text: 'Reach level 30' }, { t: 'talk', npc: 'rowan', text: 'Ring the bell with Elder Rowan' }],
-    done: 'DONG… DONG… Hear that? The night creatures are trembling. Thank you, Bellringer. This valley is yours.',
+    done: 'DONG… DONG… Hear that? The night creatures are trembling. And look, on the plaza: the statue’s hands are glowing! Vael heard it. Thank you, Bellringer.',
     reward: { xp: 0, coins: 5000, item: { base: 'gold_sword', rarity: 4 }, title: 'Bellringer' },
   },
 ];
@@ -211,7 +211,7 @@ MAIN.push(
     id: 'm21', chapter: 11, title: 'Dawnbringer', giver: 'seren', level: 38,
     intro: ['Gloomhollow, far to the north-east. Umbra waits there in the dark.', 'Every friend you\u2019ve made, every plot you\u2019ve built, every bell toll: it all comes down to this. Reach your full strength, then bring the dawn.'],
     steps: [{ t: 'level', n: 40, text: 'Reach level 40' }, { t: 'kill', kind: 'umbra', n: 1, text: 'Defeat Umbra, the Night Eternal, in Gloomhollow' }, { t: 'talk', npc: 'rowan', text: 'Return to Elder Rowan in Riverhub' }],
-    done: 'The sun is rising over the valley, and for the first time in a hundred years it stays. You did this, Dawnbringer. Riverhub is yours, forever.',
+    done: 'The sun is rising over the valley, and for the first time in a hundred years it stays. You did this, Dawnbringer. …Wait. Do you hear that? On the plaza. The statue’s hood just moved.',
     reward: { xp: 0, coins: 25000, item: { base: 'kingsblade', rarity: 4 }, title: 'Dawnbringer' },
   },
 );

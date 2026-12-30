@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ARRIVE_AT, STATUE_AT } from '../shared/lore.js';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -34,7 +35,8 @@ test('world generation is deterministic and Riverhub is walkable with the river 
   assert.deepEqual(Array.from(ca.g), Array.from(cb.g));
   assert.deepEqual(Array.from(ca.o), Array.from(cb.o));
   const { world } = fresh();
-  assert.equal(world.solid(0, 1), false, 'spawn tile is open');
+  assert.equal(world.solid(ARRIVE_AT[0], ARRIVE_AT[1]), false, 'arrival tile is open');
+  assert.equal(world.solid(STATUE_AT[0], STATUE_AT[1]), true, 'the statue of Vael stands on the plaza');
   assert.equal(world.tile(0, 0).g, T.cobble);
   let water = false;
   for (let y = 4; y < 30; y++) if (world.tile(5, y).g === T.water || world.tile(5, y).g === T.deep) water = true;
@@ -45,7 +47,7 @@ test('world generation is deterministic and Riverhub is walkable with the river 
 
 test('player can walk from spawn across the bridge (collision vs world)', () => {
   const { world } = fresh();
-  const p = makeState(8, 26);
+  const p = makeState(ARRIVE_AT[0] * TILE + 8, ARRIVE_AT[1] * TILE + 16);
   for (let i = 0; i < 30 * 8; i++) stepPlayer(p, BTN.DOWN, world.solid);
   assert.ok(p.y > 20 * TILE, `walked south to y=${(p.y / TILE).toFixed(1)}`);
   const q = makeState(7 * TILE + 16, 3 * TILE + 8);

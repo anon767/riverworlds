@@ -18,6 +18,7 @@ function harness() {
     g.join({ ws }, user, null);
     const p = g.players.get(user.id);
     p.msgs = msgs;
+    if (!opts.dream) p.dreaming = false; // most tests skip the Dreaming Room
     return p;
   };
   // put players somewhere wild (outside Riverhub, nothing claimed)
@@ -184,14 +185,17 @@ test('invite-a-friend: starter boost + party, inviter rewarded at friend level 5
 
 test('economy: starter kit, origin story, stat points, loot, equip, shop buy/sell', () => {
   const { app, g, join, wild } = harness();
-  const p = join('Trader');
+  const p = join('Trader', { dream: true });
   // starter kit equipped from the creator outfit
   assert.ok(p.inv.eq.weapon && p.inv.eq.torso && p.inv.eq.legs && p.inv.eq.feet);
   assert.equal(p.look.weapon, 'sword');
-  assert.ok(p.msgs.some((m) => m.t === 'needOrigin'));
-  // origin questionnaire sets attributes once
+  assert.ok(p.msgs.some((m) => m.t === 'dream' && m.ask), 'new players wake in the Dreaming Room');
+  assert.equal(p.dreaming, true);
+  // Moth's questions set attributes once, then the river sets you down in Riverhub
   const conn = { ws: p.ws, player: p };
   g.onMessage(conn, { t: 'origin', answers: [3, 0, 0, 0] }); // quarry, wrestling, pitchfork, glory
+  assert.equal(p.dreaming, false);
+  assert.ok(p.prog.woke && p.msgs.some((m) => m.t === 'teleport'));
   assert.deepEqual(p.prog.attrs, { str: 6, agi: 0, vit: 1, luk: 0 });
   assert.ok(p.inv.bag.some((i) => i.base === 'bronze_sword'));
   g.onMessage(conn, { t: 'origin', answers: [1, 1, 1, 1] });
@@ -832,4 +836,54 @@ test('weapon families: shields trade speed and damage for defence; two-handed we
   p.slashAt = 0; g.onSlash(p, 2);
   assert.ok(c.hp < 1e6, 'spear hits further than a sword would');
   app.stop();
+});
+
+test('story: dreamers are hidden and safe; the statue, the hood, Moth and dream fragments', () => {
+  const { g, join, wild } = harness();
+  const d = join('Sleeper', { dream: true });
+  const w = join('Watcher');
+  const conn = (p) => ({ ws: p.ws, player: p });
+  // a dreamer is invisible to others, takes no damage and can't be targeted by creeps
+  w.s = makeState(d.s.x + 20, d.s.y);
+  w.msgs.length = 0;
+  g.broadcastState();
+  const snap = w.msgs.find((m) => Array.isArray(m) && m[0] === 's');
+  assert.ok(snap && !snap[4].some((o) => o[0] === d.id), 'dreamer not in snapshots');
+  const hp = d.hp;
+  g.hurt(d, 50, { name: 'test' });
+  assert.equal(d.hp, hp);
+  // waking announces the dreamer
+  w.msgs.length = 0;
+  g.onMessage(conn(d), { t: 'origin', answers: [0, 1, 2, 3] });
+  assert.ok(w.msgs.some((m) => m.t === 'sys' && /dreamer, Sleeper/.test(m.m)));
+  // the statue speaks only up close, and offers a look under the hood
+  const p = w;
+  wild(p);
+  p.msgs.length = 0;
+  g.onMessage(conn(p), { t: 'statue' });
+  assert.ok(p.msgs.some((m) => m.t === 'toast' && m.bad));
+  p.s = makeState(0 * TILE + 16, 3 * TILE + 8);
+  p.msgs.length = 0;
+  g.onMessage(conn(p), { t: 'statue' });
+  const sd = p.msgs.find((m) => m.t === 'dialog' && m.npc === 'vael');
+  assert.ok(sd && sd.lines.some((l) => /VAEL/.test(l)) && sd.choices?.[0]?.msg.t === 'hood');
+  g.onMessage(conn(p), { t: 'hood' });
+  assert.ok(p.prog.lore.includes('statue') && p.prog.lore.includes('hood'));
+  // Moth whispers something different each time
+  p.msgs.length = 0;
+  g.onMessage(conn(p), { t: 'moth' });
+  g.onMessage(conn(p), { t: 'moth' });
+  const ws2 = p.msgs.filter((m) => m.t === 'dialog' && m.npc === 'moth').map((m) => m.lines[0]);
+  assert.equal(ws2.length, 2);
+  assert.notEqual(ws2[0], ws2[1]);
+  // a first boss victory brings a dream fragment, once
+  g.bossReward(p, 'gloop', { x: p.s.x, y: p.s.y });
+  g.bossReward(p, 'gloop', { x: p.s.x, y: p.s.y });
+  assert.equal(p.prog.lore.filter((l) => l === 'f:gloop').length, 1);
+  // the statue can't be built by players
+  const before = p.msgs.length;
+  p.prog.level = 20;
+  wild(p);
+  g.onEdit(p, { t: 'edit', list: [[200, -148, 'o', OBJ.vael.id]] });
+  assert.ok(p.msgs.slice(before).some((m) => /can.t be built/.test(m.m || m.error || '')));
 });

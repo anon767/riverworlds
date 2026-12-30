@@ -6,6 +6,7 @@ import { TILE, CHUNK, OBJ_BY_ID, T, MAX_STAMP_W, MAX_STAMP_H, occupiedOffsets, C
 import { CHUNK_PX } from './chunks.js';
 import { drawObject, drawCharacter, drawCreep, objectGhost, terrainIcon, sheets } from './sprites.js';
 import TERRAIN_LAYOUT from '/shared/terrain.gen.js';
+import { drawVael, vaelLight, drawMoth } from './vael.js';
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 
@@ -191,6 +192,7 @@ export class Renderer {
         // skip stamps entirely outside the view
         if ((tx + def.w) * TILE < o.x || tx * TILE > o.x + vw || (ty + 1) * TILE < o.y || (ty + 1 - def.h) * TILE > o.y + vh) continue;
         items.push({ y: (ty + 1) * TILE - (def.onWater ? 16 : 1), def, tx, ty });
+        if (def.custom === 'vael') { const l = vaelLight(tx, ty); if (l) lights.push(l); }
         if (def.light) {
           const [lx, lu] = def.lightAt || [def.w / 2 - 0.5, def.fire ? 0 : def.h - 1];
           lights.push({ x: (tx + lx) * TILE + 16, y: (ty - lu) * TILE + (def.fire ? 20 : 8), r: def.light[0] * TILE, c: def.light[1], night: !!def.light[2], fire: def.fire || def.flicker, seed: tx * 13 + ty * 7 });
@@ -208,6 +210,7 @@ export class Renderer {
       if (it.player) { this.drawPlayer(it.player, scene); continue; }
       if (it.npc) {
         const n = it.npc;
+        if (n.kind === 'moth') { drawMoth(ctx, n.x, n.y, t + n.id, scene.night > 0.6); continue; }
         ctx.fillStyle = 'rgba(30,20,40,0.28)';
         ctx.beginPath(); ctx.ellipse(n.x, n.y + 1, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
         drawCharacter(ctx, n.look, n.x, n.y, { t: t + n.id, face: n.face || 0, moving: false });
@@ -222,7 +225,8 @@ export class Renderer {
         ctx.transform(1, 0, sk, 1, -sk * base, 0);
         drawObject(ctx, def, tx, ty, t, world);
         ctx.restore();
-      } else drawObject(ctx, def, tx, ty, t, world);
+      } else if (def.custom === 'vael') drawVael(ctx, tx * TILE, (ty + 1) * TILE, t);
+      else drawObject(ctx, def, tx, ty, t, world);
       // chimney smoke curling up from homes
       if ((def.key === 'cottage' || def.key === 'stonehouse') && Math.random() < dt * 1.6) this.particles.push({ kind: 'smoke', x: (tx + 1.5) * TILE + rand(-3, 3), y: (ty - 5.2) * TILE, life: rand(3, 5), max: 5, seed: Math.random() * 10 });
       if ((def.fire || def.flicker) && Math.random() < dt * 10) {
@@ -769,7 +773,7 @@ export class Renderer {
 
   drawNpcPlate(n) {
     const ctx = this.ctx;
-    const s = this.worldToScreen(n.x, n.y - 52);
+    const s = this.worldToScreen(n.x, n.y - (n.kind === 'moth' ? 34 : 52));
     ctx.font = '800 12px Nunito, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
@@ -780,7 +784,7 @@ export class Renderer {
     ctx.fillText(n.name, s.x, s.y - 2);
     const bob = Math.sin(this.time * 3 + n.id) * 3;
     ctx.font = '700 22px Pixelify, monospace';
-    const icon = n.kind === 'quest' ? (n.marker || '') : n.kind === 'wanderer' ? '🎒' : n.kind === 'runes' ? '💠' : '🪙';
+    const icon = n.kind === 'quest' ? (n.marker || '') : n.kind === 'wanderer' ? '🎒' : n.kind === 'runes' ? '💠' : n.kind === 'moth' ? '' : '🪙';
     if (icon) { ctx.strokeText(icon, s.x, s.y - 18 + bob); ctx.fillStyle = n.kind === 'quest' ? '#ffd23f' : '#fff'; ctx.fillText(icon, s.x, s.y - 18 + bob); }
   }
 

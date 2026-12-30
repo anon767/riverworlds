@@ -385,7 +385,7 @@ for n in ['slime', 'bat', 'bee', 'snake', 'ghost', 'eyeball', 'small_worm', 'big
 
 # extra LPC-compatible creatures from OpenGameArt (see CREDITS.md)
 EXTRA_CREEPS = ['spider_dark', 'spider_blood', 'spider_venom', 'golem', 'beetle_fire', 'beetle_ice', 'beetle_poison', 'beetle_black',
-                'bear_grizzly', 'bear_polar', 'lion', 'giant_rat', 'shroom', 'arachne']
+                'bear_grizzly', 'bear_polar', 'lion', 'giant_rat', 'shroom', 'arachne', 'cat']
 for n in EXTRA_CREEPS:
     src = os.path.join(SRC, 'extra', f'{n}.png')
     if os.path.exists(src):
@@ -436,7 +436,8 @@ with open(os.path.join(ROOT, 'CREDITS.md'), 'w') as f:
     f.write('- **LPC Golem**: Stephen "Redshrike" Challener, William.ThompsonJ. CC-BY 3.0/4.0, GPL, OGA-BY. https://opengameart.org/content/lpc-golem\n')
     f.write('- **LPC Beetle** (fire, ice, poison, black): Stephen "Redshrike" Challener, hosted by OpenGameArt.org. CC-BY 3.0, CC-BY-SA 3.0, GPL, OGA-BY. https://opengameart.org/content/lpc-beetle\n')
     f.write('- **LPC animals 2022** (grizzly and polar bear, lion): tapatilorenzo; giant rat and walking mushroom adapted from work by Sevarihk. CC-BY 4.0. https://opengameart.org/content/lpc-bears-deer-lions-and-more\n')
-    f.write('- **Arachne**: Stephen Challener (Redshrike), William.ThompsonJ, Svetlana Kushnariova (Cabbit) and Jordan Irwin (AntumDeluge). CC-BY 3.0, OGA-BY 3.0. https://opengameart.org/content/arachne\n\n')
+    f.write('- **Arachne**: Stephen Challener (Redshrike), William.ThompsonJ, Svetlana Kushnariova (Cabbit) and Jordan Irwin (AntumDeluge). CC-BY 3.0, OGA-BY 3.0. https://opengameart.org/content/arachne\n')
+    f.write('- **[LPC] Cats and Dogs** (Moth, the black cat in Riverhub): bluecarrot16. CC-BY 3.0, GPL 3.0/2.0, OGA-BY 3.0. https://opengameart.org/content/lpc-cats-and-dogs\n\n')
     f.write('## Characters\n\nLayers from the [Universal LPC Spritesheet Character Generator](https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator).\n\n')
     f.write(f'**Licences:** {", ".join(sorted(licenses))}\n\n**Artists:** {", ".join(sorted(authors))}\n\n**Sources:**\n\n')
     for u in sorted(urls):

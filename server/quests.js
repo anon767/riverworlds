@@ -236,6 +236,7 @@ export class Quests {
       if (s.t === 'level') { have = p.prog.level; need = s.n; }
       return { id: def.id, title: def.title, chapter: def.chapter || 0, step: a.step, steps: def.steps.length, text: s.text, have, need, marker: this.marker(p, a) };
     };
+    const lore = p.prog.lore || [];
     const next = this.nextMain(p);
     // ! = has something for you, ? = waiting for you to report back
     const npcMarks = {};
@@ -251,7 +252,7 @@ export class Quests {
       main: q.main ? fmt(q.main) : null,
       side: q.side.map(fmt),
       next: !q.main && next ? { title: next.title, giver: QUEST_NPCS[next.giver].name, level: next.level, marker: p.prog.level >= next.level ? nextMarker : null } : null,
-      npcMarks, cls: p.prog.cls || null, classReady: !p.prog.cls && p.prog.level >= CLASS_LEVEL, gate: this.gateLevel(p), banked: p.prog.banked || 0, chapter: next?.chapter || 9, done: q.done.length,
+      npcMarks, cls: p.prog.cls || null, classReady: !p.prog.cls && p.prog.level >= CLASS_LEVEL, gate: this.gateLevel(p), banked: p.prog.banked || 0, chapter: next?.chapter || 9, done: q.done.length, doneIds: q.done, lore,
     };
   }
 

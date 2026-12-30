@@ -30,7 +30,9 @@ export const isWaterTerrain = (g) => g === T.water || g === T.deep;
 // Each object is a stamp `w`×`h` tiles drawn upward from its anchor tile
 // (bottom-left). `foot` lists the tiles (dx, dyUp) that block movement.
 // IDs are positions in the generated list: only ever append to it.
-export const OBJECTS = OBJECT_DATA.map((o, i) => ({ ...o, id: i + 1, solid: o.foot.length > 0 }));
+// hand-placed landmarks that aren't in the build palette (drawn in code, see public/js/vael.js)
+const LANDMARKS = [{ key: 'vael', name: 'Statue of Vael', cat: 'hidden', hidden: 1, custom: 'vael', rect: [0, 0, 64, 160], w: 2, h: 5, foot: [[0, 0], [1, 0]] }];
+export const OBJECTS = [...OBJECT_DATA, ...LANDMARKS].map((o, i) => ({ ...o, id: i + 1, solid: o.foot.length > 0 }));
 export const OBJ = Object.fromEntries(OBJECTS.map((o) => [o.key, o]));
 export const OBJ_BY_ID = [null, ...OBJECTS];
 export const MAX_STAMP_W = Math.max(...OBJECTS.map((o) => o.w));

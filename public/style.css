@@ -452,3 +452,35 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.4); }
 
 .tbind { position: absolute; right: 4px; bottom: 3px; font: 800 9px var(--ui); background: var(--outline); color: #fff; border-radius: 6px; padding: 1px 5px; cursor: pointer; }
 .tbind:hover { background: var(--leaf); }
+
+/* ---- the Dreaming Room ---- */
+#dream { position: fixed; inset: 0; z-index: 200; background: #06030e; cursor: pointer; user-select: none; }
+#dream canvas { width: 100%; height: 100%; image-rendering: pixelated; display: block; }
+#dream .dprolog { position: absolute; inset: 0; display: grid; place-items: center; color: #d9d0ea; font: 700 clamp(20px, 3vw, 34px) var(--pixel); letter-spacing: .04em; opacity: 0; transition: opacity .6s; pointer-events: none; text-align: center; padding: 0 24px; }
+#dream .dprolog.on { opacity: 1; }
+#dream .dskip { position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: 16px; background: rgba(20,12,34,.6); color: #cfc4e6; border: 2px solid #4b4369; border-radius: 10px; padding: 6px 12px; font: 800 13px var(--ui, system-ui); cursor: pointer; }
+#dream .dbox { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(760px, calc(100% - 32px)); background: linear-gradient(#251a3a, #1a1229); border: 3px solid #6a5a94; box-shadow: 0 0 0 3px #120d1c, 0 10px 40px rgba(0,0,0,.6); border-radius: 14px; padding: 16px 20px 14px; color: #efe8ff; }
+#dream .dname { position: absolute; top: -16px; left: 18px; background: #ffd76a; color: #2a1a10; font: 700 17px var(--pixel); padding: 2px 12px; border-radius: 8px; border: 3px solid #120d1c; }
+#dream .dtext { font-size: 17px; line-height: 1.55; margin: 6px 0 2px; min-height: 3.1em; }
+#dream .dnext { position: absolute; right: 16px; bottom: 8px; color: #ffd76a; animation: dnext 1s infinite; }
+@keyframes dnext { 50% { transform: translateY(3px); opacity: .5; } }
+#dream .dopts { display: grid; gap: 7px; margin-top: 8px; }
+#dream .dopts button { text-align: left; background: #33264d; color: #fff; border: 2px solid #6a5a94; border-radius: 10px; padding: 8px 12px; font: 700 15px var(--ui, system-ui); cursor: pointer; }
+#dream .dopts button:hover { background: #45346a; border-color: #ffd76a; }
+#dream .dopts button b { color: #ffd76a; margin-right: 6px; }
+#dream .dopts button small { display: block; color: #b9acd8; font-weight: 700; font-size: 12px; margin-top: 2px; }
+@media (max-width: 600px) { #dream .dtext { font-size: 15px; } #dream .dopts button { font-size: 14px; padding: 7px 10px; } }
+
+/* journal, dream fragments, eerie dialogs */
+.jsec { background: #f6ecd8; border-radius: 10px; padding: 10px 14px; margin: 8px 0; }
+.jsec h3 { margin: 0 0 6px; font: 700 18px var(--pixel); }
+.jline { margin: 4px 0; font-size: 14px; line-height: 1.45; }
+.jch { display: block; margin-top: 8px; color: #b07d10; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; font-size: 11px; }
+.jnow { margin: 8px 0 0; font-weight: 800; color: #6a3fb0; }
+.jdream { margin: 6px 0; padding: 6px 10px; border-left: 3px solid #8a6ad0; font-style: italic; font-size: 14px; line-height: 1.45; }
+.jdream.locked { color: #9a8f7a; border-color: #d7c9a8; font-style: normal; }
+.jmyst { margin: 6px 0; } .jmyst b { display: block; } .jmyst.solved b { color: #3a8a4a; } .jmyst small { display: block; color: #6a6050; font-weight: 700; }
+.card.eerie { background: linear-gradient(#271c3d, #160f24) !important; color: #e9e2fb; border-color: #6a5a94 !important; }
+.card.eerie .sub, .card.eerie small { color: #b9acd8 !important; }
+.card.eerie .line, .card.eerie .jfrag { color: #f1ebff; }
+.jfrag { font: italic 17px/1.6 var(--ui, system-ui); margin: 10px 0; }

@@ -169,7 +169,7 @@ test('client prediction matches the server exactly under 60 ms latency', async (
   ws.on('message', (d) => setTimeout(() => {
     const m = JSON.parse(d.toString());
     if (m.t === 'chunk') { chunks.set(`${m.c.cx},${m.c.cy}`, m.c); masks.clear(); }
-    if (m.t === 'welcome') me = { x: m.x, y: m.y, face: 0, moving: false };
+    if (m.t === 'welcome') { me = { x: m.x, y: m.y, face: 0, moving: false }; ws.send(JSON.stringify({ t: 'origin', answers: [0, 0, 0, 0] })); } // leave the Dreaming Room first
     if (Array.isArray(m) && me) {
       ack = m[2];
       const s = { x: m[3][0], y: m[3][1], face: m[3][2], moving: !!m[3][3] };

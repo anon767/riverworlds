@@ -14,6 +14,7 @@ cd gen && git sparse-checkout set --no-cone '/sheet_definitions/' '/palette_defi
 # extra creatures (OpenGameArt: LPC Spiders & Golem by Redshrike/William.ThompsonJ, LPC Beetle by Redshrike,
 # LPC animals 2022 by tapatilorenzo & Sevarihk, Arachne by AntumDeluge et al.)
 cd "$D" && mkdir -p extra dl && cd dl
+curl -sL -o ../extra/cat.png https://opengameart.org/sites/default/files/cat_0.png
 for u in LPC_Spiders.zip golem-walk.png beetle_black.png beetle_fire.png beetle_ice.png beetle_poison.png lpc_animals_2022_v1.1.zip arachne-1.2.zip; do curl -sL -o "$u" "https://opengameart.org/sites/default/files/$u"; done
 unzip -oq LPC_Spiders.zip -d sp && unzip -oq lpc_animals_2022_v1.1.zip -d an && unzip -oq arachne-1.2.zip -d ar
 A="an/lpc animals 2022 v1.1/individual creature spritesheets"

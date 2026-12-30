@@ -27,7 +27,8 @@ export class World {
     // aren't part of it any more, so their text doesn't float over a new street
     const want = new Set(ex.signs.map((s) => `${s.x},${s.y}`));
     for (const r of this.s.villageSigns.all()) if (!want.has(`${r.x},${r.y}`) && Math.abs(r.x) < 60 && Math.abs(r.y) < 60) this.s.deleteSign.run(r.x, r.y);
-    for (const s of ex.signs) if (!this.s.signsInRect.all(s.x, s.x + 1, s.y, s.y + 1).length) this.s.upsertSign.run(s.x, s.y, s.text, null);
+    const village = new Set(this.s.villageSigns.all().map((r) => `${r.x},${r.y}`));
+    for (const s of ex.signs) if (village.has(`${s.x},${s.y}`) || !this.s.signsInRect.all(s.x, s.x + 1, s.y, s.y + 1).length) this.s.upsertSign.run(s.x, s.y, s.text, null);
     for (const w of ex.waystones) if (!this.s.waystonesInRect.all(w.x, w.x + 1, w.y, w.y + 1).length) this.s.upsertWaystone.run(w.x, w.y, w.name, null);
   }
 

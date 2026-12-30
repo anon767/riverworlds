@@ -15,6 +15,7 @@ Riverworlds uses artwork from the Liberated Pixel Cup (LPC) family of assets. Th
 - **LPC Beetle** (fire, ice, poison, black): Stephen "Redshrike" Challener, hosted by OpenGameArt.org. CC-BY 3.0, CC-BY-SA 3.0, GPL, OGA-BY. https://opengameart.org/content/lpc-beetle
 - **LPC animals 2022** (grizzly and polar bear, lion): tapatilorenzo; giant rat and walking mushroom adapted from work by Sevarihk. CC-BY 4.0. https://opengameart.org/content/lpc-bears-deer-lions-and-more
 - **Arachne**: Stephen Challener (Redshrike), William.ThompsonJ, Svetlana Kushnariova (Cabbit) and Jordan Irwin (AntumDeluge). CC-BY 3.0, OGA-BY 3.0. https://opengameart.org/content/arachne
+- **[LPC] Cats and Dogs** (Moth, the black cat in Riverhub): bluecarrot16. CC-BY 3.0, GPL 3.0/2.0, OGA-BY 3.0. https://opengameart.org/content/lpc-cats-and-dogs
 
 ## Characters
 
