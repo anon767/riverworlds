@@ -160,43 +160,87 @@ function buildVillage(gen) {
   };
   const natural = (x, y) => WorldGen.prototype.naturalTerrain.call(gen, x, y);
 
-  // plaza
-  for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) if (Math.hypot(x, y) <= 4.6) set(x, y, T.cobble, 0);
-  // roads
-  for (let x = -28; x <= 28; x++) for (let y = -1; y <= 0; y++) if (Math.abs(x) > 4) set(x, y, T.dirt, 0);
-  for (let y = -26; y <= -4; y++) for (let x = -1; x <= 0; x++) set(x, y, T.dirt, 0);
-  // south road down to the river, plank bridge with rails across it
-  for (let y = 4; y <= 40; y++) {
-    const wet = (x) => { const t = natural(x, y); return t === T.water || t === T.deep; };
-    const bridge = wet(-1) || wet(0);
+  const wetAt = (x, y) => { const t = natural(x, y); return t === T.water || t === T.deep; };
+  const free = (x, y) => { const c = m.get(`${x},${y}`); return !c || (c.o === undefined || c.o === 0) && c.g !== T.cobble; };
+  const W = 26; // town wall half-size
+  // the river is the southern edge: find where it starts below the plaza
+  let south = 3; while (south < 30 && !wetAt(0, south) && !wetAt(-6, south) && !wetAt(6, south)) south++;
+  const inTown = (x, y) => Math.abs(x) <= W && y >= -W && y < south;
+  // 1. clear the wild inside the walls: flat grass, no random trees (water stays water)
+  for (let y = -W; y < south + 2; y++) for (let x = -W; x <= W; x++) if (!wetAt(x, y)) set(x, y, T.grass, 0);
+  const cobble = (x, y) => { if (!wetAt(x, y)) set(x, y, T.cobble, 0); };
+  // 2. streets: main cross, a ring road, the plaza
+  for (let x = -W; x <= W; x++) for (let y = -1; y <= 0; y++) cobble(x, y);
+  for (let y = -W; y < south; y++) for (let x = -1; x <= 0; x++) cobble(x, y);
+  for (let k = -13; k <= 13; k++) { cobble(k, -13); cobble(-13, k); cobble(13, k); if (k < south) {} }
+  for (let y = -13; y < south; y++) { cobble(-13, y); cobble(13, y); }
+  for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) if (Math.hypot(x, y) <= 4.6) cobble(x, y);
+  // outer roads + south road and bridge
+  for (let x = -40; x <= 40; x++) for (let y = -1; y <= 0; y++) if (Math.abs(x) > W) set(x, y, T.dirt, 0);
+  for (let y = -40; y < -W; y++) for (let x = -1; x <= 0; x++) set(x, y, T.dirt, 0);
+  for (let y = south; y <= 44; y++) {
+    const bridge = wetAt(-1, y) || wetAt(0, y);
     for (let x = -1; x <= 0; x++) set(x, y, bridge ? T.planks : T.dirt, 0);
     if (bridge) { set(-2, y, T.planks, OBJ.picket.id); set(1, y, T.planks, OBJ.picket.id); }
   }
-  // cottages: 3 wide, footprint = bottom 3 rows, anchored bottom-left
-  const houses = [[-11, -4, 'cottage'], [-6, -6, 'stonehouse'], [3, -6, 'cottage'], [8, -4, 'stonehouse']];
-  for (const [hx, hy, key] of houses) {
-    for (let dx = -1; dx <= 3; dx++) for (let dy = -6; dy <= 1; dy++) if (!m.has(`${hx + dx},${hy + dy}`)) set(hx + dx, hy + dy, T.grass, 0);
+  // 3. town wall: fence lines with stone pillars at the gates and corners
+  const wall = (x, y) => { if (!wetAt(x, y) && free(x, y)) place(x, y, 'fence', T.grass); };
+  for (let x = -W; x <= W; x++) if (x < -3 || x > 2) wall(x, -W);
+  for (let y = -W; y < south; y++) if (y < -3 || y > 2) { wall(-W, y); wall(W, y); }
+  for (const [x, y] of [[-3, -W], [2, -W], [-W, -3], [-W, 2], [W, -3], [W, 2], [-W, -W], [W, -W]]) place(x, y, 'pillar', T.grass);
+  // 4. houses along the streets (3 wide, door at the bottom middle)
+  const houses = [];
+  for (const x of [-24, -20, -16, -11, -7, 5, 9, 15, 19, 23]) houses.push([x, -3]);
+  for (const x of [-24, -20, -16, -9, -5, 3, 7, 15, 19, 23]) houses.push([x, -15]);
+  houses.forEach(([hx, hy], n) => {
+    const key = n % 3 === 1 ? 'stonehouse' : 'cottage';
     place(hx, hy, key, T.grass);
     set(hx + 1, hy + 1, T.dirt, 0); // doorstep
-  }
+  });
+  // 5. lanterns and street trees
+  for (let x = -24; x <= 24; x += 6) if (Math.abs(x) > 5) { if (free(x, -2)) place(x, -2, 'torch', T.grass); }
+  for (let y = -24; y < south - 1; y += 6) if (Math.abs(y) > 5) { if (free(1, y)) place(1, y, 'torch', T.grass); }
   for (const [x, y] of [[-4, -3], [4, -3], [-4, 4], [4, 4]]) place(x, y, 'torch', T.cobble);
+  for (let k = -11; k <= 11; k += 4) { if (free(k, -12) && Math.abs(k) > 2) place(k, -12, 'young_tree', T.grass); }
+  // 6. plaza: waystone, fountain (birdbath), lion statues
   place(2, -2, 'waystone', T.cobble);
   m.extras.waystones.push({ x: 2, y: -2, name: 'Riverhub' });
   place(-3, 2, 'birdbath', T.cobble);
-  for (const [x, y] of [[-13, -2], [11, -2]]) place(x, y, 'barrels', T.grass);
-  place(-8, 1, 'barrel', T.grass);
-  place(-7, 6, 'campfire', T.grass);
+
+  // 7. market (south-east): stalls of barrels, crates and hay
+  for (let y = 2; y <= Math.min(7, south - 2); y++) for (let x = 7; x <= 12; x++) set(x, y, T.planks, 0);
+  for (const [x, y, k] of [[7, 3, 'barrels'], [10, 3, 'barrel'], [12, 3, 'chest'], [7, 6, 'hay'], [9, 6, 'barrels'], [12, 6, 'chest2'], [11, 5, 'bucket']]) if (y < south - 1) place(x, y, k, T.planks);
+  // 8. gardens (south-west): fenced vegetable rows
+  const crops = ['lettuce', 'tomato', 'carrots', 'potatoes', 'corn', 'sprout'];
+  for (let y = 2; y <= Math.min(7, south - 2); y++) for (let x = -12; x <= -6; x++) {
+    const edge = x === -12 || x === -6 || y === 2 || y === Math.min(7, south - 2);
+    if (edge) { if (!(x === -9 && y === 2)) place(x, y, 'picket', T.dirt); else set(x, y, T.dirt, 0); }
+    else { set(x, y, T.dirt, 0); if ((x + y) % 2 === 0) place(x, y, crops[(x + 20 + y) % crops.length], T.dirt); }
+  }
+  // 9. pond with lilies (north-west, inside the ring) and a flower park (north-east)
+  for (let y = -11; y <= -8; y++) for (let x = -11; x <= -6; x++) if (Math.hypot((x + 8.5) / 3, (y + 9.5) / 2) <= 1) set(x, y, T.water, 0);
+  for (const [x, y, k] of [[-9, -10, 'lily'], [-8, -9, 'lily_pink'], [-7, -10, 'lily_white'], [-11, -8, 'cattails']]) place(x, y, k, T.water);
+  for (let y = -11; y <= -8; y++) for (let x = 5; x <= 11; x++) set(x, y, T.meadow, 0);
+  place(8, -8, 'great_oak', T.meadow);
+  for (const [x, y, k] of [[5, -11, 'bush'], [11, -11, 'bush2'], [6, -8, 'stone'], [11, -8, 'mushrooms']]) place(x, y, k, T.meadow);
+  // 10. shrine on the north road
+  place(-2, -20, 'torii', T.cobble);
+  for (const [x, y] of [[-3, -22], [2, -22]]) place(x, y, 'ivy_pillar', T.grass);
+  place(-4, -18, 'menhir', T.grass);
+  place(-6, -21, 'lion', T.grass); place(4, -21, 'lion', T.grass);
+  // 11. meadow patches and a campfire by the west gate
+  for (const [x, y] of [[-22, 3], [-21, 3], [-20, 4], [20, 4], [21, 3], [-3, -9], [2, -9]]) if (free(x, y)) set(x, y, T.meadow, 0);
+  place(-20, 5, 'campfire', T.grass);
   const signs = [
-    [-2, 3, 'Welcome to Riverworlds! A world everyone builds together. B builds, Enter chats, F swings your sword.'],
+    [-2, 3, 'Welcome to Riverhub! A town everyone builds together. B builds, Enter chats, F swings your sword.'],
     [2, 4, 'South: the river. The bridge was the first thing anyone built here.'],
-    [-6, 2, 'West road. Unclaimed land beyond: build anything, but be kind.'],
-    [6, 2, 'East road. Make an account to claim land (/claim) and place waystones.'],
+    [-6, 2, 'West gate. Unclaimed land beyond: build anything, but be kind.'],
+    [6, 2, 'Market square: Marta trades on the plaza, Ysolde forges runes nearby.'],
   ];
   for (const [x, y, text] of signs) {
     place(x, y, 'sign', null);
     m.extras.signs.push({ x, y, text });
   }
-  for (const [x, y] of [[-13, 0], [-12, 0], [12, 0], [13, 0], [-3, -7], [2, -7]]) set(x, y, T.meadow, 0);
-  for (const [x, y, k] of [[-17, -3, 'oak'], [-16, -9, 'pine'], [15, -9, 'oak2'], [16, -3, 'pine2'], [-9, -12, 'great_oak'], [7, -13, 'oak']]) place(x, y, k, T.grass);
+  void inTown;
   return m;
 }

@@ -423,6 +423,7 @@ export class Game {
     if (this.music) this.music.setRain(day.rain);
     this.ui.frame({ x: mx, y: my, day, rtt: this.net.rtt, world: this.world });
     this.ui.tickSkills(this.skillCd);
+    this.audio.ambient(dt, day.night, day.rain);
     this.net.ping();
   }
 

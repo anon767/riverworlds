@@ -108,6 +108,22 @@ export class Audio {
     o.start(t); o.stop(t + 0.12);
   }
 
+  // living ambience: birds by day, crickets at night (called every frame)
+  ambient(dt, night, rain) {
+    if (!this.ctx || this.volume <= 0) return;
+    this.ambT = (this.ambT ?? 2) - dt;
+    if (this.ambT > 0) return;
+    if (rain > 0.4) { this.ambT = 3; return; }
+    if (night < 0.4) {
+      this.ambT = 2 + Math.random() * 5;
+      const base = 2200 + Math.random() * 1600, n = 2 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < n; i++) this.tone('sine', base * (1 + Math.random() * 0.15), base * (1.3 + Math.random() * 0.3), 0.07, 0.025, i * (0.09 + Math.random() * 0.05));
+    } else {
+      this.ambT = 0.9 + Math.random() * 1.2;
+      for (let i = 0; i < 3; i++) this.tone('square', 4600, 4500, 0.03, 0.008, i * 0.06);
+    }
+  }
+
   play(name, pitch = 1) {
     if (!this.ctx || this.volume <= 0) return;
     switch (name) {

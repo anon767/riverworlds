@@ -194,6 +194,8 @@ export class Renderer {
         if (def.light) {
           const [lx, lu] = def.lightAt || [def.w / 2 - 0.5, def.fire ? 0 : def.h - 1];
           lights.push({ x: (tx + lx) * TILE + 16, y: (ty - lu) * TILE + (def.fire ? 20 : 8), r: def.light[0] * TILE, c: def.light[1], night: !!def.light[2], fire: def.fire || def.flicker, seed: tx * 13 + ty * 7 });
+          // homes: warm light spilling out of the door too
+          if (def.key === 'cottage' || def.key === 'stonehouse') lights.push({ x: (tx + 1) * TILE + 16, y: (ty - 0.6) * TILE, r: 2.6 * TILE, c: '#ffb050', night: true, fire: true, seed: tx * 7 + ty });
         }
       }
     }
@@ -221,6 +223,8 @@ export class Renderer {
         drawObject(ctx, def, tx, ty, t, world);
         ctx.restore();
       } else drawObject(ctx, def, tx, ty, t, world);
+      // chimney smoke curling up from homes
+      if ((def.key === 'cottage' || def.key === 'stonehouse') && Math.random() < dt * 1.6) this.particles.push({ kind: 'smoke', x: (tx + 1.5) * TILE + rand(-3, 3), y: (ty - 5.2) * TILE, life: rand(3, 5), max: 5, seed: Math.random() * 10 });
       if ((def.fire || def.flicker) && Math.random() < dt * 10) {
         const [lx, lu] = def.lightAt || [def.w / 2 - 0.5, def.fire ? 0 : def.h - 1];
         this.particles.push({ kind: 'spark', x: (tx + lx) * TILE + rand(10, 22), y: (ty - lu) * TILE + (def.fire ? 14 : 4), vx: rand(-8, 8), vy: rand(-40, -20), life: rand(0.5, 1), max: 1 });
@@ -237,6 +241,7 @@ export class Renderer {
     if (scene.build) this.drawBuild(scene, o);
 
     // 4. lighting
+    this.drawAtmosphereWorld(scene, o, dt);
     if (scene.wfx) for (const l of scene.wfx.lights()) lights.push(l);
     this.drawLighting(scene, lights, o);
     // spell effects glow on top of the night
@@ -244,6 +249,7 @@ export class Renderer {
 
     // 5. screen-space text: names, bubbles, signs
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.drawGrade(scene);
     for (const p of scene.players) this.drawLabels(p);
     for (const c of scene.creeps || []) this.drawCreepPlate(c);
     for (const n of scene.npcs || []) this.drawNpcPlate(n);
@@ -407,6 +413,13 @@ export class Renderer {
     if (night > 0.4 && this.particles.filter((p) => p.kind === 'firefly').length < 26 && Math.random() < dt * 6) {
       this.particles.push({ kind: 'firefly', x: o.x + Math.random() * this.viewW, y: o.y + Math.random() * this.viewH, life: rand(4, 8), max: 8, seed: Math.random() * 10 });
     }
+    // dreamy air: drifting dandelion seeds and warm light motes by day, the odd falling leaf or petal
+    const count = (k) => this.particles.reduce((n, p) => n + (p.kind === k), 0);
+    if (night < 0.5 && scene.rain < 0.3) {
+      if (count('seed') < 26 && Math.random() < dt * 5) this.particles.push({ kind: 'seed', x: o.x - 20 + Math.random() * (this.viewW + 40), y: o.y + Math.random() * this.viewH, life: rand(6, 12), max: 12, seed: Math.random() * 10 });
+      if (count('mote') < 14 && Math.random() < dt * 2) this.particles.push({ kind: 'mote', x: o.x + Math.random() * this.viewW, y: o.y + Math.random() * this.viewH, life: rand(5, 9), max: 9, seed: Math.random() * 10, r: rand(3, 7) });
+    }
+    if (count('leaf') < 9 && Math.random() < dt * 1.2) this.particles.push({ kind: 'leaf', x: o.x + Math.random() * this.viewW, y: o.y - 10 + Math.random() * this.viewH * 0.6, life: rand(4, 8), max: 8, seed: Math.random() * 10, c: ['#e8a24a', '#c86a3a', '#8ec85a', '#ffb6c8', '#ffd6e4'][Math.floor(Math.random() * 5)] });
     if (night < 0.3 && this.particles.filter((p) => p.kind === 'butterfly').length < 6 && Math.random() < dt * 0.6) {
       this.particles.push({ kind: 'butterfly', x: o.x + Math.random() * this.viewW, y: o.y + Math.random() * this.viewH, life: rand(6, 12), max: 12, seed: Math.random() * 10, c: ['#fff', '#ffd23f', '#ff9de2', '#9ad7ff'][Math.floor(Math.random() * 4)] });
     }
@@ -443,6 +456,37 @@ export class Renderer {
         p.x += Math.sin(this.time * 0.9 + p.seed) * dt * 8;
         p.y += Math.cos(this.time * 0.7 + p.seed * 2) * dt * 6;
         p.glow = (0.5 + 0.5 * Math.sin(this.time * 3 + p.seed * 5)) * Math.min(1, p.life, (p.max - p.life));
+      } else if (p.kind === 'smoke') {
+        const k = 1 - p.life / p.max;
+        p.x += (Math.sin(this.time * 0.8 + p.seed) * 4 + 6) * dt;
+        p.y -= 9 * dt;
+        ctx.fillStyle = `rgba(225,220,230,${(1 - k) * 0.35 * Math.min(1, k * 6)})`;
+        const r = 2 + k * 6;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+      } else if (p.kind === 'seed') {
+        const wind = 8 + Math.sin(this.time * 0.3) * 4;
+        p.x += (wind + Math.sin(this.time * 1.3 + p.seed) * 6) * dt;
+        p.y += (Math.cos(this.time * 0.9 + p.seed * 3) * 4 - 2) * dt;
+        const al = Math.min(1, p.life / 1.5, (p.max - p.life) / 1.5) * 0.8;
+        ctx.fillStyle = `rgba(255,252,240,${al})`;
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+        ctx.fillStyle = `rgba(255,252,240,${al * 0.45})`;
+        ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y), 3, 1); ctx.fillRect(Math.round(p.x), Math.round(p.y) - 1, 1, 3);
+      } else if (p.kind === 'mote') {
+        p.x += Math.sin(this.time * 0.4 + p.seed) * dt * 5;
+        p.y -= dt * 3;
+        const al = Math.min(1, p.life / 2, (p.max - p.life) / 2) * (0.18 + 0.1 * Math.sin(this.time * 2 + p.seed));
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = al;
+        ctx.drawImage(this.glowSprite('#ffe6b0'), p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+        ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+      } else if (p.kind === 'leaf') {
+        p.x += (Math.sin(this.time * 1.6 + p.seed) * 14 + 6) * dt;
+        p.y += 14 * dt;
+        ctx.globalAlpha = Math.min(1, p.life / 1, (p.max - p.life) / 1);
+        ctx.fillStyle = p.c;
+        const w = Math.abs(Math.sin(this.time * 3 + p.seed)) * 2 + 1;
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), Math.round(w), 2);
+        ctx.globalAlpha = 1;
       } else if (p.kind === 'butterfly') {
         p.x += Math.sin(this.time * 0.6 + p.seed) * dt * 18;
         p.y += Math.cos(this.time * 0.8 + p.seed) * dt * 10 - dt * 2;
@@ -456,6 +500,64 @@ export class Renderer {
         ctx.globalAlpha = 1;
       }
     }
+  }
+
+  // soft cloud shadows drifting over the land, and the occasional slanted sunbeam
+  drawAtmosphereWorld(scene, o, dt) {
+    const ctx = this.ctx;
+    const day = 1 - scene.night;
+    if (day < 0.05) return;
+    const T = this.time;
+    // cloud shadows live in world space on a slowly scrolling grid, so they don't follow the camera
+    const cell = 900, sx = T * 9, sy = T * 4;
+    const gx0 = Math.floor((o.x - sx) / cell) - 1, gy0 = Math.floor((o.y - sy) / cell) - 1;
+    for (let gy = gy0; gy <= gy0 + Math.ceil(this.viewH / cell) + 2; gy++) for (let gx = gx0; gx <= gx0 + Math.ceil(this.viewW / cell) + 2; gx++) {
+      const h = Math.abs(Math.sin(gx * 127.1 + gy * 311.7) * 43758.5453) % 1;
+      if (h < 0.45) continue;
+      const cx = gx * cell + sx + (h * 7 % 1) * cell, cy = gy * cell + sy + (h * 13 % 1) * cell, r = 220 + h * 260;
+      const g = ctx.createRadialGradient(cx, cy, r * 0.2, cx, cy, r);
+      g.addColorStop(0, `rgba(20,30,60,${0.11 * day})`); g.addColorStop(1, 'rgba(20,30,60,0)');
+      ctx.fillStyle = g;
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(1.6, 0.9); ctx.translate(-cx, -cy);
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+      ctx.restore();
+    }
+    // sunbeams: soft diagonal bands of light
+    if (scene.rain < 0.3) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const w = this.viewW, hgt = this.viewH;
+      for (let k = 0; k < 3; k++) {
+        const x = o.x + ((T * 6 + k * 420) % (w + 600)) - 300;
+        ctx.globalAlpha = (0.035 + 0.02 * Math.sin(T * 0.5 + k)) * day;
+        const g = ctx.createLinearGradient(x, o.y, x + 160, o.y);
+        g.addColorStop(0, 'rgba(255,240,200,0)'); g.addColorStop(0.5, 'rgba(255,240,200,1)'); g.addColorStop(1, 'rgba(255,240,200,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.moveTo(x, o.y); ctx.lineTo(x + 160, o.y); ctx.lineTo(x + 160 - hgt * 0.5, o.y + hgt); ctx.lineTo(x - hgt * 0.5, o.y + hgt); ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  // screen-space colour grade: warm and hazy by day, a soft vignette always
+  drawGrade(scene) {
+    if (this.noGrade) return;
+    const ctx = this.ctx;
+    const W = this.canvas.width / this.dpr, H = this.canvas.height / this.dpr;
+    const day = 1 - scene.night;
+    ctx.save();
+    ctx.globalCompositeOperation = 'soft-light';
+    ctx.fillStyle = `rgba(255,${200 + Math.round(scene.dusk * 20)},${150 - Math.round(scene.dusk * 40)},${0.22 * day + 0.08})`;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'source-over';
+    // a dreamy haze at the top of the screen
+    const hz = ctx.createLinearGradient(0, 0, 0, H * 0.45);
+    hz.addColorStop(0, `rgba(255,236,214,${0.10 * day})`); hz.addColorStop(1, 'rgba(255,236,214,0)');
+    ctx.fillStyle = hz; ctx.fillRect(0, 0, W, H * 0.45);
+    const v = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+    v.addColorStop(0, 'rgba(30,15,40,0)'); v.addColorStop(1, `rgba(30,15,40,${0.28 + 0.12 * scene.night})`);
+    ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+    ctx.restore();
   }
 
   drawRain(scene, o, dt) {
