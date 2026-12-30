@@ -19,7 +19,7 @@ const RECOVER = 0.9;
 function rand(a, b) { return a + Math.random() * (b - a); }
 
 export { CHAMPS };
-const PROJ_EL = { web: 'poison', firebolt: 'fire', fireball: 'fire', ice: 'frost', wisp: 'frost', spark: 'shock', poison: 'poison', thorn: 'poison', stinger: 'poison', shadow: 'shadow', blood: 'blood' };
+const PROJ_EL = { acid: 'poison', icearrow: 'frost', web: 'poison', firebolt: 'fire', fireball: 'fire', ice: 'frost', wisp: 'frost', spark: 'shock', poison: 'poison', thorn: 'poison', stinger: 'poison', shadow: 'shadow', blood: 'blood' };
 
 // Is point (px, py) inside a hazard shape?
 export function inHazard(h, px, py) {
@@ -140,7 +140,8 @@ export class Creeps {
     const c = {
       id, kind, level, elite, x, y, hx: x, hy: y, face: 0, moving: false,
       maxHp: Math.round(def.hp * mul * (elite ? 3 : 1) * (mod?.hp || 1)), dmg: Math.round(def.dmg * (def.worldBoss ? 1 : 1 + (level - 1) * 0.25) * (elite ? 1.5 : 1) * (mod?.dmg || 1)),
-      xp: Math.round(def.xp * (def.worldBoss ? 1 : 1 + (level - 1) * 0.4) * (elite ? 4 : 1)), mod: mod ? mod.key : null, spd: mod?.speed || 1, cd: rand(0.5, 2),
+      // creature XP ×0.6: levels should take a few minutes, not seconds
+      xp: Math.round(def.xp * (def.worldBoss ? 1 : 0.6 * (1 + (level - 1) * 0.4)) * (elite ? 4 : 1)), mod: mod ? mod.key : null, spd: mod?.speed || 1, cd: rand(0.5, 2),
       state: 'wander', t: 0, tx: x, ty: y, target: 0, hit: -1e9, phase: Math.random() * 10, angry: false, kx: 0, ky: 0,
     };
     c.hp = c.maxHp;
@@ -197,6 +198,16 @@ export class Creeps {
           for (let k = 0; k < extra; k++) {
             const ex = tx + Math.floor(rand(-2, 3)), ey = ty + Math.floor(rand(-2, 3));
             if (!this.world.solid(ex, ey) && !this.isSafe(ex, ey)) { const m = this.spawn(kind, ex, ey, night); m.hx = first.hx; m.hy = first.hy; }
+          }
+        }
+        // shooters escort melee creatures: they hang back while the others close in
+        const esc = CREEPS[kind].escort;
+        if (esc && Math.random() < 0.55) {
+          const ek = esc[Math.floor(Math.random() * esc.length)];
+          const n = 1 + (lvlHere >= 14 && Math.random() < 0.5 ? 1 : 0);
+          for (let k = 0; k < n; k++) {
+            const ex = tx + Math.floor(rand(-3, 4)), ey = ty + Math.floor(rand(-3, 4));
+            if (!this.world.solid(ex, ey) && !this.isSafe(ex, ey) && !this.world.gen?.arenaAt(ex, ey)) { const m = this.spawn(ek, ex, ey, night); m.hx = first.hx; m.hy = first.hy; }
           }
         }
       }
@@ -323,7 +334,7 @@ export class Creeps {
           if (target && !target.dead) {
             const R = def.ranged;
             const ang = Math.atan2(target.s.y - 18 - (c.y - 20), target.s.x - c.x);
-            this.shoot(c.x, c.y - 20, ang, R.speed, R.kind, c.dmg, def.name, c.id, { drain: R.drain, life: (R.range * 1.4) / R.speed });
+            this.shoot(c.x, c.y - 20, ang, R.speed, R.kind, c.dmg, def.name, c.id, { drain: R.drain, life: (R.range * 1.4) / R.speed, status: R.status });
           }
           break;
         }

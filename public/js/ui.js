@@ -16,8 +16,8 @@ const RARITIES_COLOR = (it) => RARITIES[it.rarity]?.color || '#8a7a60';
 import { itemIcon as itemIconFor, itemCard } from './rpg.js';
 import { BRANCHES, classNodes, ALL_NODES, AFFINITY, OPEN_TIERS, PATHS, prereqMissing } from '/shared/tree.js';
 import { ELEMENTS } from '/shared/spells.js';
-export const RUNE_ICONS = { flamebolt: '🔥', flamenova: '💥', inferno: '🌋', iceshard: '🔹', glacial: '🧊', frozenorb: '❄️', chainlight: '⚡', thunder: '⛈️', staticfield: '🌀', venomdart: '🎯', plaguecloud: '☁️', toxicburst: '🧪', shadowbolt: '🌑', souldrain: '🩸', smite: '✨', consecrate: '🕯️', entangle: '🌿', hex: '🔇', terror: '😱', blindinglight: '🌞', flamingsword: '🗡️', bulwark: '🛡️', venomblades: '🐍', shadowstep: '👣', arcanemissiles: '✴️', frostarmor: '🧊' };
-const SHAPE_NAME = { imbue: 'Weapon buff', shield: 'Defensive buff', step: 'Teleport', missiles: 'Homing bolts', bolt: 'Single target', pierce: 'Piercing line', chain: 'Chain', nova: 'Area around you', ground: 'Area over time', storm: 'Area strikes', line: 'Line', orb: 'Moving orb', beam: 'Drain', detonate: 'Detonate', smite: 'Targeted strike', field: '% health area' };
+export const RUNE_ICONS = { flamebolt: '🔥', flamenova: '💥', inferno: '🌋', iceshard: '🔹', glacial: '🧊', frozenorb: '❄️', chainlight: '⚡', thunder: '⛈️', staticfield: '🌀', venomdart: '🎯', plaguecloud: '☁️', toxicburst: '🧪', shadowbolt: '🌑', souldrain: '🩸', smite: '✨', consecrate: '🕯️', entangle: '🌿', hex: '🔇', terror: '😱', blindinglight: '🌞', flamingsword: '🗡️', bulwark: '🛡️', venomblades: '🐍', shadowstep: '👣', arcanemissiles: '✴️', frostarmor: '🧊', undertow: '🌊', chains: '⛓️' };
+const SHAPE_NAME = { vortex: 'Pull together', imbue: 'Weapon buff', shield: 'Defensive buff', step: 'Teleport', missiles: 'Homing bolts', bolt: 'Single target', pierce: 'Piercing line', chain: 'Chain', nova: 'Area around you', ground: 'Area over time', storm: 'Area strikes', line: 'Line', orb: 'Moving orb', beam: 'Drain', detonate: 'Detonate', smite: 'Targeted strike', field: '% health area' };
 import { SKILL_ICONS } from './skillfx.js';
 
 const $ = (id) => document.getElementById(id);

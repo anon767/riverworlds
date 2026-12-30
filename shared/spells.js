@@ -44,7 +44,8 @@ export const SPELLS = {
   bloodnova: { name: 'Blood Nova', el: 'blood', mech: 'ring', r: 115, delay: 0.9, mult: 1.5, cast: 0.5, cd: 7, range: 95 },
   quake: { name: 'Ground Slam', el: 'earth', mech: 'ring', r: 105, delay: 0.85, mult: 1.6, cast: 0.5, cd: 7, range: 85 },
   // support & tricks
-  raise: { name: 'Raise Dead', el: 'shadow', mech: 'summon', kind: 'skeleton', n: 2, max: 4, cast: 1, cd: 9, range: 320 },
+  raise: { name: 'Raise Dead', el: 'shadow', mech: 'summon', kind: ['skeleton', 'skeleton', 'skelarcher'], n: 2, max: 4, cast: 1, cd: 9, range: 320 },
+  callarchers: { name: 'Call Archers', el: 'self', mech: 'summon', kind: ['gobarcher', 'skelarcher', 'spearthrower'], n: 2, max: 3, cast: 0.9, cd: 12, range: 320 },
   brood: { name: 'Spawn Brood', el: 'poison', mech: 'summon', kind: 'slime', n: 3, max: 6, cast: 0.8, cd: 6, range: 320 },
   callspiders: { name: 'Call the Brood', el: 'poison', mech: 'summon', kind: 'spider', n: 2, max: 4, cast: 0.9, cd: 11, range: 320 },
   callpack: { name: 'Call the Pack', el: 'self', mech: 'summon', kind: 'self', n: 2, max: 3, cast: 0.9, cd: 12, range: 320 },
@@ -67,7 +68,7 @@ export const CHAMPS = [
   { key: 'frozen', name: 'Frozen', aura: 'frost', spells: ['frostnova', 'icespikes', 'frostprison'] },
   { key: 'shocking', name: 'Lightning Enchanted', aura: 'shock', spells: ['chain', 'sparks', 'lightning'] },
   { key: 'venomous', name: 'Venomous', aura: 'poison', spells: ['poisonpool', 'poisonnova', 'vines'] },
-  { key: 'summoner', name: 'Summoner', aura: 'shadow', spells: ['callpack', 'raise'] },
+  { key: 'summoner', name: 'Summoner', aura: 'shadow', spells: ['callpack', 'raise', 'callarchers'] },
   { key: 'teleporter', name: 'Teleporting', aura: 'arcane', spells: ['blink', 'shadowbolt', 'hex'] },
   { key: 'holy', name: 'Blessed', aura: 'holy', spells: ['heal', 'shield'] },
 ];

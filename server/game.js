@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { TICK_RATE, BTN_MASK, makeState, stepPlayer } from '../shared/sim.js';
-import { MAX_LEVEL, CREEPS, CHUNK, TILE, OBJ_BY_ID, sanitizeLook, maxHpFor, swordDamage, xpForLevel, unlockLevel, claimsFor, UNLOCKS, OBJ } from '../shared/catalog.js';
+import { MAX_LEVEL, CREEPS, CHUNK, TILE, OBJ_BY_ID, sanitizeLook, maxHpFor, swordDamage, xpForLevel, xpGapMult, unlockLevel, claimsFor, UNLOCKS, OBJ } from '../shared/catalog.js';
 import { Progress } from './progress.js';
 import { derive, originResult, ATTR_KEYS, BASES, makeItem, randomBase, WEAPON_EL } from '../shared/items.js';
 import { loadInv, starterKit, addItem, takeFromBag, equip, unequip, sellPrice, lookFromGear, rollLoot, shopStock } from './inventory.js';
@@ -329,7 +329,8 @@ export class Game {
     const pt = this.partyOf(host);
     if (pt && pt.members.size >= PARTY_MAX) return this.send(p, { t: 'toast', m: `${name}'s party is full.`, bad: true });
     this.joinParty(p, host);
-    if (!host.dead) this.teleport(p, Math.floor(host.s.x / TILE) + 1, Math.floor(host.s.y / TILE) + 1, `You joined ${name}'s party!`);
+    if (p.dreaming) p.wakeNear = host.id; // still in the Dreaming Room: wake up next to the friend instead of on the plaza
+    else if (!host.dead) this.teleport(p, Math.floor(host.s.x / TILE) + 1, Math.floor(host.s.y / TILE) + 1, `You joined ${name}'s party!`);
     this.send(host, { t: 'toast', m: `🎉 ${p.name} joined you through your invite link!` });
   }
 
@@ -496,7 +497,7 @@ export class Game {
       const rules = pt?.rules || { xp: 'bonus', loot: 'ffa', coins: 'own' };
       const members = this.partyMembers(p).filter((q) => !q.dead && Math.hypot(q.s.x - p.s.x, q.s.y - p.s.y) < SHARE_RANGE);
       const partyBonus = 1 + 0.15 * (members.length - 1);
-      const base = h.xp * (night ? 1.25 : 1) * partyBonus;
+      const base = h.xp * (night ? 1.25 : 1) * partyBonus * xpGapMult(p.prog.level, h.level);
       const cname = CREEPS[h.kind]?.name || h.kind;
       if (rules.xp === 'equal' && members.length > 1) {
         // everyone nearby gets the same share (with the party bonus)
@@ -550,7 +551,10 @@ export class Game {
     p.prog.woke = true;
     if (!p.dreaming) return;
     p.dreaming = false;
-    this.teleport(p, ARRIVE_AT[0], ARRIVE_AT[1], first ? 'You wake on cold cobblestones at the feet of a hooded statue. Riverhub.' : null);
+    const friend = p.wakeNear && this.players.get(p.wakeNear);
+    p.wakeNear = null;
+    if (friend && !friend.dead && !friend.dreaming) this.teleport(p, Math.floor(friend.s.x / TILE) + 1, Math.floor(friend.s.y / TILE) + 1, `You wake beside ${friend.name}. The river brought you to your friend.`);
+    else this.teleport(p, ARRIVE_AT[0], ARRIVE_AT[1], first ? 'You wake on cold cobblestones at the feet of a hooded statue. Riverhub.' : null);
     this.creeps.fx.push({ t: 'summon', x: Math.round(p.s.x), y: Math.round(p.s.y), col: 'arcane' });
     this.broadcastAll({ t: 'sys', m: `🌙 A new dreamer, ${p.name}, has washed up in Riverhub.` });
     this.rosterDirty = true;

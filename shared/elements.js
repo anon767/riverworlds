@@ -49,6 +49,7 @@ export const RUNES = {
   // frost
   iceshard: { name: 'Ice Shard', el: 'frost', shape: 'pierce', level: 3, cost: 60, cd: 1.3, mult: 1.1, range: 340, chill: 3, text: 'A shard that pierces through every enemy in a line and chills them.' },
   glacial: { name: 'Glacial Spikes', el: 'frost', shape: 'line', level: 9, cost: 380, cd: 8, mult: 1.6, len: 280, freeze: 1.6, text: 'Ice erupts toward the cursor, freezing enemies solid.' },
+  undertow: { name: 'Undertow', el: 'frost', shape: 'vortex', level: 20, cost: 2000, cd: 16, mult: 0.5, r: 140, range: 320, freeze: 1.8, text: 'A whirlpool opens at the cursor and drags every enemy nearby into one spot, then freezes them solid.' },
   frozenorb: { name: 'Frozen Orb', el: 'frost', shape: 'orb', level: 18, cost: 1800, cd: 12, mult: 0.45, r: 80, range: 360, dur: 1.8, chill: 2, text: 'A slow orb of ice that shreds everything it passes.' },
   // lightning
   chainlight: { name: 'Chain Lightning', el: 'shock', shape: 'chain', level: 5, cost: 150, cd: 2.4, mult: 1.3, range: 300, jumps: 5, shock: 4, text: 'Lightning jumps between up to six enemies and shocks them.' },
@@ -74,6 +75,7 @@ export const RUNES = {
   shadowstep: { scale: 'str', name: 'Shadow Step', el: 'shadow', shape: 'step', cls: 'ranger', level: 16, cd: 9, range: 230, text: 'Melt into shadow and reappear at the cursor. Your next swing is a guaranteed critical hit.' },
   arcanemissiles: { name: 'Arcane Missiles', el: 'arcane', shape: 'missiles', cls: 'mage', level: 12, cd: 4, mult: 0.9, n: 5, range: 320, text: 'Five homing bolts seek out the nearest enemies.' },
   frostarmor: { name: 'Frost Armor', el: 'frost', shape: 'shield', cls: 'mage', level: 16, cd: 26, dur: 8, guard: 0.3, chillBack: 2, text: 'Ice armor blocks 30% of damage for 8 s and chills anything that hits you.' },
+  chains: { name: 'Chains of Light', el: 'holy', shape: 'vortex', self: true, level: 20, cost: 2000, cd: 16, mult: 0.5, r: 160, root: 2, text: 'Golden chains yank every enemy around you to your feet and HOLD them there.' },
   consecrate: { name: 'Consecration', el: 'holy', shape: 'ground', level: 15, cost: 1200, cd: 14, mult: 0.35, r: 115, dur: 4, self: true, heal: 0.04, text: 'Blesses the ground around you: damages enemies and heals you every tick.' },
 };
 export const RUNE_KEYS = Object.keys(RUNES);

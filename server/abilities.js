@@ -89,7 +89,7 @@ export function cast(cr, c, a, ctx) {
       return a.delay * 1000;
     }
     case 'summon': {
-      const kind = a.kind === 'self' ? c.kind : a.kind;
+      const kind = a.kind === 'self' ? c.kind : Array.isArray(a.kind) ? a.kind[Math.floor(Math.random() * a.kind.length)] : a.kind;
       let n = 0;
       for (const m of cr.list.values()) if (m.summoner === c.id) n++;
       const cap = a.max || 10;

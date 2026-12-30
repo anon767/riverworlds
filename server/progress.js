@@ -79,7 +79,7 @@ export class Progress {
     p.kills[kind] = (p.kills[kind] || 0) + 1;
     p.killsTotal++;
     p.bestCombo = Math.max(p.bestCombo, player.combo);
-    return { combo: player.combo, mult: 1 + Math.min(player.combo - 1, 8) * 0.15 };
+    return { combo: player.combo, mult: 1 + Math.min(player.combo - 1, 8) * 0.08 };
   }
 
   // Advance bounties matching an event; returns the list of bounties completed now.

@@ -14,7 +14,7 @@ export function treeOpts(p, el, base = {}) {
   return o;
 }
 export const masteryMult = (p, el) => (1 + 0.08 * rank(p.prog, MASTERY[el])) * (el ? 1 + 0.06 * rank(p.prog, 'm_attune') : 1);
-import { TILE } from '../shared/catalog.js';
+import { TILE, CREEPS } from '../shared/catalog.js';
 
 const now = () => Date.now();
 
@@ -141,6 +141,25 @@ export class Skills {
         if (pts.length === 1) pts.push([Math.round(tx), Math.round(ty)]);
         fx({ pts });
         hit(hits);
+        break;
+      }
+      case 'vortex': {
+        // drag everything in range into one spot, then freeze / hold it there
+        const cx = R.self ? ox : tx, cy = R.self ? oy + 8 : ty;
+        const cr2 = g.creeps;
+        for (const c of cr2.list.values()) {
+          if (CREEPS[c.kind]?.worldBoss || Math.hypot(c.x - cx, c.y - cy) > R.r) continue;
+          const def = CREEPS[c.kind];
+          const steps = 12;
+          for (let i = 0; i < steps; i++) {
+            const dx = cx - c.x, dy = cy - c.y, d = Math.hypot(dx, dy);
+            if (d < 22) break;
+            if (!cr2.move(c, (dx / d) * (d - 18) / (steps - i), (dy / d) * (d - 18) / (steps - i), { ...def, fly: def.fly })) break;
+          }
+          c.angry = true;
+        }
+        fx({ r: R.r, tx: Math.round(cx), ty: Math.round(cy) });
+        hit(cr.area(cx, cy, 70, dmg, t, crit, st));
         break;
       }
       case 'nova':

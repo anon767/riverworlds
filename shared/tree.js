@@ -26,6 +26,7 @@ export const BRANCHES = {
     passive('frostmastery', 3, 0, ['deepchill'], [], 12, 3, 'Frost Mastery', '❄️', '+8% frost damage per rank.'),
     rune('frozenorb', 3, 2, ['glacial']),
     passive('shatter', 4, 1, [], ['frostmastery', 'frozenorb'], 22, 1, 'Shatter', '💎', 'Frozen and chilled enemies take 40% more damage from you.'),
+    rune('undertow', 4, 2, ['frozenorb']),
   ],
   shock: [
     rune('chainlight', 1, 1),
@@ -58,6 +59,7 @@ export const BRANCHES = {
     rune('consecrate', 3, 0, ['blindinglight']),
     passive('divineshield', 3, 2, ['holymastery'], [], 18, 3, 'Divine Shield', '🛡️', 'Block an extra 5% of all damage per rank.'),
     passive('wrath', 4, 1, [], ['consecrate', 'divineshield'], 25, 1, 'Wrath of Heaven', '☀️', 'Smite also strikes two more enemies nearby.'),
+    rune('chains', 4, 0, ['consecrate']),
   ],
 };
 // names of the two paths in each element (left, right)

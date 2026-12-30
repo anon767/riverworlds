@@ -5,6 +5,9 @@ import { makeState } from '../shared/sim.js';
 import { TILE, OBJ, xpForLevel, maxHpFor } from '../shared/catalog.js';
 import { makeItem } from '../shared/items.js';
 import { RESPAWN_AT, respawnDelay } from '../shared/lore.js';
+import { cast } from '../server/abilities.js';
+import { SPELLS } from '../shared/spells.js';
+import { CREEPS } from '../shared/catalog.js';
 
 // Drive the game directly (no sockets): fake players with a capturing ws.
 function harness() {
@@ -1047,4 +1050,64 @@ test('standard attack: defaults to a swing, can be set to a learned skill only',
   assert.equal(p.prog.primary, 'r:flamebolt', 'no class skills without a class');
   g.onMessage(conn, { t: 'setPrimary', e: null });
   assert.equal(p.prog.primary, null);
+});
+
+test('pull skills: Undertow drags enemies together and freezes them; Chains of Light pulls them to you', () => {
+  const { g, join, wild } = harness();
+  const p = join('Puller'); wild(p);
+  p.prog.level = 30; p.prog.cls = 'mage'; p.prog.runes = ['undertow', 'chains']; p.prog.tree = { undertow: 1, chains: 1 }; g.recompute(p);
+  const cx = p.s.x + 200, cy = p.s.y - 18;
+  const mobs = [[-90, 0], [80, 30], [0, -100]].map(([dx, dy]) => { const c = g.creeps.spawn('orc', 0, 0, false); c.x = cx + dx; c.y = cy + dy; c.hp = c.maxHp = 99999; return c; });
+  const spread0 = Math.max(...mobs.map((c) => Math.hypot(c.x - cx, c.y - cy)));
+  g.skills.useRune(p, 'undertow', cx, cy + 18);
+  const spread1 = Math.max(...mobs.map((c) => Math.hypot(c.x - cx, c.y - cy)));
+  assert.ok(spread1 < spread0 * 0.6, `pulled together (${spread0.toFixed(0)} → ${spread1.toFixed(0)})`);
+  assert.ok(mobs.every((c) => c.frozenUntil > Date.now()), 'frozen in place');
+  // chains: around the caster
+  p.runeCd = {};
+  for (const c of mobs) { c.x = p.s.x + 120; c.y = p.s.y; c.frozenUntil = 0; }
+  g.skills.useRune(p, 'chains');
+  assert.ok(mobs.every((c) => Math.hypot(c.x - p.s.x, c.y - p.s.y) < 60), 'yanked to your feet');
+  assert.ok(mobs.every((c) => c.st?.root > Date.now()), 'held');
+});
+
+test('a friend who joins through an invite link wakes from the Dreaming Room next to the host', () => {
+  const { g, join, wild } = harness();
+  const host = join('Hoster'); wild(host);
+  const friend = join('Newbie', { dream: true });
+  g.onMessage({ ws: friend.ws, player: friend }, { t: 'joinLink', token: g.inviteToken(host.id) });
+  assert.ok(friend.party && friend.party === host.party);
+  g.onMessage({ ws: friend.ws, player: friend }, { t: 'origin', answers: [0, 0, 0, 0] });
+  assert.equal(friend.dreaming, false);
+  assert.ok(Math.hypot(friend.s.x - host.s.x, friend.s.y - host.s.y) < 10 * TILE, 'woke beside the host');
+});
+
+test('shooters: archers keep their distance and fire; melee packs bring ranged escorts; summoners call archers', () => {
+  const { g, join, wild } = harness();
+  const p = join('Target'); wild(p);
+  p.prog.level = 12; p.god = true;
+  const a = g.creeps.spawn('gobarcher', Math.floor(p.s.x / TILE) + 5, Math.floor(p.s.y / TILE), false);
+  a.angry = true; a.target = p.id; a.state = 'chase'; a.cd = 0;
+  let shot = false;
+  for (let i = 0; i < 120 && !shot; i++) { g.creeps.step(1 / 30, [p], false); if ([...g.creeps.projectiles.values()].some((x) => x.kind === 'arrow')) shot = true; }
+  assert.ok(shot, 'the archer fires arrows');
+  // escorts: goblin packs bring archers along (55% per pack, so try a few)
+  let escorted = false;
+  for (let i = 0; i < 40 && !escorted; i++) {
+    g.creeps.list.clear();
+    const kinds = new Set();
+    g.creeps.spawnT = 0;
+    const orig = Math.random;
+    for (let t = 0; t < 30; t++) { g.creeps.spawnT = 0; g.creeps.step(1 / 30, [p], false); }
+    for (const c of g.creeps.list.values()) kinds.add(c.kind);
+    if (['gobarcher', 'skelarcher', 'slinger', 'spearthrower', 'crossbow', 'frostarcher', 'spitter'].some((k) => kinds.has(k))) escorted = true;
+    void orig;
+  }
+  assert.ok(escorted, 'shooters show up among the spawns');
+  // summoners: Call Archers summons ranged adds
+  const s = g.creeps.spawn('orc', Math.floor(p.s.x / TILE) + 3, Math.floor(p.s.y / TILE), false);
+  const before = [...g.creeps.list.values()].filter((c) => c.summoner === s.id).length;
+  cast(g.creeps, s, { ...SPELLS.callarchers }, { target: p, players: [p], dmg: 10, src: 'test' });
+  const adds = [...g.creeps.list.values()].filter((c) => c.summoner === s.id);
+  assert.ok(adds.length > before && adds.every((c) => CREEPS[c.kind].ranged), 'summoned shooters');
 });

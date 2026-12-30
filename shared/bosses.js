@@ -44,7 +44,7 @@ export const BOSSES = {
     unique: 'warchief_cleaver', title: 'Warbreaker',
     intro: 'Grubnak SMASH tiny hero! Boys! Fresh meat!',
     phases: [
-      { at: 1, cd: 3.0, abilities: [{ t: 'cone', len: 140, arc: 1.3, delay: 0.75, mult: 2 }, { t: 'summon', kind: 'goblin', n: 3 }, { t: 'leap', r: 85, delay: 1.0, mult: 1.8 }] },
+      { at: 1, cd: 3.0, abilities: [{ t: 'cone', len: 140, arc: 1.3, delay: 0.75, mult: 2 }, { t: 'summon', kind: 'goblin', n: 2 }, { t: 'summon', kind: 'gobarcher', n: 2 }, { t: 'leap', r: 85, delay: 1.0, mult: 1.8 }] },
       { at: 0.55, cd: 2.6, shout: 'SHAMANS! Burn them!', abilities: [{ t: 'summon', kind: 'shaman', n: 2 }, { t: 'ring', r: 120, delay: 1.0, mult: 1.8 }, { t: 'cone', len: 160, arc: 1.5, delay: 0.7, mult: 2.2 }] },
       { at: 0.25, cd: 2.0, speed: 1.35, shout: 'GRUBNAK NEVER LOSE!!', abilities: [{ t: 'ring', r: 150, inner: 60, delay: 1.0, mult: 2 }, { t: 'charge', len: 280, w: 54, delay: 0.7, mult: 2.4 }, { t: 'summon', kind: 'goblin', n: 4 }] },
     ],

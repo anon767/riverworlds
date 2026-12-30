@@ -15,6 +15,10 @@ const PROJ = {
   shadow: { el: 'shadow', size: 6 }, wisp: { el: 'frost', size: 6 },
   thorn: { el: 'poison', size: 4, dart: true }, ice: { el: 'frost', size: 5, dart: true },
   spark: { el: 'shock', size: 6, spark: true }, poison: { el: 'poison', size: 5 }, web: { el: 'frost', size: 6, web: true },
+  // physical shots: no glow, their own shapes
+  arrow: { phys: 'arrow', shaft: '#8a5a32', tip: '#d8d8e0', fl: '#e8e0d0' }, bonearrow: { phys: 'arrow', shaft: '#e8e2cc', tip: '#f4f0e0', fl: '#6a6060' },
+  spear: { phys: 'spear' }, rock: { phys: 'rock' }, bolt: { phys: 'bolt' },
+  acid: { el: 'poison', size: 5, acid: true }, icearrow: { el: 'frost', size: 3, phys: 'arrow', glow: true, shaft: '#bfefff', tip: '#ffffff', fl: '#7fe7ff' },
 };
 const RARE = ['#fff', '#5fe06a', '#4fa8ff', '#c37bff', '#ffb02e'];
 
@@ -42,6 +46,38 @@ export class WorldFx {
   }
 
   // player rune skills
+  // arrows, spears, rocks and bolts: solid things with a shadow on the ground
+  drawPhysShot(ctx, p, P, E, r) {
+    const a = Math.atan2(p.vy, p.vx);
+    const k = Math.min(1, p.t / Math.max(0.01, p.life));
+    const lob = P.phys === 'rock' ? Math.sin(k * Math.PI) * 18 : 0; // rocks fly in an arc
+    ctx.fillStyle = 'rgba(30,20,40,0.25)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 14, P.phys === 'spear' ? 9 : 5, 2, 0, 0, TAU); ctx.fill();
+    if (P.glow) { ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(r.glowSprite(E.color), p.x - 14, p.y - 14, 28, 28); ctx.globalCompositeOperation = 'source-over'; }
+    ctx.save(); ctx.translate(p.x, p.y - lob);
+    if (P.phys === 'rock') {
+      ctx.rotate(p.t * 12);
+      ctx.fillStyle = '#8a8478'; ctx.strokeStyle = '#3e3a34'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(-5, -2); ctx.lineTo(-2, -5); ctx.lineTo(4, -4); ctx.lineTo(5, 2); ctx.lineTo(1, 5); ctx.lineTo(-4, 4); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else {
+      ctx.rotate(a);
+      if (P.phys === 'spear') {
+        ctx.strokeStyle = '#6a4630'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-18, 0); ctx.lineTo(8, 0); ctx.stroke();
+        ctx.fillStyle = '#d8d8e0'; ctx.strokeStyle = '#3e2731'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(7, -3.5); ctx.lineTo(7, 3.5); ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (P.phys === 'bolt') {
+        ctx.strokeStyle = '#3e2a20'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(6, 0); ctx.stroke();
+        ctx.fillStyle = '#b8b8c8'; ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(5, -3); ctx.lineTo(5, 3); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-22, 0); ctx.lineTo(-9, 0); ctx.stroke(); // speed streak
+      } else {
+        ctx.strokeStyle = P.shaft; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(7, 0); ctx.stroke();
+        ctx.fillStyle = P.tip; ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(6, -2.5); ctx.lineTo(6, 2.5); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = P.fl; ctx.fillRect(-11, -3, 4, 2); ctx.fillRect(-11, 1, 4, 2);
+      }
+    }
+    ctx.restore();
+    if (P.glow && Math.random() < 0.5) r.particles.push({ kind: 'spark', x: p.x, y: p.y, vx: -p.vx * 0.1, vy: -p.vy * 0.1, life: 0.3, max: 0.3, color: E.light });
+  }
+
   rune(m, r) {
     const E = elc(m.el) || ELEMENTS.arcane;
     const e = { ...m, t: 0, E, k: `r_${m.s}` };
@@ -50,7 +86,7 @@ export class WorldFx {
     if (m.s === 'shield') { this.shields.set(m.id, { until: performance.now() + m.dur * 1000, E, t: 0 }); return; }
     if (m.s === 'strike') { this.misc.push({ k: 'fall', kind: 'bolt', x: m.x, y: m.y, d: 0.05, t: 0, E }); return; }
     this.misc.push(e);
-    if (m.s === 'nova' || m.s === 'field') r.shake(3);
+    if (m.s === 'nova' || m.s === 'field' || m.s === 'vortex') r.shake(3);
   }
 
   on(m, me, r) {
@@ -103,7 +139,7 @@ export class WorldFx {
   lights() {
     const out = [];
     const T = 32;
-    for (const p of this.proj.values()) { const E = elc(PROJ[p.k]?.el) || RED; out.push({ x: p.x, y: p.y, r: 2.2 * T, c: E.color }); }
+    for (const p of this.proj.values()) { if (PROJ[p.k]?.phys && !PROJ[p.k].glow) continue; const E = elc(PROJ[p.k]?.el) || RED; out.push({ x: p.x, y: p.y, r: 2.2 * T, c: E.color }); }
     for (const p of this.pools) out.push({ x: p.x, y: p.y, r: (p.r / T + 1.2) * T, c: p.E.color, fire: true, seed: p.x });
     for (const c of this.casts.values()) out.push({ x: c.x, y: c.y - 20, r: 2.4 * T, c: (elc(c.el) || ELEMENTS.arcane).color });
     for (const h of this.tele.values()) if (h.col && h.col !== 'warn') out.push({ x: h.x, y: h.y, r: Math.min(5, (h.r || 60) / T + 0.6) * T, c: (elc(h.col) || RED).color, soft: true });
@@ -323,9 +359,17 @@ export class WorldFx {
       p.x += p.vx * dt; p.y += p.vy * dt;
       const P = PROJ[p.k] || PROJ.firebolt;
       const E = elc(P.el) || RED;
+      if (P.phys) { this.drawPhysShot(ctx, p, P, E, r); continue; }
       ctx.globalCompositeOperation = 'lighter';
       ctx.drawImage(r.glowSprite(E.color), p.x - P.size * 4, p.y - P.size * 4, P.size * 8, P.size * 8);
       ctx.globalCompositeOperation = 'source-over';
+      if (P.acid) {
+        ctx.fillStyle = '#a8ff6a'; ctx.strokeStyle = '#2f6a1e'; ctx.lineWidth = 1.5;
+        const wob = Math.sin(p.t * 30) * 1.2;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, 5 + wob, 4 - wob * 0.5, Math.atan2(p.vy, p.vx), 0, TAU); ctx.fill(); ctx.stroke();
+        if (Math.random() < 0.4) r.particles.push({ kind: 'spark', x: p.x, y: p.y, vx: rand(-10, 10), vy: 30, life: 0.4, max: 0.4, color: '#7cff5a' });
+        continue;
+      }
       if (P.dart) {
         const a = Math.atan2(p.vy, p.vx);
         ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(a);
@@ -515,6 +559,28 @@ export class WorldFx {
             for (let j = 1; j < e.pts.length; j++) { lightningPath(ctx, e.pts[j - 1][0], e.pts[j - 1][1], e.pts[j][0], e.pts[j][1], 12); ctx.stroke(); }
           }
           for (const [x, y] of e.pts) ctx.drawImage(r.glowSprite(e.E.color), x - 26, y - 26, 52, 52);
+          ctx.globalCompositeOperation = 'source-over';
+          break;
+        }
+        case 'r_vortex': {
+          // spiral arms swirling into the centre, particles sucked inward
+          const D = 0.9;
+          if (e.t > D) { this.misc.splice(i, 1); break; }
+          const k = e.t / D, cx = e.tx ?? e.x, cy = (e.ty ?? e.y) + 6;
+          ctx.save(); ctx.translate(cx, cy); ctx.scale(1, 0.6);
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = rgba(e.E.color, 0.9 * (1 - k * 0.6)); ctx.lineWidth = 4;
+          for (let arm = 0; arm < 4; arm++) {
+            ctx.beginPath();
+            for (let s = 0; s <= 24; s++) {
+              const f = s / 24, rr = e.r * (1 - k * 0.7) * (1 - f), a = arm * (TAU / 4) + f * 5 + e.t * 9;
+              if (s === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+            }
+            ctx.stroke();
+          }
+          ctx.drawImage(r.glowSprite(e.E.color), -30, -30, 60, 60);
+          ctx.restore();
+          for (let j = 0; j < 5; j++) { const a = Math.random() * TAU, rr = e.r * (0.6 + Math.random() * 0.4); r.particles.push({ kind: 'spark', x: cx + Math.cos(a) * rr, y: cy + Math.sin(a) * rr * 0.6, vx: -Math.cos(a) * rr * 1.6, vy: -Math.sin(a) * rr, life: 0.5, max: 0.5, color: Math.random() < 0.5 ? e.E.color : e.E.light }); }
           ctx.globalCompositeOperation = 'source-over';
           break;
         }
