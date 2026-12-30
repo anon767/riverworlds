@@ -13,6 +13,10 @@ No download. Play as a guest, or make an account to keep your name and claim lan
 | ![building](docs/n1-build.jpg) | ![night](docs/v-night.jpg) |
 
 ## Features
+
+- **The story:** every new player wakes in the Dreaming Room above the river, where Moth, an enormous cat, tells them about Riverhub and Vael, the Undertide, Lord of Riverworlds, who sleeps beneath the water. Moth asks the origin questions (they set your starting stats), then the river sets you down at the feet of Vael's faceless statue on the plaza. Don't look under the hood.
+- **Story everywhere:** the statue changes as your story advances (a hum in its hands, then light, then eyes); Moth sits beside it with a new cryptic line every visit; every first world-boss victory brings a dream fragment; the **Journal** (J, 📔) keeps the story so far, your dream fragments and the open mysteries. The big questions are left open on purpose.
+- **Trading:** stand next to another player and trade items and coins (👥 → Trade, or `/trade name`). Changing an offer clears both accepts and locks accepting for a moment; the server re-checks everything and swaps in one go.
 - **One shared, persistent world**, generated from a seed and extending up to ±2048 tiles in each direction: a winding river with sandbanks, lakes, oak and pine forests, flower meadows, dark earth. Player edits are saved on top.
 - **Building with multi-tile objects.**
   - **The palette:** 10 ground types with hand-drawn LPC transitions, plus full trees, cottages, a gate, rocks, crops, barrels, chests, torches, campfires and auto-connecting fences.

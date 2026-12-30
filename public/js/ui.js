@@ -10,8 +10,9 @@ import { MAIN } from '/shared/quests.js';
 import { CLASSES, CLASS_LEVEL } from '/shared/classes.js';
 import { zoneAt } from '/shared/bosses.js';
 import { RUNES, EL_ICON, EL_NAME, WHEEL_TEXT, STATUS } from '/shared/elements.js';
-import { BASES } from '/shared/items.js';
-import { itemIcon as itemIconFor } from './rpg.js';
+import { BASES, RARITIES } from '/shared/items.js';
+const RARITIES_COLOR = (it) => RARITIES[it.rarity]?.color || '#8a7a60';
+import { itemIcon as itemIconFor, itemCard } from './rpg.js';
 import { BRANCHES, classNodes, ALL_NODES, AFFINITY, OPEN_TIERS, PATHS, prereqMissing } from '/shared/tree.js';
 import { ELEMENTS } from '/shared/spells.js';
 export const RUNE_ICONS = { flamebolt: '🔥', flamenova: '💥', inferno: '🌋', iceshard: '🔹', glacial: '🧊', frozenorb: '❄️', chainlight: '⚡', thunder: '⛈️', staticfield: '🌀', venomdart: '🎯', plaguecloud: '☁️', toxicburst: '🧪', shadowbolt: '🌑', souldrain: '🩸', smite: '✨', consecrate: '🕯️', entangle: '🌿', hex: '🔇', terror: '😱', blindinglight: '🌞', flamingsword: '🗡️', bulwark: '🛡️', venomblades: '🐍', shadowstep: '👣', arcanemissiles: '✴️', frostarmor: '🧊' };
@@ -238,6 +239,19 @@ export class UI {
     const inv = el('div', 'invite-box');
     inv.append(el('b', '', '🔗 Invite a friend'), el('p', 'tip', `Send this link to a friend. When they open it they join your party and appear right next to you${g.guest ? '' : '. If they create an account, you get +400 XP when they reach level 5'}.`), this.linkBox());
     out.push(inv);
+    // trade with players standing near you
+    const near = g.nearbyPlayers ? g.nearbyPlayers(6 * TILE) : [];
+    const tb = el('div', 'invite-box trade-box');
+    tb.append(el('b', '', '🤝 Trade'));
+    if (!near.length) tb.append(el('p', 'tip', 'Stand next to another player to trade items and coins with them (or type /trade name).'));
+    for (const r of near) {
+      const row = el('div', 'prow');
+      row.append(el('b', '', r.name), el('span', '', `Lv ${r.level || 1}`));
+      const b = el('button', 'primary', 'Trade'); b.onclick = () => { g.net.send({ t: 'tradeReq', id: r.id }); b.disabled = true; b.textContent = 'Asked…'; };
+      row.append(b);
+      tb.append(row);
+    }
+    out.push(tb);
     if (!inParty) out.push(el('p', 'sub', 'Play together: bonus XP for every member nearby, shared coins and fair loot.'));
     if (inParty) {
       const ml = el('div', 'plist');
@@ -283,6 +297,92 @@ export class UI {
     }
     if (inParty) { const lv = el('button', 'ghost', 'Leave party'); lv.onclick = () => { this.onLeaveParty && this.onLeaveParty(); this.closeModal(); }; out.push(lv); }
     this.openModal('party', out);
+  }
+
+  tradeToast(from, name) {
+    const t = el('div', 'toast', `🤝 ${name} wants to trade with you`);
+    const acts = el('span', 'acts');
+    const yes = el('button', '', 'Trade'), no = el('button', 'no', 'No');
+    yes.onclick = () => { this.game?.net.send({ t: 'tradeAccept', id: from }); t.remove(); };
+    no.onclick = () => { this.game?.net.send({ t: 'tradeDecline', id: from }); t.remove(); };
+    acts.append(yes, no);
+    t.append(acts);
+    $('toasts').append(t);
+    setTimeout(() => t.remove(), 30000);
+  }
+
+  // the trade window: your offer on the left, theirs on the right, your bag below
+  openTrade(st) {
+    this.tradeState = st;
+    const g = this.game;
+    if (this.modal !== 'trade') {
+      const T = this.tradeEls = {};
+      T.title = el('h2', '');
+      T.mine = el('div', 'tbox mine'); T.theirs = el('div', 'tbox theirs');
+      const cols = el('div', 'tcols'); cols.append(T.mine, T.theirs);
+      T.coins = el('input'); T.coins.type = 'number'; T.coins.min = 0; T.coins.step = 1; T.coins.inputMode = 'numeric';
+      T.coins.oninput = () => { clearTimeout(this.tradeCoinT); this.tradeCoinT = setTimeout(() => this.sendTradeOffer(), 450); };
+      T.coinRow = el('label', 'tcoins', '🪙 Coins you give ');
+      T.coinRow.append(T.coins);
+      T.bag = el('div', 'tbag');
+      T.info = el('div', 'tinfo');
+      T.ok = el('button', 'primary', 'Accept');
+      T.ok.onclick = () => g.net.send({ t: 'tradeOk', v: !this.tradeState.mine.ok });
+      const cancel = el('button', 'ghost', 'Cancel trade');
+      cancel.onclick = () => this.closeModal();
+      this.openModal('trade', [T.title, cols, T.coinRow, el('p', 'sub', 'Your bag: click an item to put it on the table, click it again to take it back.'), T.bag, T.info, T.ok, cancel]);
+      $('modal-root').querySelector('.card').classList.add('tradecard');
+    }
+    const T = this.tradeEls;
+    T.title.textContent = `🤝 Trading with ${st.with}`;
+    const offered = new Set(st.mine.items.map((x) => x.uid));
+    const cell = (it, onclick) => {
+      const c = el('button', 'tcell');
+      c.append(itemIconFor(it));
+      if ((it.qty || 1) > 1) c.append(el('small', 'q', `×${it.qty}`));
+      c.style.borderColor = RARITIES_COLOR(it);
+      c.title = it.name || it.base;
+      c.onclick = onclick;
+      return c;
+    };
+    const showInfo = (it) => { T.info.textContent = ''; T.info.append(itemCard(it, { level: this.level, cls: g.rpg?.inv?.cls })); };
+    const side = (box, label, o, mine) => {
+      box.textContent = '';
+      box.append(el('b', '', `${label}${o.ok ? ' · ✓ accepted' : ''}`));
+      box.classList.toggle('ok', !!o.ok);
+      const grid = el('div', 'tgrid');
+      for (const it of o.items) grid.append(cell(it, () => { showInfo(it); if (mine) { offered.delete(it.uid); this.sendTradeOffer([...offered]); } }));
+      if (!o.items.length) grid.append(el('small', 'tempty', mine ? 'Nothing yet' : 'Nothing yet'));
+      box.append(grid, el('div', 'tcoin', `🪙 ${o.coins}`));
+    };
+    side(T.mine, 'You give', st.mine, true);
+    side(T.theirs, `${st.with} gives`, st.theirs, false);
+    if (document.activeElement !== T.coins) T.coins.value = st.mine.coins || '';
+    T.coins.max = g.rpg?.inv?.coins ?? 0;
+    T.bag.textContent = '';
+    for (const it of g.rpg?.inv?.bag || []) {
+      if (offered.has(it.uid)) continue;
+      T.bag.append(cell(it, () => { showInfo(it); this.sendTradeOffer([...offered, it.uid]); }));
+    }
+    clearTimeout(this.tradeLockT);
+    const lock = st.lockMs > 0;
+    T.ok.disabled = lock;
+    T.ok.textContent = st.mine.ok ? `✓ Accepted: waiting for ${st.with}… (click to undo)` : lock ? 'Look it over…' : 'Accept trade';
+    if (lock) this.tradeLockT = setTimeout(() => { if (this.tradeState === st) { T.ok.disabled = false; T.ok.textContent = 'Accept trade'; } }, st.lockMs + 50);
+  }
+
+  sendTradeOffer(uids) {
+    const st = this.tradeState;
+    if (!st) return;
+    const list = uids || st.mine.items.map((x) => x.uid);
+    this.game?.net.send({ t: 'tradeOffer', uids: list, coins: Math.max(0, Math.floor(Number(this.tradeEls?.coins.value) || 0)) });
+  }
+
+  endTrade(m) {
+    const open = this.modal === 'trade';
+    this.tradeState = null;
+    if (open) { this.tradeEnding = true; this.closeModal(); this.tradeEnding = false; }
+    this.toast(m.m, !m.done);
   }
 
   inviteToast(from, name) {
@@ -914,7 +1014,11 @@ export class UI {
   }
 
   closeModal() {
+    const was = this.modal;
     this.modal = null;
+    // closing the trade window calls the trade off; closing anything else brings an open trade back
+    if (was === 'trade' && this.tradeState && !this.tradeEnding) this.game?.net.send({ t: 'tradeCancel' });
+    else if (was !== 'trade' && this.tradeState) { setTimeout(() => { if (!this.modal && this.tradeState) this.openTrade(this.tradeState); }, 0); }
     $('modal-root').hidden = true;
     this.overUi = false;
     if (this.promptResolve) { this.promptResolve(null); this.promptResolve = null; }

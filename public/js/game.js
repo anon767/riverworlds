@@ -321,9 +321,21 @@ export class Game {
         this.ui.inviteToast(m.from, m.name);
         this.audio.play('chat');
         break;
+      case 'tradeAsk': this.ui.tradeToast(m.from, m.name); this.audio.play('chat'); break;
+      case 'trade': this.ui.openTrade(m); break;
+      case 'tradeEnd': this.ui.endTrade(m); this.audio.play(m.done ? 'coin' : 'error'); break;
       case 'upgraded': this.guest = false; this.ui.setGuest(false); break;
       default:
     }
+  }
+
+  // other players within r px (from the latest snapshot), as roster entries
+  nearbyPlayers(r) {
+    const snap = this.snaps[this.snaps.length - 1];
+    if (!snap) return [];
+    const out = [];
+    for (const [id, o] of snap.players) if (Math.hypot(o[1] - this.me.x, o[2] - this.me.y) <= r && this.roster.get(id)) out.push(this.roster.get(id));
+    return out;
   }
 
   onSnapshot(s) {

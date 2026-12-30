@@ -484,3 +484,23 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.4); }
 .card.eerie .sub, .card.eerie small { color: #b9acd8 !important; }
 .card.eerie .line, .card.eerie .jfrag { color: #f1ebff; }
 .jfrag { font: italic 17px/1.6 var(--ui, system-ui); margin: 10px 0; }
+
+/* trading */
+.card.tradecard { max-width: 640px; }
+.tcols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tbox { background: #f6ecd8; border: 3px solid #e2d2b0; border-radius: 12px; padding: 8px 10px; min-height: 120px; transition: border-color .2s, background .2s; }
+.tbox.ok { border-color: #5bb04a; background: #eaf6df; }
+.tbox > b { display: block; font-size: 13px; margin-bottom: 6px; }
+.tgrid, .tbag { display: flex; flex-wrap: wrap; gap: 6px; }
+.tbag { max-height: 150px; overflow-y: auto; background: #efe3c9; border-radius: 10px; padding: 6px; }
+.tcell { position: relative; width: 44px; height: 44px; padding: 2px; border: 3px solid #8a7a60; border-radius: 9px; background: #fff8ea; cursor: pointer; display: grid; place-items: center; }
+.tcell canvas, .tcell img { width: 32px !important; height: 32px !important; image-rendering: pixelated; }
+.tcell .q { position: absolute; right: 2px; bottom: 0; font-weight: 800; font-size: 10px; }
+.tcoin { margin-top: 6px; font-weight: 800; }
+.tempty { color: #9a8f7a; }
+.tcoins { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; font-weight: 800; }
+.tcoins input { width: 110px; }
+.tinfo:empty { display: none; }
+.tinfo { margin: 6px 0; }
+.trade-box .prow { display: flex; align-items: center; gap: 8px; margin-top: 6px; } .trade-box .prow button { margin-left: auto; }
+@media (max-width: 520px) { .tcols { grid-template-columns: 1fr; } }

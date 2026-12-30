@@ -17,6 +17,7 @@ import { BUILD_LEVEL, QUEST_NPCS } from '../shared/quests.js';
 import { SPAWN_PROTECT } from './world.js';
 import { BUILD_RANGE, cleanText } from './world.js';
 import { Creeps } from './creeps.js';
+import { Trades } from './trade.js';
 
 import { ALL_QUESTS } from '../shared/quests.js';
 import { STATUE_AT, MOTH_AT, ARRIVE_AT, PLAQUE, SCRATCHED, STATUE_LINES, HOOD, MOTH_WHISPERS, FRAGMENTS, statueStage, mothStage } from '../shared/lore.js';
@@ -73,6 +74,7 @@ export class Game {
     this.merchants = new Merchants(world, (tx, ty) => this.isSafe(tx, ty), (m) => this.system(m));
     this.quests = new Quests(world);
     this.skills = new Skills(this);
+    this.trades = new Trades(this);
     this.creeps.levelOf = (pid) => this.players.get(pid)?.prog.level ?? null;
     { const pos = world.findOpen(4, 2); RUNESMITH.x = pos.x; RUNESMITH.y = pos.y; }
     this.bosses = new Bosses(this);
@@ -754,6 +756,7 @@ export class Game {
     this.progress.save(p);
     this.s.setInv.run(JSON.stringify(p.inv), p.id);
     if (p.party) this.leaveParty(p);
+    if (p.trade) this.trades.cancel(p, `${p.name} left.`);
     this.rosterDirty = true;
     if (!replaced) this.system(`${p.name} left.`);
     console.log(`[leave] ${p.name} — ${this.players.size} online`);
@@ -899,6 +902,12 @@ export class Game {
         if (msg.a === 'slash') this.onSlash(p, msg.f);
         return;
       case 'invite': return this.invite(p, this.players.get(msg.id));
+      case 'tradeReq': return this.trades.request(p, this.players.get(msg.id));
+      case 'tradeAccept': return this.trades.accept(p, msg.id);
+      case 'tradeDecline': return this.trades.decline(p, msg.id);
+      case 'tradeOffer': return this.trades.offer(p, msg);
+      case 'tradeOk': return this.trades.confirm(p, msg.v !== false);
+      case 'tradeCancel': return this.trades.cancel(p);
       case 'accept': {
         const from = this.players.get(msg.id);
         if (!from || !p.invites.has(from.id)) return this.send(p, { t: 'toast', m: 'That invite expired.', bad: true });
@@ -1128,7 +1137,7 @@ export class Game {
     const cx = Math.floor(tx / CHUNK), cy = Math.floor(ty / CHUNK);
     switch (cmd.toLowerCase()) {
       case 'help':
-        return reply('/who · /invite <name> · /accept · /leave · /p <msg> · /top · /stats · /claim · /unclaim · /spawn · /me' + (p.user.admin ? ' · admin: /tp <name> · /rollback <name> <minutes>' : ''));
+        return reply('/who · /trade <name> · /invite <name> · /accept · /leave · /p <msg> · /top · /stats · /claim · /unclaim · /spawn · /me' + (p.user.admin ? ' · admin: /tp <name> · /rollback <name> <minutes>' : ''));
       case 'setlevel': {
         if (!p.user.admin) return reply('Admins only.', true);
         const n = Math.max(1, Math.min(MAX_LEVEL, parseInt(args[0], 10) || 1));
@@ -1176,6 +1185,10 @@ export class Game {
       case 'invite': {
         const q = [...this.players.values()].find((x) => x.name.toLowerCase() === args.join(' ').toLowerCase());
         return this.invite(p, q);
+      }
+      case 'trade': {
+        const q = [...this.players.values()].find((x) => x.name.toLowerCase() === args.join(' ').toLowerCase());
+        return this.trades.request(p, q);
       }
       case 'accept': {
         const id = [...p.invites].pop();
@@ -1355,7 +1368,7 @@ export class Game {
     }
     this.stepPlayerStatus(now);
     this.skills.step();
-    if (this.tick % 30 === 0) this.bosses.step();
+    if (this.tick % 30 === 0) { this.bosses.step(); this.trades.step(); }
     if (this.tick % (30 * 30) === 0) this.broadcastAll({ t: 'bosses', list: this.bosses.list() });
     if (this.creeps.fx.length) {
       const list = this.creeps.fx; this.creeps.fx = [];

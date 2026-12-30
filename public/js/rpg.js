@@ -164,7 +164,7 @@ function statLines(it) {
   return lines;
 }
 
-function itemCard(it, { price, sell, level, cls } = {}) {
+export function itemCard(it, { price, sell, level, cls } = {}) {
   const R = RARITIES[it.rarity];
   const card = el('div', 'icard');
   card.style.borderColor = R.color;

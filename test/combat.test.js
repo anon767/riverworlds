@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from '../server/index.js';
 import { makeState } from '../shared/sim.js';
 import { TILE, OBJ, xpForLevel, maxHpFor } from '../shared/catalog.js';
+import { makeItem } from '../shared/items.js';
 
 // Drive the game directly (no sockets): fake players with a capturing ws.
 function harness() {
@@ -886,4 +887,53 @@ test('story: dreamers are hidden and safe; the statue, the hood, Moth and dream 
   wild(p);
   g.onEdit(p, { t: 'edit', list: [[200, -148, 'o', OBJ.vael.id]] });
   assert.ok(p.msgs.slice(before).some((m) => /can.t be built/.test(m.m || m.error || '')));
+});
+
+test('trading: ask, offer items and coins, changes reset accepts, swap happens atomically', () => {
+  const { g, join, wild } = harness();
+  const a = join('Seller'), b = join('Buyer');
+  wild(a, 100, 100); wild(b, 102, 100);
+  const conn = (p) => ({ ws: p.ws, player: p });
+  const send = (p, m) => g.onMessage(conn(p), m);
+  a.inv.coins = 50; b.inv.coins = 300;
+  const sword = makeItem('bronze_sword', { rarity: 1 });
+  a.inv.bag.push(sword);
+  assert.ok(sword, 'seller has something to sell');
+  // too far: refused
+  wild(b, 130, 100);
+  send(a, { t: 'tradeReq', id: b.id });
+  assert.ok(!b.msgs.some((m) => m.t === 'tradeAsk'));
+  wild(b, 102, 100);
+  send(a, { t: 'tradeReq', id: b.id });
+  assert.ok(b.msgs.some((m) => m.t === 'tradeAsk' && m.from === a.id));
+  send(b, { t: 'tradeAccept', id: a.id });
+  assert.ok(a.trade && a.trade === b.trade);
+  // offers; accepting right after a change is refused
+  send(a, { t: 'tradeOffer', uids: [sword.uid, 'not-mine'], coins: 0 });
+  send(b, { t: 'tradeOffer', uids: [], coins: 120 });
+  send(a, { t: 'tradeOk' });
+  const t = g.trades.of(a);
+  assert.equal(t.ok[a.id], false, 'too soon after a change');
+  assert.deepEqual(t.offer[a.id].uids, [sword.uid], 'only own items count');
+  t.changed = 0; // pretend 1.5 s passed
+  send(a, { t: 'tradeOk' });
+  // b changes the offer: a's accept is cleared
+  send(b, { t: 'tradeOffer', uids: [], coins: 100 });
+  assert.equal(t.ok[a.id], false);
+  t.changed = 0;
+  send(a, { t: 'tradeOk' }); send(b, { t: 'tradeOk' });
+  assert.ok(!a.trade && !b.trade, 'trade closed');
+  assert.ok(b.inv.bag.some((x) => x.uid === sword.uid) && !a.inv.bag.some((x) => x.uid === sword.uid));
+  assert.equal(a.inv.coins, 150); assert.equal(b.inv.coins, 200);
+  // walking apart cancels an open trade
+  send(a, { t: 'tradeReq', id: b.id }); send(b, { t: 'tradeAccept', id: a.id });
+  assert.ok(a.trade);
+  wild(b, 140, 100);
+  g.trades.step();
+  assert.ok(!a.trade && a.msgs.some((m) => m.t === 'tradeEnd' && /far apart/.test(m.m)));
+  // coins can't go negative
+  wild(b, 102, 100);
+  send(a, { t: 'tradeReq', id: b.id }); send(b, { t: 'tradeAccept', id: a.id });
+  send(a, { t: 'tradeOffer', uids: [], coins: 99999 });
+  assert.equal(g.trades.of(a).offer[a.id].coins, a.inv.coins);
 });
