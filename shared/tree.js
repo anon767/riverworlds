@@ -104,7 +104,7 @@ export const CLASS_PASSIVES = {
 export function classNodes(cls) {
   const C = CLASSES[cls];
   if (!C) return [];
-  const skills = C.skills.map((s, i) => ({ id: `cls_${s.key}`, row: i + 1, col: 0, tier: i + 1, req: [], any: [], kind: 'class', skill: i, max: 3, level: s.level, name: s.name, text: `${s.text} Each rank: +15% damage, −8% cooldown.` }));
+  const skills = C.skills.map((s, i) => ({ id: `cls_${s.key}`, row: i + 1, col: 0, tier: i + 1, req: [], any: [], kind: 'class', skill: i, max: 3, level: s.level, name: s.name, text: `${s.text} Rank 1 learns it; ranks 2–3: +15% damage, −8% cooldown each.` }));
   return [...skills, ...CLASS_PASSIVES[cls].map((n) => ({ ...n, cls }))];
 }
 

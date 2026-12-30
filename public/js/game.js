@@ -173,7 +173,7 @@ export class Game {
         const elc = m.el && ELEMENTS[m.el] ? ELEMENTS[m.el].color : null;
         const eff = m.ef === 1 ? 'WEAK! ' : m.ef >= 2 ? 'RESIST ' : '';
         this.fx.floaters.push({ x: m.x + (Math.random() - 0.5) * 16, y: m.y - 30, text: `${eff}${m.a}${m.c ? '!' : ''}`, color: m.pid === this.myId ? '#ff6b6b' : m.ef >= 2 ? '#a8a0a0' : m.c ? '#ffd23f' : elc || '#ffffff', size: m.dot ? 11 : m.ef === 1 ? 20 : m.c ? 22 : 15, t: 0, max: m.dot ? 0.6 : 0.9, vy: -60, crit: !!m.c || m.ef === 1 });
-        if (me) { this.audio.play(m.c ? 'crit' : 'hit'); this.hitstop = m.c ? 0.09 : 0.05; this.r.shake(m.c ? 5 : 2.5); }
+        if (me && !m.dot && !m.q) { this.audio.play(m.c ? 'crit' : 'hit'); this.hitstop = m.c ? 0.09 : 0.05; this.r.shake(m.c ? 5 : 2.5); } // auras, passives and damage ticks stay quiet
         if (m.k) {
           this.fx.bursts.push({ x: m.x, y: m.y - 10, t: 0, max: 0.6, gold: !!m.e });
           this.audio.play('poof');
@@ -316,7 +316,7 @@ export class Game {
       }
       case 'classChosen': {
         const c = CLASSES[m.cls];
-        this.ui.levelUp(`${c.icon} ${c.name}`, [`You walk the path of the ${c.name}.`, `Skill unlocked: ${c.skills[0].name} (key 1)`, `${c.gear} are now yours to wear.`]);
+        this.ui.levelUp(`${c.icon} ${c.name}`, [`You walk the path of the ${c.name}.`, `Learn ${c.skills[0].name} in the skill tree (T) with a skill point.`, `${c.gear} are now yours to wear.`]);
         this.audio.play('class');
         this.fx.bursts.push({ x: this.me.x, y: this.me.y - 30, t: 0, max: 1.4, gold: true });
         break;
@@ -589,6 +589,7 @@ export class Game {
     const s = CLASSES[this.cls].skills[i];
     if (!s) return;
     if (s.level > (this.st?.level || 1)) return this.ui.toast(`${s.name} unlocks at level ${s.level}.`, true);
+    if (!(this.tree?.[`cls_${s.key}`] > 0)) return this.ui.toast(`Learn ${s.name} in the skill tree first (T).`, true);
     if ((this.skillCd[s.key] || 0) > performance.now()) return;
     const [ax, ay] = this.aim();
     this.net.send({ t: 'skill', i, x: Math.round(ax), y: Math.round(ay) });

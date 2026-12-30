@@ -461,7 +461,7 @@ export class UI {
     const g = this.game;
     if (!g) return;
     const opts = [null];
-    if (g.cls) for (let i = 0; i < 4; i++) if ((CLASSES[g.cls].skills[i]?.level || 99) <= (this.level || 1)) opts.push(`c:${i}`);
+    if (g.cls) for (let i = 0; i < 4; i++) if ((g.tree?.[`cls_${CLASSES[g.cls].skills[i]?.key}`] || 0) > 0) opts.push(`c:${i}`);
     for (const r of g.runes || []) opts.push(`r:${r}`);
     const list = el('div', 'plist primpick');
     for (const e of opts) {
@@ -560,7 +560,7 @@ export class UI {
     const pr = el('div', 'tprimary');
     pr.append(el('b', '', '🖱 Standard attack'));
     const popts = [null];
-    if (g.cls) for (let i = 0; i < 4; i++) if ((CLASSES[g.cls].skills[i]?.level || 99) <= lvl) popts.push(`c:${i}`);
+    if (g.cls) for (let i = 0; i < 4; i++) if ((tree[`cls_${CLASSES[g.cls].skills[i]?.key}`] || 0) > 0) popts.push(`c:${i}`);
     for (const rk of g.runes || []) popts.push(`r:${rk}`);
     for (const e of popts) {
       const E = e ? this.barEntry(e, g.cls) : null;
@@ -643,7 +643,7 @@ export class UI {
       learn.onclick = () => { if (avail && this.onLearnNode) this.onLearnNode(n.id); };
       if (r < n.max) detail.append(learn);
       if (why) detail.append(el('p', 'tdwhy', why));
-      const entry = n.kind === 'rune' && r ? `r:${n.rune}` : n.kind === 'class' && lvl >= n.level ? `c:${n.skill}` : null;
+      const entry = n.kind === 'rune' && r ? `r:${n.rune}` : n.kind === 'class' && r ? `c:${n.skill}` : null;
       if (entry) { const bb = el('button', 'ghost', '＋ Put on hotbar'); bb.onclick = () => this.startBinding(entry, n.name); detail.append(bb); const pb = el('button', 'ghost', g.primary === entry ? '🖱 This is your standard attack' : '🖱 Use as standard attack (click / tap)'); pb.disabled = g.primary === entry; pb.onclick = () => { g.net.send({ t: 'setPrimary', e: entry }); pb.disabled = true; pb.textContent = '🖱 This is your standard attack'; }; detail.append(pb); }
     };
     for (const n of nodes) {
@@ -651,7 +651,7 @@ export class UI {
       const missing = prereqMissing(tree, n);
       const gated = !isClass && n.row > OPEN_TIERS && !(AFFINITY[g.cls] || []).includes(cur);
       const avail = sp > 0 && r < n.max && lvl >= n.level && !missing && !gated;
-      const entry = n.kind === 'rune' && r ? `r:${n.rune}` : n.kind === 'class' && lvl >= n.level ? `c:${n.skill}` : null;
+      const entry = n.kind === 'rune' && r ? `r:${n.rune}` : n.kind === 'class' && r ? `c:${n.skill}` : null;
       const node = el('button', `tnode ${n.kind}${r ? ' has' : ''}${avail ? ' avail' : ''}${lvl < n.level || missing ? ' locked' : ''}${gated && !r ? ' gated' : ''}`);
       node.style.gridRow = `${n.row + 1}`; node.style.gridColumn = `${n.col + 1}`;
       const icon = n.kind === 'rune' ? RUNE_ICONS[n.rune] : n.kind === 'class' ? SKILL_ICONS[CLASSES[g.cls]?.skills[n.skill]?.key] : n.icon;

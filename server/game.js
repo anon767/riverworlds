@@ -213,7 +213,18 @@ export class Game {
       pr.sp = Math.max(0, pr.level - 1);
     }
     pr.tree ||= {};
-    if (!pr.bar) { pr.bar = [null, null, null, null, null, null, null, 'potion']; if (pr.cls) for (let i = 0; i < 4; i++) this.barAdd(p, `c:${i}`); for (const r of pr.runes) this.barAdd(p, `r:${r}`); }
+    // class skills used to come free with the class; now they're learned like runes. Characters from
+    // before keep exactly what they had: every skill they could use moves up one rank (rank 1 = learned).
+    if (!pr.clsV2) {
+      if (pr.cls) for (const s of CLASSES[pr.cls].skills) {
+        if (s.level > pr.level) continue;
+        const k = `cls_${s.key}`, nr = (pr.tree[k] || 0) + 1;
+        if (nr > 3) pr.sp = (pr.sp || 0) + 1; // already maxed: refund the extra point
+        pr.tree[k] = Math.min(3, nr);
+      }
+      pr.clsV2 = 1;
+    }
+    if (!pr.bar) { pr.bar = [null, null, null, null, null, null, null, 'potion']; if (pr.cls) CLASSES[pr.cls].skills.forEach((s, i) => { if (pr.tree[`cls_${s.key}`] > 0) this.barAdd(p, `c:${i}`); }); for (const r of pr.runes) this.barAdd(p, `r:${r}`); }
     delete pr.rslots;
   }
 
@@ -501,12 +512,12 @@ export class Game {
         if (rank(p.prog, 'pyroclasm') && h.ref?.st?.burn?.until > Date.now() && !h.pyro) {
           this.creeps.fx.push({ t: 'boom', id: 0, x: Math.round(h.x), y: Math.round(h.y), shape: 'circle', r: 80, col: 'fire' });
           const more = this.creeps.area(h.x, h.y, 80, p.der.damage * 0.8, Date.now(), 0, { el: 'fire', burn: 0.3, pid: p.id });
-          for (const m of more) m.pyro = true;
+          for (const m of more) { m.pyro = true; m.quiet = true; }
           hits.push(...more);
         }
       }
       if (h.killed) this.creeps.fx.push({ t: 'die', x: Math.round(h.x), y: Math.round(h.y), k: h.kind, e: h.elite ? 1 : 0, m: h.mod ? CHAMPS.findIndex((x) => x.key === h.mod) + 1 : 0, big: CREEPS[h.kind]?.spawner ? 1 : 0 });
-      this.broadcastNear(p, { t: 'hit', id: h.id, a: h.amount, c: h.crit ? 1 : 0, k: h.killed ? 1 : 0, x: h.x, y: h.y, by: p.id, e: h.elite ? 1 : 0, ef: h.ef || 0, el: h.el || h.dot || null, dot: h.dot ? 1 : 0 });
+      this.broadcastNear(p, { t: 'hit', id: h.id, a: h.amount, c: h.crit ? 1 : 0, k: h.killed ? 1 : 0, x: h.x, y: h.y, by: p.id, e: h.elite ? 1 : 0, ef: h.ef || 0, el: h.el || h.dot || null, dot: h.dot ? 1 : 0, q: h.quiet ? 1 : 0 });
       if (!h.killed) continue;
       const { combo, mult } = this.progress.onKill(p, h.kind);
       const pt = this.partyOf(p);
@@ -1036,6 +1047,7 @@ export class Game {
         p.prog.sp--;
         p.prog.tree[msg.id] = (p.prog.tree[msg.id] || 0) + 1;
         if (n.kind === 'rune' && !p.prog.runes.includes(n.rune)) { p.prog.runes.push(n.rune); this.barAdd(p, `r:${n.rune}`); }
+        if (n.kind === 'class' && p.prog.tree[msg.id] === 1) this.barAdd(p, `c:${n.skill}`); // a freshly learned class skill goes on the hotbar
         this.gearChanged(p);
         this.send(p, { t: 'nodeLearned', id: msg.id, rank: p.prog.tree[msg.id] });
         return;
@@ -1052,14 +1064,15 @@ export class Game {
       }
       case 'setPrimary': { // the click / tap / F attack: a weapon swing (null) or a learned skill
         const e = msg.e ?? null;
-        const ok = e === null || (/^c:[0-3]$/.test(e) && p.prog.cls) || (/^r:\w+$/.test(e) && (p.prog.runes || []).includes(e.slice(2)));
+        const ok = e === null || (/^c:[0-3]$/.test(e) && p.prog.cls && rank(p.prog, `cls_${CLASSES[p.prog.cls].skills[+e.slice(2)]?.key}`) > 0) || (/^r:\w+$/.test(e) && (p.prog.runes || []).includes(e.slice(2)));
         if (!ok) return;
         p.prog.primary = e;
         return this.sendInv(p);
       }
       case 'setBar': {
         if (!Array.isArray(msg.bar) || msg.bar.length !== 8) return;
-        const ok = (e) => e === null || e === 'potion' || e === 'mpotion' || (/^c:[0-3]$/.test(e) && p.prog.cls) || (/^r:\w+$/.test(e) && p.prog.runes.includes(e.slice(2)));
+        const clsOk = (e) => /^c:[0-3]$/.test(e) && p.prog.cls && rank(p.prog, `cls_${CLASSES[p.prog.cls].skills[+e.slice(2)]?.key}`) > 0;
+        const ok = (e) => e === null || e === 'potion' || e === 'mpotion' || clsOk(e) || (/^r:\w+$/.test(e) && p.prog.runes.includes(e.slice(2)));
         if (!msg.bar.every(ok)) return;
         p.prog.bar = msg.bar;
         return this.sendInv(p);
@@ -1071,7 +1084,6 @@ export class Game {
         if (!pos || Math.hypot(pos.x - p.s.x, pos.y - p.s.y) > 3 * TILE) return this.send(p, { t: 'toast', m: `Talk to your trainer to become a ${c.name}.`, bad: true });
         p.prog.cls = msg.cls;
         this.dropForbidden(p);
-        for (let i = 0; i < 4; i++) this.barAdd(p, `c:${i}`);
         this.gearChanged(p);
         this.rosterDirty = true;
         this.send(p, { t: 'classChosen', cls: msg.cls });

@@ -8,6 +8,9 @@ import { RESPAWN_AT, respawnDelay } from '../shared/lore.js';
 import { cast } from '../server/abilities.js';
 import { SPELLS } from '../shared/spells.js';
 import { CREEPS } from '../shared/catalog.js';
+import { CLASSES } from '../shared/classes.js';
+// class skills have to be learned with skill points before they can be used
+const learnClass = (p) => { p.prog.tree ||= {}; for (const sk of CLASSES[p.prog.cls].skills) p.prog.tree[`cls_${sk.key}`] ||= 1; };
 
 // Drive the game directly (no sockets): fake players with a capturing ws.
 function harness() {
@@ -338,6 +341,7 @@ test('classes: pick at a trainer, skills hit creeps, class gear is exclusive', a
   const bran = g.quests.npcPos.bran;
   p.s.x = bran.x; p.s.y = bran.y + 20;
   g.onMessage(conn, { t: 'chooseClass', cls: 'knight' });
+  if (p.prog.cls) learnClass(p);
   assert.equal(p.prog.cls, undefined);
   p.prog.level = 10; g.recompute(p);
   g.onMessage(conn, { t: 'talk', npc: 'bran' });
@@ -349,6 +353,7 @@ test('classes: pick at a trainer, skills hit creeps, class gear is exclusive', a
   assert.ok(!p.inv.eq.torso || p.inv.eq.torso.uid !== plate.uid);
   const hpBefore = p.der.maxHp;
   g.onMessage(conn, { t: 'chooseClass', cls: 'knight' });
+  if (p.prog.cls) learnClass(p);
   assert.equal(p.prog.cls, 'knight');
   assert.ok(p.der.maxHp > hpBefore, 'knight passive raises max HP');
   g.onMessage(conn, { t: 'equip', uid: plate.uid });
@@ -380,7 +385,7 @@ test('mage: fireball lands after its flight time and frost nova freezes', async 
   const { app, g, join, wild } = harness();
   const p = join('Wizzy', { account: true });
   const conn = { ws: p.ws, player: p };
-  p.prog.level = 15; p.prog.cls = 'mage'; g.recompute(p);
+  p.prog.level = 15; p.prog.cls = 'mage'; learnClass(p); g.recompute(p);
   wild(p);
   const c = g.creeps.spawn('bee', 0, 0, false);
   c.x = p.s.x + 150; c.y = p.s.y; c.hp = c.maxHp = 1000; c.elite = false;
@@ -548,7 +553,7 @@ test('element wheel: counters, resistances, statuses, and every rune skill works
   assert.ok(!p.prog.tree.inferno, 'row 3 needs a class with fire affinity');
   g.onMessage(conn, { t: 'learnNode', id: 'pyroclasm' });
   assert.ok(!p.prog.tree.pyroclasm, 'capstone needs one of its paths');
-  p.prog.cls = 'mage';
+  p.prog.cls = 'mage'; learnClass(p);
   const { CLASS_PASSIVES } = await import('../shared/tree.js');
   for (const list of [...Object.values(BRANCHES), CLASS_PASSIVES.mage]) for (const n of list) for (let r = 0; r < n.max; r++) g.onMessage(conn, { t: 'learnNode', id: n.id });
   assert.ok(!p.prog.tree.blindinglight || true);
@@ -620,7 +625,7 @@ test('crowd control: monsters can be held, muted, feared and blinded; players ca
   // players
   g.hurt(p, 10, { name: 'vines', el: 'poison', status: { root: 2, silence: 2 } });
   assert.ok(p.st.root > Date.now() && p.st.silence > Date.now());
-  p.prog.cls = 'mage'; p.prog.level = 12; g.recompute(p); p.msgs.length = 0;
+  p.prog.cls = 'mage'; p.prog.level = 12; learnClass(p); g.recompute(p); p.msgs.length = 0;
   g.onMessage({ ws: p.ws, player: p }, { t: 'skill', i: 0, x: p.s.x + 50, y: p.s.y });
   assert.ok(p.msgs.some((m) => m.t === 'toast' && /can.t cast/.test(m.m)), 'muted players can\'t cast');
   const sx = p.s.x;
@@ -705,7 +710,7 @@ test('PvP: skills, runes, crowd control and auras hit hostile players — never 
   const { app, g, join, arena } = harness();
   const wild = arena; // PvP lives in the arenas
   const a = join('Mage', { account: true }), b = join('Knight', { account: true });
-  for (const [p, cls] of [[a, 'mage'], [b, 'knight']]) { p.prog.q.done.push('m1', 'm2', 'm3'); p.prog.level = 25; p.prog.cls = cls; g.ensureTree(p); g.recompute(p); p.hp = p.maxHp; }
+  for (const [p, cls] of [[a, 'mage'], [b, 'knight']]) { p.prog.q.done.push('m1', 'm2', 'm3'); p.prog.level = 25; p.prog.cls = cls; g.ensureTree(p); learnClass(p); g.recompute(p); p.hp = p.maxHp; }
   wild(a); wild(b);
   b.s.x = a.s.x + 120; b.s.y = a.s.y;
   const ca = { ws: a.ws, player: a };
@@ -1136,4 +1141,32 @@ test('heal wells, slow regen, and the outpost town of Lanternrest', () => {
   p.hp = 1;
   g.onMessage(conn, { t: 'well' });
   assert.equal(p.hp, p.maxHp, 'the Lanternrest well heals too');
+});
+
+test('class skills must be learned with a skill point; old characters keep theirs', () => {
+  const { g, join, wild } = harness();
+  const p = join('Fresh'); wild(p);
+  const conn = { ws: p.ws, player: p };
+  p.prog.level = 12; p.prog.sp = 5; p.prog.q.done.push('m1', 'm2', 'm3');
+  const pos = g.quests.npcPos[CLASSES.knight.trainer];
+  p.s = makeState(pos.x, pos.y);
+  g.onMessage(conn, { t: 'chooseClass', cls: 'knight' });
+  assert.equal(p.prog.cls, 'knight');
+  assert.ok(!p.prog.bar.some((e) => e && e.startsWith('c:')), 'nothing on the hotbar before learning');
+  wild(p);
+  p.msgs.length = 0;
+  g.skills.use(p, 0, p.s.x + 50, p.s.y);
+  assert.ok(p.msgs.some((m) => m.t === 'toast' && /Learn Whirlwind/.test(m.m)), 'unlearned skill refuses');
+  g.onMessage(conn, { t: 'learnNode', id: 'cls_whirlwind' });
+  assert.equal(p.prog.tree.cls_whirlwind, 1);
+  assert.ok(p.prog.bar.includes('c:0'), 'learning puts it on the hotbar');
+  g.onMessage(conn, { t: 'setBar', bar: ['c:1', null, null, null, null, null, null, 'potion'] });
+  assert.ok(!p.prog.bar.includes('c:1'), 'unlearned skills cannot go on the hotbar');
+  // an old knight (from before) keeps the skills it could already use, one rank up
+  const old = join('Veteran');
+  old.prog.cls = 'knight'; old.prog.level = 16; old.prog.tree = { cls_whirlwind: 2 }; old.prog.sp = 0; delete old.prog.clsV2; delete old.prog.bar;
+  g.ensureTree(old);
+  assert.equal(old.prog.tree.cls_whirlwind, 3); assert.equal(old.prog.tree.cls_rally, 1);
+  assert.ok(!old.prog.tree.cls_quake, 'level 22 skill not granted at level 16');
+  assert.ok(old.prog.bar.includes('c:0') && old.prog.bar.includes('c:1'));
 });

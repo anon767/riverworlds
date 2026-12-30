@@ -298,6 +298,8 @@ export class Skills {
     const g = this.game, cr = g.creeps;
     for (const p of g.players.values()) {
       if (p.dead || !p.auras?.length || g.playerSafe(p) || (p.auraNext || 0) > t) continue;
+      // aura damage is quiet: no hit sound or screen shake for the owner
+      const quietHits = (list) => g.creepHits(p, list.map((h) => { if (h) h.quiet = 1; return h; }));
       p.auraNext = t + 500;
       p.auraTick = (p.auraTick || 0) + 1;
       for (const k of p.auras) {
@@ -316,14 +318,14 @@ export class Skills {
           }
         }
         if (!near.length) continue;
-        if (k === 'aura_holyfire') g.creepHits(p, near.map((c) => cr.damage(c, base * (0.12 + 0.06 * rk), t, 0, p.s.x, p.s.y, p.id, { el: 'fire', burn: 0.3, knock: 0 })));
-        else if (k === 'aura_venom' && p.auraTick % 3 === 0) g.creepHits(p, near.map((c) => cr.damage(c, base * 0.05, t, 0, p.s.x, p.s.y, p.id, { el: 'poison', poison: rk, maxStacks: 5 + rank(p.prog, 'virulence'), knock: 0 })));
+        if (k === 'aura_holyfire') quietHits(near.map((c) => cr.damage(c, base * (0.12 + 0.06 * rk), t, 0, p.s.x, p.s.y, p.id, { el: 'fire', burn: 0.3, knock: 0 })));
+        else if (k === 'aura_venom' && p.auraTick % 3 === 0) quietHits(near.map((c) => cr.damage(c, base * 0.05, t, 0, p.s.x, p.s.y, p.id, { el: 'poison', poison: rk, maxStacks: 5 + rank(p.prog, 'virulence'), knock: 0 })));
         else if (k === 'aura_veil') for (const c of near) { c.st ||= {}; c.st.blind = Math.max(c.st.blind || 0, t + 1200); }
         else if (k === 'aura_frost') for (const c of near) { c.st ||= {}; c.st.chill = Math.max(c.st.chill || 0, t + 1200); }
         else if (k === 'aura_static' && p.auraTick % 2 === 0) {
           const c = near[Math.floor(Math.random() * near.length)];
           g.broadcastNear(p, { t: 'rfx', k: 'aura_static', s: 'chain', el: 'shock', id: p.id, x: Math.round(p.s.x), y: Math.round(p.s.y - 20), pts: [[Math.round(p.s.x), Math.round(p.s.y - 20)], [Math.round(c.x), Math.round(c.y - 14)]] });
-          g.creepHits(p, [cr.damage(c, base * (0.4 + 0.2 * rk), t, p.der.crit, p.s.x, p.s.y, p.id, { el: 'shock', shock: 2, knock: 0 })]);
+          quietHits([cr.damage(c, base * (0.4 + 0.2 * rk), t, p.der.crit, p.s.x, p.s.y, p.id, { el: 'shock', shock: 2, knock: 0 })]);
         }
       }
     }
@@ -366,6 +368,7 @@ export class Skills {
     const list = skillsFor(p.prog.cls, p.prog.level);
     const s = CLASSES[p.prog.cls].skills[idx];
     if (!s || !list.includes(s)) return;
+    if (rank(p.prog, `cls_${s.key}`) < 1) return g.send(p, { t: 'toast', m: `Learn ${s.name} in the skill tree first (T).`, bad: true });
     p.skillCd ||= {};
     const t = now();
     if ((p.skillCd[s.key] || 0) > t + 80) return;
@@ -374,7 +377,7 @@ export class Skills {
     if ((p.mana || 0) < cost) return g.send(p, { t: 'toast', m: `Not enough mana (${s.name} needs ${cost}).`, bad: true, mana: 1 });
     p.mana -= cost;
     g.stats(p);
-    const rk = rank(p.prog, `cls_${s.key}`);
+    const rk = Math.max(0, rank(p.prog, `cls_${s.key}`) - 1); // rank 1 = learned; ranks 2–3 add power
     const cd = cooldownOf(p.prog.cls, s) * 1000 * (1 - 0.08 * rk);
     p.skillCd[s.key] = t + cd;
     g.send(p, { t: 'skillCd', k: s.key, cd });

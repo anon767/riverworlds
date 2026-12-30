@@ -3,6 +3,7 @@
 import { ELEMENTS, CHAMPS } from '/shared/spells.js';
 import { CREEPS } from '/shared/catalog.js';
 import { AURAS, auraRadius } from '/shared/tree.js';
+import { drawFlame } from './flames.js';
 
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -46,41 +47,66 @@ export class WorldFx {
   }
 
   // player rune skills
+  // Inferno: the ground itself burns: scorched glow, a field of flame tongues, a burning rim, embers and sparks
+  drawInferno(ctx, p, fade, t, dt, r) {
+    const R = p.r;
+    p.seeds ||= Array.from({ length: Math.round(R / 3.2) }, () => { const a = Math.random() * TAU, d = Math.sqrt(Math.random()) * R * 0.92; return { x: Math.cos(a) * d, y: Math.sin(a) * d * 0.6, s: Math.random() * 10, h: 0.6 + Math.random() * 0.8 }; });
+    // scorched, glowing ground
+    ctx.save(); ctx.translate(p.x, p.y); ctx.scale(1, 0.6);
+    const g = ctx.createRadialGradient(0, 0, R * 0.05, 0, 0, R);
+    g.addColorStop(0, `rgba(40,10,0,${0.35 * fade})`); g.addColorStop(0.7, `rgba(70,20,5,${0.3 * fade})`); g.addColorStop(1, 'rgba(70,20,5,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill();
+    ctx.globalCompositeOperation = 'lighter';
+    const heat = ctx.createRadialGradient(0, 0, R * 0.1, 0, 0, R);
+    heat.addColorStop(0, `rgba(255,170,60,${0.4 * fade})`); heat.addColorStop(0.75, `rgba(255,90,20,${(0.28 + 0.08 * Math.sin(t * 8)) * fade})`); heat.addColorStop(1, 'rgba(255,60,10,0)');
+    ctx.fillStyle = heat; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill();
+    // a burning rim
+    ctx.strokeStyle = `rgba(255,140,40,${0.6 * fade})`; ctx.lineWidth = 3; ctx.setLineDash([10, 6]); ctx.lineDashOffset = -t * 40;
+    ctx.beginPath(); ctx.arc(0, 0, R * 0.98, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    ctx.restore();
+    // pixel flames, back to front
+    ctx.save();
+    const seeds = [...p.seeds].sort((a, b) => a.y - b.y);
+    ctx.restore();
+    for (const s of seeds) drawFlame(ctx, 'fire', p.x + s.x, p.y + s.y + 2, t, s.s, (0.75 + 0.6 * s.h) * (0.5 + 0.5 * fade), Math.min(1, fade * 1.4));
+    // embers, sparks and the odd puff of smoke
+    for (let k = 0; k < Math.ceil(dt * 70 * fade); k++) {
+      const a = Math.random() * TAU, d = Math.sqrt(Math.random()) * R;
+      r.particles.push({ kind: 'spark', x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d * 0.6 - 4, vx: rand(-14, 14), vy: rand(-110, -50), life: rand(0.4, 0.9), max: 0.9, color: Math.random() < 0.4 ? '#fff0a0' : Math.random() < 0.5 ? '#ffb347' : '#ff6a2a' });
+    }
+    if (Math.random() < dt * 4 * fade) r.particles.push({ kind: 'smoke', x: p.x + rand(-R * 0.6, R * 0.6), y: p.y - 10, life: 2.5, max: 2.5, seed: Math.random() * 10 });
+  }
+
   // Holy Fire: a ring of flickering golden flames around the knight, embers rising
   drawHolyFire(ctx, pl, R, t, dt, r) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    // warm glow on the ground
+    // light for the night pass (picked up by lights() next frame)
+    (this.auraLightsNext ||= []).push({ x: pl.x, y: pl.y - 10, r: R + 40, c: '#ffb050', fire: true, seed: pl.id || 1 });
+    // warm glow and a slowly turning rune circle on the ground
     ctx.save(); ctx.translate(pl.x, pl.y); ctx.scale(1, 0.5);
-    const g = ctx.createRadialGradient(0, 0, R * 0.2, 0, 0, R * 1.05);
-    g.addColorStop(0, 'rgba(255,190,80,0.05)'); g.addColorStop(0.8, `rgba(255,140,40,${0.16 + 0.04 * Math.sin(t * 6)})`); g.addColorStop(1, 'rgba(255,120,30,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * 1.05, 0, TAU); ctx.fill();
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(0, 0, R * 0.15, 0, 0, R * 1.1);
+    g.addColorStop(0, 'rgba(255,200,90,0.06)'); g.addColorStop(0.8, `rgba(255,150,40,${0.2 + 0.05 * Math.sin(t * 6)})`); g.addColorStop(1, 'rgba(255,120,30,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * 1.1, 0, TAU); ctx.fill();
+    ctx.rotate(t * 0.35);
+    ctx.strokeStyle = 'rgba(255,215,120,0.45)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, R * 0.62, 0, TAU); ctx.stroke();
+    ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, R * 0.52, 0, TAU); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,230,150,0.6)';
+    for (let i = 0; i < 8; i++) { const a = i * TAU / 8; ctx.save(); ctx.rotate(a); ctx.translate(R * 0.57, 0); ctx.rotate(Math.PI / 4); ctx.fillRect(-2.5, -2.5, 5, 5); ctx.restore(); }
     ctx.restore();
-    // flame tongues standing on the ring (back half first so the front ones overlap)
-    const n = Math.max(12, Math.round(R / 5));
-    const tongue = (x, y, h, w, a) => {
-      const fg = ctx.createLinearGradient(0, y, 0, y - h);
-      fg.addColorStop(0, `rgba(255,120,30,${0.85 * a})`); fg.addColorStop(0.45, `rgba(255,200,70,${0.7 * a})`); fg.addColorStop(1, 'rgba(255,245,190,0)');
-      ctx.fillStyle = fg;
-      ctx.beginPath(); ctx.moveTo(x - w, y); ctx.quadraticCurveTo(x - w * 0.9, y - h * 0.55, x, y - h); ctx.quadraticCurveTo(x + w * 0.9, y - h * 0.55, x + w, y); ctx.closePath(); ctx.fill();
-    };
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * TAU + t * 0.4;
-      const x = pl.x + Math.cos(a) * R, y = pl.y + Math.sin(a) * R * 0.5;
-      const f = 0.6 + 0.4 * Math.sin(t * 11 + i * 1.7) * Math.sin(t * 7.3 + i * 0.9);
-      tongue(x, y, 9 + 9 * f, 3 + f * 1.5, 0.75 + 0.25 * f);
+    // pixel flames standing on the ring, back half first so the front ones overlap
+    const n = Math.max(14, Math.round(R / 4.5));
+    const ring = [];
+    for (let i = 0; i < n; i++) { const a = (i / n) * TAU + t * 0.35; ring.push({ x: pl.x + Math.cos(a) * R, y: pl.y + Math.sin(a) * R * 0.5, i }); }
+    ring.sort((a, b) => a.y - b.y);
+    for (const f of ring) {
+      const k = 0.85 + 0.3 * (0.5 + 0.5 * Math.sin(t * 3 + f.i * 1.9));
+      drawFlame(ctx, f.i % 3 === 0 ? 'fire' : 'holy', f.x, f.y + 2, t, f.i, k, 0.95);
     }
-    // a few small flames licking inside the ring
-    for (let i = 0; i < 5; i++) {
-      const a = t * 0.9 + i * 1.3, d = R * (0.35 + 0.25 * Math.sin(t * 0.7 + i));
-      const f = 0.5 + 0.5 * Math.sin(t * 9 + i * 2.1);
-      tongue(pl.x + Math.cos(a) * d, pl.y + Math.sin(a) * d * 0.5, 4 + 6 * f, 2, 0.5);
-    }
-    ctx.restore();
     // embers drifting up
-    if (Math.random() < dt * 24) {
+    if (Math.random() < dt * 26) {
       const a = Math.random() * TAU;
-      r.particles.push({ kind: 'spark', x: pl.x + Math.cos(a) * R, y: pl.y + Math.sin(a) * R * 0.5 - 6, vx: rand(-10, 10), vy: rand(-70, -35), life: rand(0.5, 0.9), max: 0.9, color: Math.random() < 0.5 ? '#ffb347' : '#fff0a0' });
+      r.particles.push({ kind: 'spark', x: pl.x + Math.cos(a) * R, y: pl.y + Math.sin(a) * R * 0.5 - 14, vx: rand(-10, 10), vy: rand(-80, -40), life: rand(0.5, 1), max: 1, color: Math.random() < 0.5 ? '#ffd96a' : '#fff0a8' });
     }
   }
 
@@ -179,6 +205,7 @@ export class WorldFx {
     const T = 32;
     for (const p of this.proj.values()) { if (PROJ[p.k]?.phys && !PROJ[p.k].glow) continue; const E = elc(PROJ[p.k]?.el) || RED; out.push({ x: p.x, y: p.y, r: 2.2 * T, c: E.color }); }
     for (const p of this.pools) out.push({ x: p.x, y: p.y, r: (p.r / T + 1.2) * T, c: p.E.color, fire: true, seed: p.x });
+    for (const l of this.auraLights || []) out.push(l);
     for (const c of this.casts.values()) out.push({ x: c.x, y: c.y - 20, r: 2.4 * T, c: (elc(c.el) || ELEMENTS.arcane).color });
     for (const h of this.tele.values()) if (h.col && h.col !== 'warn') out.push({ x: h.x, y: h.y, r: Math.min(5, (h.r || 60) / T + 0.6) * T, c: (elc(h.col) || RED).color, soft: true });
     for (const e of this.misc) {
@@ -205,6 +232,7 @@ export class WorldFx {
       if (p.rune === 'consecrate') { ctx.save(); ctx.translate(p.x, p.y); ctx.scale(1, 0.55); ctx.rotate(p.t); ctx.strokeStyle = rgba('#ffe680', 0.7); ctx.lineWidth = 2; ctx.beginPath(); for (let j = 0; j <= 5; j++) { const a = (j * 2 / 5) * TAU; ctx.lineTo(Math.cos(a) * p.r * 0.8, Math.sin(a) * p.r * 0.8); } ctx.stroke(); ctx.restore(); }
       if (p.t > p.dur) { this.pools.splice(i, 1); continue; }
       const fade = Math.min(1, p.t / 0.3, (p.dur - p.t) / 0.5);
+      if (p.rune === 'inferno') { this.drawInferno(ctx, p, fade, t0, dt, r); continue; }
       ctx.save(); ctx.translate(p.x, p.y); ctx.scale(1, 0.7);
       const g = ctx.createRadialGradient(0, 0, p.r * 0.1, 0, 0, p.r);
       g.addColorStop(0, rgba(p.E.light, 0.45 * fade)); g.addColorStop(0.6, rgba(p.E.color, 0.35 * fade)); g.addColorStop(1, rgba(p.E.color, 0));
@@ -233,6 +261,7 @@ export class WorldFx {
     }
 
     // passive auras on players
+    this.auraLights = this.auraLightsNext || []; this.auraLightsNext = [];
     for (const pl of scene.players || []) {
       if (!pl.auras?.length || pl.dead) continue;
       pl.auras.forEach(([k, rk], j) => {
