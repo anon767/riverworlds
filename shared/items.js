@@ -203,7 +203,7 @@ export function derive(level, attrs, eq, cls = null, buffs = {}) {
   const weapon = eq?.weapon;
   const speed = (weapon?.speed || 1) * (1 + Math.min(0.45, a.agi * 0.025)) * (1 + (P.speedPct || 0) / 100 + (buffs.speed || 0));
   // strength counts for more as you level (keeps the first levels from being one-hit kills)
-  const dmg = (swordDamage(level) + (g.dmg || 0) + a.str * (1 + level / 20)) * (1 + (g.dmgPct || 0) / 100) * (1 - (buffs.curse || 0));
+  const dmg = (swordDamage(level) + (g.dmg || 0) + a.str * (0.5 + level / 20)) * (1 + (g.dmgPct || 0) / 100) * (1 - (buffs.curse || 0));
   const maxHp = (maxHpFor(level) + a.vit * 9 + (g.hp || 0)) * (1 + (P.hpPct || 0) / 100);
   const def = (g.def || 0) + (P.def || 0);
   return {

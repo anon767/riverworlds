@@ -628,6 +628,7 @@ export class Game {
     const held = this.ui.pst && (this.ui.pst.root > 0 || this.ui.pst.freeze > 0);
     let b = this.ui.blocking() || this.dead || held ? 0 : this.input.buttons();
     if (b) { this.autoTarget = null; this.autoMove = null; } else if (this.input.touch && !this.ui.blocking() && !this.dead && !held && !this.build.on) b = this.autoButtons();
+    if (b && this.ui.pst?.chill > 0) b |= 32; // chilled: half speed (the server enforces this too)
     this.net.input(this.seq, b);
     this.prev = copyState(this.me, this.prev);
     const wasMoving = this.me.moving;

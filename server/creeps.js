@@ -132,7 +132,9 @@ export class Creeps {
     const elite = !def.worldBoss && !opts.minion && !def.noElite && (opts.elite || (!this.noRandomElite && Math.random() < (night ? 0.08 : 0.05)));
     const mod = elite ? CHAMPS[Math.floor(Math.random() * CHAMPS.length)] : null;
     // health grows a little faster than linearly so creatures keep up with gear and skill points
-    const mul = def.worldBoss ? 1 : 1 + (level - 1) * 0.4 + 0.006 * (level - 1) ** 2;
+    // early creatures get extra health (x2 at level 1, fading out by level 10) so new players can't one-shot everything
+    const early = 1 + Math.max(0, 10 - level) / 9;
+    const mul = def.worldBoss ? 1 : (1 + (level - 1) * 0.4 + 0.006 * (level - 1) ** 2) * early;
     const id = this.nextId++;
     const x = tx * TILE + TILE / 2, y = ty * TILE + TILE / 2;
     const c = {

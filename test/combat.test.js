@@ -774,3 +774,18 @@ test('rune forge: inscribe a super-rare elemental rune into a weapon at Ysolde',
   assert.equal(p.prog.sp, 1);
   app.stop();
 });
+
+test('chilled players walk at half speed; held players not at all', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Shiver', { account: true });
+  p.prog.q.done.push('m1', 'm2', 'm3'); p.prog.level = 6;
+  wild(p);
+  const walk = () => { const x0 = p.s.x; p.inputs = Array.from({ length: 10 }, (_, i) => ({ seq: i + 1, b: 2 })); for (let i = 0; i < 10; i++) g.step(); return p.s.x - x0; };
+  const normal = walk();
+  p.st = { chill: Date.now() + 5000 };
+  const slow = walk();
+  assert.ok(slow > 0 && slow < normal * 0.6, `${slow} vs ${normal}`);
+  p.st = { root: Date.now() + 5000 };
+  assert.equal(walk(), 0);
+  app.stop();
+});

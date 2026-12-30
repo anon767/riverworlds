@@ -6,8 +6,10 @@ import { TILE } from './catalog.js';
 export const TICK_RATE = 30;
 export const DT = 1 / TICK_RATE;
 
-export const BTN = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, SPRINT: 16 };
-export const BTN_MASK = 31;
+// SLOW = chilled: set by the client when it knows, enforced by the server from its own status
+export const BTN = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, SPRINT: 16, SLOW: 32 };
+export const BTN_MASK = 63;
+export const CHILL_MULT = 0.5;
 
 export const WALK_SPEED = 150; // px/s  (~4.7 tiles/s at 32px tiles)
 export const SPRINT_MULT = 1.6;
@@ -61,7 +63,7 @@ export function stepPlayer(s, buttons, solid) {
     // face the dominant direction (horizontal wins ties so side sprites show)
     if (dx < 0) s.face = 1; else if (dx > 0) s.face = 2; else if (dy < 0) s.face = 3; else s.face = 0;
   }
-  const speed = WALK_SPEED * (buttons & BTN.SPRINT ? SPRINT_MULT : 1) * DT;
+  const speed = WALK_SPEED * (buttons & BTN.SPRINT ? SPRINT_MULT : 1) * (buttons & BTN.SLOW ? CHILL_MULT : 1) * DT;
   const ignore = currentOverlaps(s.x, s.y, solid);
   const ox = s.x, oy = s.y;
   if (dx) {

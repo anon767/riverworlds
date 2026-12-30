@@ -76,8 +76,10 @@ export const itemsForSlot = (slot) => Object.entries(WARDROBE_ITEMS).filter(([, 
 // A look is plain data: { bt, skin, head, hair, hairColor, torso, torsoColor, legs, legsColor, feet, feetColor, weapon }
 export const DEFAULT_LOOK = {
   bt: 'male', skin: 'light', head: 'human', hair: 'messy', hairColor: 'chestnut',
-  torso: 'tshirt', torsoColor: 'blue', legs: 'pants', legsColor: 'brown', feet: 'boots', feetColor: 'brown', weapon: 'sword',
+  torso: 'longsleeve', torsoColor: 'tan', legs: 'pants', legsColor: 'brown', feet: 'shoes', feetColor: 'brown', weapon: 'sword',
 };
+// everyone starts in the same plain outfit: clothes come from the armour you find and buy
+export const STARTER_OUTFIT = { torso: 'longsleeve', torsoColor: 'tan', legs: 'pants', legsColor: 'brown', feet: 'shoes', feetColor: 'brown' };
 
 // Future hook: items can require a class or level, e.g. { requires: { class: 'knight', level: 10 } }.
 export function sanitizeLook(raw, ctx = {}) {

@@ -1,4 +1,4 @@
-import { TILE, DEFAULT_LOOK, sanitizeLook } from '/shared/catalog.js';
+import { TILE, DEFAULT_LOOK, sanitizeLook, STARTER_OUTFIT } from '/shared/catalog.js';
 import { loadSheets } from './sprites.js';
 import { setTerrainSheet } from './chunks.js';
 import { mountCreator } from './creator.js';
@@ -90,7 +90,8 @@ async function boot() {
 
   // ---------- login card ----------
   $('online-now').textContent = status.online ? `${status.online} wandering the world right now` : 'The river is quiet — be the first one here';
-  mountCreator($('creator'), look, (l) => { look = l; store.set('rw.look', JSON.stringify(l)); }, { classic: status.classic });
+  look = { ...look, ...STARTER_OUTFIT };
+  mountCreator($('creator'), look, (l) => { look = { ...l, ...STARTER_OUTFIT }; store.set('rw.look', JSON.stringify(look)); }, { classic: status.classic, outfit: false });
 
   let mode = 'guest';
   function setMode(m) {

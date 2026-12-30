@@ -1,7 +1,7 @@
 // Inventory, equipment, coins and loot. State lives in users.inv (JSON).
 import { BASES, SLOTS, makeItem, itemValue, randomBase, rollRarity, rng } from '../shared/items.js';
 import { CLASSES } from '../shared/classes.js';
-import { CREEPS } from '../shared/catalog.js';
+import { CREEPS, STARTER_OUTFIT } from '../shared/catalog.js';
 
 export const BAG_SIZE = 30;
 export const SELL_RATE = 0.4;
@@ -18,11 +18,12 @@ export function loadInv(user) {
 }
 
 // First-time outfit, taken from what the player picked in the creator.
-export function starterKit(look) {
+// The same plain set for everyone: a linen shirt, pants, shoes and a copper sword.
+export function starterKit() {
   const kit = [];
   for (const slot of ['torso', 'legs', 'feet']) {
-    const base = STYLE_TO_BASE[slot][look[slot]] || { torso: 'shirt', legs: 'pants', feet: 'shoes' }[slot];
-    kit.push(makeItem(base, { color: look[`${slot}Color`] || 'brown' }));
+    const base = STYLE_TO_BASE[slot][STARTER_OUTFIT[slot]];
+    kit.push(makeItem(base, { color: STARTER_OUTFIT[`${slot}Color`] }));
   }
   kit.push(makeItem('copper_sword'));
   return kit;

@@ -682,7 +682,7 @@ export class Game {
     if (!prog.kit) {
       // first visit: the outfit picked in the creator becomes your starter kit
       prog.kit = true;
-      for (const it of starterKit(look)) p.inv.eq[BASES[it.base].slot] = it;
+      for (const it of starterKit()) p.inv.eq[BASES[it.base].slot] = it;
       addItem(p.inv, makeItem('potion'));
     }
     this.recompute(p);
@@ -1277,7 +1277,12 @@ export class Game {
           p.lastSeq = inp.seq;
           p.lastB = inp.b;
           p.starved = 0;
-          if (!p.dead) stepPlayer(p.s, (p.st?.root > Date.now() || p.st?.freeze > Date.now()) ? 0 : inp.b, this.world.solid);
+          if (!p.dead) {
+            const tnow = Date.now();
+            const held = p.st?.root > tnow || p.st?.freeze > tnow;
+            const b = held ? 0 : (p.st?.chill > tnow ? inp.b | 32 : inp.b); // chilled: half speed
+            stepPlayer(p.s, b, this.world.solid);
+          }
         } else {
           // late packet: pause rather than guess (keeps prediction exact);
           // a silent client (hidden tab) just stands still
