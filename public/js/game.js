@@ -2,6 +2,7 @@ import { DT, TICK_RATE, stepPlayer, makeState, copyState } from '/shared/sim.js'
 import { TILE, CHUNK, OBJ_BY_ID, TERRAIN, DEFAULT_LOOK, CREEPS, occupiedOffsets, isWaterTerrain, terrainWalkable, T } from '/shared/catalog.js';
 import { CREEP_KIND_LIST } from './creepkinds.js';
 import { RPG } from './rpg.js';
+import { CLASSES, skillsFor } from '/shared/classes.js';
 import { RARITIES } from '/shared/items.js';
 import { ClientWorld } from './chunks.js';
 
@@ -30,9 +31,12 @@ export class Game {
     this.build = { on: false, sel: { layer: 'o', id: OBJ_BY_ID.find((o) => o && o.key === 'oak').id }, tool: 'paint', size: 1, stroke: new Set(), queue: [] };
     this.rustle = new Map();
     this.running = false;
-    this.fx = { floaters: [], orbs: [], bursts: [] };
+    this.fx = { floaters: [], orbs: [], bursts: [], skills: [] };
+    this.skillCd = {};
+    this.cls = null;
     this.npcs = [];
     this.rpg = new RPG(ui, (m) => net.send(m));
+    this.rpg.getLook = () => this.look;
     this.hitstop = 0;
     this.party = [];
   }
@@ -89,7 +93,7 @@ export class Game {
       }
       case 'roster': {
         const prev = this.roster;
-        this.roster = new Map(m.list.map(([id, name, look, guest, admin, level, party]) => [id, { id, name, look, guest: !!guest, admin: !!admin, level, party }]));
+        this.roster = new Map(m.list.map(([id, name, look, guest, admin, level, party, cls, title]) => [id, { id, name, look, guest: !!guest, admin: !!admin, level, party, cls, title }]));
         const me = this.roster.get(this.myId);
         if (me) this.look = me.look;
         this.ui.setRoster(this.roster, this.myId);
@@ -185,6 +189,7 @@ export class Game {
         break;
       case 'inv':
         this.rpg.setInv(m);
+        if (m.cls !== this.cls || m.level !== this.skillLevel) { this.cls = m.cls; this.skillLevel = m.level; this.ui.setSkills(m.cls, m.level); }
         break;
       case 'npcs': this.npcs = m.list; this.applyNpcMarks(); break;
       case 'quests':
@@ -194,8 +199,8 @@ export class Game {
         break;
       case 'dialog': {
         const n = this.npcs.find((x) => x.key === m.npc);
-        this.ui.dialog(m, n ? n.look : null, (id) => this.net.send({ t: 'qaccept', id }));
-        this.audio.play('chat');
+        const VOICES = { rowan: { base: 150, wobble: 0.6, type: 'triangle' }, fen: { base: 125, wobble: 1.4, type: 'sawtooth' }, ilsa: { base: 290, wobble: 0.8, type: 'square' }, moss: { base: 380, wobble: 1.3, type: 'triangle' }, bran: { base: 110, wobble: 0.5, type: 'square' } };
+        this.ui.dialog(m, n ? n.look : null, (id) => this.net.send({ t: 'qaccept', id }), (cls) => this.net.send({ t: 'chooseClass', cls }), VOICES[m.npc] || { base: 240, wobble: 1, type: 'square' });
         if (m.reward && !m.accept && m.lines.length === 1 && m.reward.xp != null) this.audio.play('bounty');
         break;
       }
@@ -211,7 +216,12 @@ export class Game {
         this.fx.bursts.push({ x: this.me.x, y: this.me.y - 30, t: 0, max: 1.2, gold: true });
         break;
       case 'needOrigin': setTimeout(() => this.rpg.openOrigin(), 600); break;
-      case 'shopOpen': this.rpg.openShop(m); break;
+      case 'shopOpen': {
+        this.rpg.openShop(m);
+        const v = m.rare ? { base: 200, wobble: 1.6, type: 'sawtooth' } : { base: 330, wobble: 1, type: 'triangle' };
+        [...'welcome dear'].forEach((ch, i) => { if (ch !== ' ' && i % 2 === 0) setTimeout(() => this.audio.babble(ch, v), i * 45); });
+        break;
+      }
       case 'coins':
         this.fx.floaters.push({ x: m.x + 10, y: m.y - 34, text: `+${m.n} 🪙`, color: '#ffd23f', size: 14, t: 0, max: 1.1, vy: -40 });
         this.audio.play('coin');
@@ -226,6 +236,26 @@ export class Game {
       case 'bought': this.audio.play('coin'); this.ui.toast(`Bought ${m.item.name} for ${m.price} 🪙`); break;
       case 'sold': this.audio.play('coin'); this.ui.toast(`Sold ${m.name} for ${m.coins} 🪙`); break;
       case 'used': this.audio.play(m.base === 'potion' ? 'bounty' : 'levelup'); break;
+      case 'skillCd': this.skillCd[m.k] = performance.now() + m.cd; break;
+      case 'fx': {
+        const e = { ...m, t: 0, me: m.id === this.myId };
+        this.fx.skills.push(e);
+        const v = this.visFor(m.id);
+        if (m.k === 'whirlwind') { v.spinT = 0; }
+        else if (m.k === 'quake') { v.slashT = 0; v.slashFace = 0; }
+        else if (m.k !== 'guard') { v.castT = 0; v.castFace = m.f; }
+        const near = Math.hypot(m.x - this.me.x, m.y - this.me.y) < 700;
+        if (near && m.k !== 'guard') this.audio.play(m.k);
+        if (m.k === 'fireball') this.boomAt = null;
+        break;
+      }
+      case 'classChosen': {
+        const c = CLASSES[m.cls];
+        this.ui.levelUp(`${c.icon} ${c.name}`, [`You walk the path of the ${c.name}.`, `Skill unlocked: ${c.skills[0].name} (key 1)`, `${c.gear} are now yours to wear.`]);
+        this.audio.play('class');
+        this.fx.bursts.push({ x: this.me.x, y: this.me.y - 30, t: 0, max: 1.4, gold: true });
+        break;
+      }
       case 'invite':
         this.ui.inviteToast(m.from, m.name);
         this.audio.play('chat');
@@ -301,7 +331,7 @@ export class Game {
     const { players, creeps } = this.sampleEntities(dt);
     const mev = this.visFor(this.myId);
     mev.walkT += dt;
-    players.push({ ...this.playerInfo(this.myId), x: mx, y: my, face: mev.slashT != null && mev.slashFace != null ? mev.slashFace : this.me.face, moving: this.me.moving && !this.dead, ...this.animOf(mev, dt), bubble: mev.bubble, emote: mev.emote, isMe: true, hp: this.st ? Math.round((this.st.hp / this.st.maxHp) * 100) : 100, dead: !!this.dead, party: false });
+    players.push({ ...this.playerInfo(this.myId), x: mx, y: my, ...(() => { const an = this.animOf(mev, dt); return { ...an, face: an.spinFace ?? (mev.slashT != null && mev.slashFace != null ? mev.slashFace : this.me.face) }; })(), moving: this.me.moving && !this.dead && mev.castT == null, bubble: mev.bubble, emote: mev.emote, isMe: true, hp: this.st ? Math.round((this.st.hp / this.st.maxHp) * 100) : 100, dead: !!this.dead, party: false });
     for (const v of this.vis.values()) {
       if (v.bubble) { v.bubble.age += dt; if (v.bubble.age > 7) v.bubble = null; }
       if (v.emote) { v.emote.age += dt; if (v.emote.age > 2.2) v.emote = null; }
@@ -324,16 +354,27 @@ export class Game {
     this.audio.listener(this.world, mx, my, day.night, this.me.moving);
     if (this.music) this.music.setRain(day.rain);
     this.ui.frame({ x: mx, y: my, day, rtt: this.net.rtt, world: this.world });
+    this.ui.tickSkills(this.skillCd);
     this.net.ping();
   }
 
   playerInfo(id) {
     const r = this.roster.get(id);
-    return { name: r ? r.name : '…', look: (r && r.look && r.look.bt) ? r.look : DEFAULT_LOOK, guest: r?.guest, admin: r?.admin };
+    return { id, name: r ? r.name : '…', look: (r && r.look && r.look.bt) ? r.look : DEFAULT_LOOK, guest: r?.guest, admin: r?.admin, cls: r?.cls, title: r?.title };
   }
 
   // current animation for a player's visual state
   animOf(v, dt) {
+    if (v.spinT != null) {
+      v.spinT += dt;
+      if (v.spinT < 0.45) return { anim: 'slash', animT: (v.spinT % 0.15) * 2, spinFace: [0, 1, 3, 2][Math.floor(v.spinT / 0.075) % 4] };
+      v.spinT = null;
+    }
+    if (v.castT != null) {
+      v.castT += dt;
+      if (v.castT < 0.5) return { anim: 'spellcast', animT: v.castT, spinFace: v.castFace };
+      v.castT = null;
+    }
     if (v.slashT != null) {
       v.slashT += dt;
       if (v.slashT < 0.45) return { anim: 'slash', animT: v.slashT };
@@ -356,6 +397,19 @@ export class Game {
     else if (q.next?.marker) out.push({ ...q.next.marker, main: true });
     for (const s of q.side) if (s.marker) out.push(s.marker);
     return out;
+  }
+
+  // class skills: aim at the cursor (or straight ahead)
+  useSkill(i, aimAtCursor = true) {
+    if (!this.cls || this.ui.blocking() || this.dead) return;
+    const s = CLASSES[this.cls].skills[i];
+    if (!s) return;
+    if (s.level > (this.st?.level || 1)) return this.ui.toast(`${s.name} unlocks at level ${s.level}.`, true);
+    if ((this.skillCd[s.key] || 0) > performance.now()) return;
+    let ax, ay;
+    if (aimAtCursor && this.input.mouse && this.input.mouse.inside !== false) { const w = this.r.screenToWorld(this.input.mouse.x, this.input.mouse.y); ax = w.x; ay = w.y; }
+    else { const d = [[0, 1], [-1, 0], [1, 0], [0, -1]][this.me.face]; ax = this.me.x + d[0] * 160; ay = this.me.y - 18 + d[1] * 160; }
+    this.net.send({ t: 'skill', i, x: Math.round(ax), y: Math.round(ay) });
   }
 
   slash(face = null) {
@@ -397,12 +451,12 @@ export class Game {
       v.walkT += dt;
       if (src[4] && Math.random() < dt * 3) this.rustleAt(x, y);
       if (v.flash) v.flash = Math.max(0, v.flash - dt);
-      players.push({ ...this.playerInfo(id), x, y, face: v.slashT != null && v.slashFace != null ? v.slashFace : src[3], moving: !!src[4], ...this.animOf(v, dt), bubble: v.bubble, emote: v.emote, isMe: false, hp: src[5], dead: !!src[6], flash: v.flash, party: this.party.includes(id) });
+      players.push({ ...this.playerInfo(id), x, y, ...(() => { const an = this.animOf(v, dt); return { ...an, face: an.spinFace ?? (v.slashT != null && v.slashFace != null ? v.slashFace : src[3]) }; })(), moving: !!src[4], bubble: v.bubble, emote: v.emote, isMe: false, hp: src[5], dead: !!src[6], flash: v.flash, party: this.party.includes(id) });
     }
     for (const [id, ca] of a.creeps || []) {
       const cb = b && b.creeps ? b.creeps.get(id) : null;
       const src = cb && t > 0.5 ? cb : ca;
-      creeps.push({ id, kind: CREEP_KIND_LIST[ca[1]], x: lerp(ca, cb, 2), y: lerp(ca, cb, 3), face: src[4], moving: !!src[5], hit: !!(src[6] & 1), windup: !!(src[6] & 2), elite: !!(src[6] & 4), angry: !!(src[6] & 8), level: src[7], hp: src[8] });
+      creeps.push({ id, kind: CREEP_KIND_LIST[ca[1]], x: lerp(ca, cb, 2), y: lerp(ca, cb, 3), face: src[4], moving: !!src[5], hit: !!(src[6] & 1), windup: !!(src[6] & 2), elite: !!(src[6] & 4), angry: !!(src[6] & 8), frozen: !!(src[6] & 16), level: src[7], hp: src[8] });
     }
     return { players, creeps };
   }

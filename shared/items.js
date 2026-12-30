@@ -1,6 +1,7 @@
 // Items, attributes and the origin questionnaire. Pure data + helpers shared by
 // server (authoritative) and client (tooltips, character sheet).
 import { maxHpFor, swordDamage } from './catalog.js';
+import { CLASSES } from './classes.js';
 
 // ---- attributes -------------------------------------------------------------
 export const ATTRS = {
@@ -20,8 +21,8 @@ export const RARITIES = [
 ];
 
 // Equipment slots. Clothing/weapon slots change how you look.
-export const SLOTS = ['weapon', 'torso', 'legs', 'feet', 'charm', 'ring', 'amulet'];
-export const SLOT_NAMES = { weapon: 'Weapon', torso: 'Top', legs: 'Bottoms', feet: 'Shoes', charm: 'Charm', ring: 'Ring', amulet: 'Amulet' };
+export const SLOTS = ['weapon', 'hat', 'torso', 'legs', 'feet', 'charm', 'ring', 'amulet'];
+export const SLOT_NAMES = { weapon: 'Weapon', hat: 'Head', torso: 'Top', legs: 'Bottoms', feet: 'Shoes', charm: 'Charm', ring: 'Ring', amulet: 'Amulet' };
 
 const CLOTH_COLORS = ['white', 'brown', 'leather', 'walnut', 'yellow', 'tan', 'orange', 'rose', 'maroon', 'red', 'pink', 'lavender', 'purple', 'blue', 'navy', 'teal', 'sky', 'forest', 'green', 'gray', 'black', 'charcoal'];
 
@@ -41,10 +42,20 @@ export const BASES = {
   tshirt: { slot: 'torso', name: 'T-shirt', ward: 'tshirt', cloth: true, def: 1, req: 1, value: 6, weight: 5 },
   cardigan: { slot: 'torso', name: 'Cardigan', ward: 'cardigan', cloth: true, def: 2, hp: 5, req: 2, value: 20, weight: 4 },
   vest: { slot: 'torso', name: 'Sleeveless Tunic', ward: 'sleeveless', cloth: true, def: 1, agi: 1, req: 2, value: 18, weight: 4 },
-  leather: { slot: 'torso', name: 'Leather Armour', ward: 'leather', def: 5, hp: 10, req: 4, value: 60, weight: 4 },
-  plate_bronze: { slot: 'torso', name: 'Bronze Plate', ward: 'plate', metal: 'bronze', def: 8, hp: 15, req: 7, value: 140, weight: 3 },
-  plate_iron: { slot: 'torso', name: 'Iron Plate', ward: 'plate', metal: 'iron', def: 12, hp: 25, req: 11, value: 300, weight: 2 },
-  plate_gold: { slot: 'torso', name: 'Golden Plate', ward: 'plate', metal: 'gold', def: 16, hp: 35, luk: 2, req: 16, value: 650, weight: 1 },
+  // class-exclusive gear (cls): only that class can equip it, and it only drops for them
+  plate_bronze: { slot: 'torso', name: 'Bronze Plate', ward: 'plate', metal: 'bronze', cls: 'knight', def: 9, hp: 20, req: 10, value: 160, weight: 3 },
+  plate_iron: { slot: 'torso', name: 'Iron Plate', ward: 'plate', metal: 'iron', cls: 'knight', def: 13, hp: 30, req: 14, value: 320, weight: 2 },
+  plate_gold: { slot: 'torso', name: 'Golden Plate', ward: 'plate', metal: 'gold', cls: 'knight', def: 18, hp: 40, luk: 2, req: 19, value: 650, weight: 1 },
+  helm_iron: { slot: 'hat', name: 'Iron Barbuta', ward: 'helm', metal: 'iron', cls: 'knight', def: 4, hp: 10, req: 10, value: 140, weight: 3 },
+  helm_gold: { slot: 'hat', name: 'Golden Barbuta', ward: 'helm', metal: 'gold', cls: 'knight', def: 7, hp: 20, vit: 1, req: 17, value: 480, weight: 1 },
+  leather: { slot: 'torso', name: 'Leather Armour', ward: 'leather', cls: 'ranger', def: 6, agi: 1, req: 10, value: 150, weight: 3 },
+  leather_shadow: { slot: 'torso', name: 'Shadow Leather', ward: 'leather', cls: 'ranger', def: 10, agi: 2, crit: 4, req: 16, value: 420, weight: 1.5 },
+  hood: { slot: 'hat', name: 'Ranger Hood', ward: 'hood', cloth: true, cls: 'ranger', def: 2, crit: 3, req: 10, value: 120, weight: 3 },
+  hood_hunter: { slot: 'hat', name: 'Hunter\u2019s Hood', ward: 'hood', cloth: true, cls: 'ranger', def: 4, crit: 6, agi: 1, req: 17, value: 420, weight: 1 },
+  robe: { slot: 'torso', name: 'Spellwoven Robe', ward: 'cardigan', cloth: true, cls: 'mage', def: 3, hp: 10, skill: 8, req: 10, value: 150, weight: 3 },
+  robe_star: { slot: 'torso', name: 'Starwoven Robe', ward: 'cardigan', cloth: true, cls: 'mage', def: 6, hp: 20, skill: 16, req: 16, value: 440, weight: 1.5 },
+  wizard_hat: { slot: 'hat', name: 'Wizard Hat', ward: 'wizard', cls: 'mage', skill: 10, req: 10, value: 140, weight: 3 },
+  archmage_hat: { slot: 'hat', name: 'Archmage Hat', ward: 'wizard', cls: 'mage', skill: 18, luk: 2, req: 18, value: 500, weight: 1 },
   // bottoms
   pants: { slot: 'legs', name: 'Pants', ward: 'pants', cloth: true, def: 1, req: 1, value: 5, weight: 6 },
   cuffed: { slot: 'legs', name: 'Cuffed Trousers', ward: 'cuffed', cloth: true, def: 2, req: 2, value: 15, weight: 4 },
@@ -72,8 +83,8 @@ export const BASES = {
 
 // Affixes added by rarity: [stat, base amount, name prefix]
 const AFFIXES = [['str', 1, 'Mighty'], ['agi', 1, 'Swift'], ['vit', 1, 'Sturdy'], ['luk', 1, 'Lucky'], ['crit', 2, 'Keen'], ['hp', 8, 'Hale'], ['xp', 4, 'Wise'], ['coin', 5, 'Gilded']];
-const STAT_KEYS = ['dmg', 'def', 'hp', 'str', 'agi', 'vit', 'luk', 'crit', 'xp', 'coin', 'dmgPct', 'regen'];
-export const STAT_NAMES = { dmg: 'Damage', def: 'Defence', hp: 'Max HP', str: 'Strength', agi: 'Agility', vit: 'Vitality', luk: 'Luck', crit: 'Crit %', xp: 'XP %', coin: 'Coins %', dmgPct: 'Damage %', regen: 'Regen %', speed: 'Swing speed' };
+const STAT_KEYS = ['dmg', 'def', 'hp', 'str', 'agi', 'vit', 'luk', 'crit', 'xp', 'coin', 'dmgPct', 'regen', 'skill'];
+export const STAT_NAMES = { dmg: 'Damage', def: 'Defence', hp: 'Max HP', str: 'Strength', agi: 'Agility', vit: 'Vitality', luk: 'Luck', crit: 'Crit %', xp: 'XP %', coin: 'Coins %', dmgPct: 'Damage %', regen: 'Regen %', skill: 'Skill dmg %', speed: 'Swing speed' };
 
 function rng(seed) {
   let s = seed >>> 0 || 1;
@@ -111,8 +122,8 @@ export function itemValue(it) {
 }
 
 // Weighted random base suitable for a level
-export function randomBase(level, rand = Math.random, filter = () => true) {
-  const list = Object.entries(BASES).filter(([k, b]) => b.req <= level + 2 && b.slot !== 'use' && filter(k, b));
+export function randomBase(level, rand = Math.random, filter = () => true, cls = null) {
+  const list = Object.entries(BASES).filter(([k, b]) => b.req <= level + 2 && b.slot !== 'use' && (!b.cls || b.cls === cls) && filter(k, b));
   const total = list.reduce((s, [, b]) => s + b.weight, 0);
   let r = rand() * total;
   for (const [k, b] of list) { r -= b.weight; if (r <= 0) return k; }
@@ -139,23 +150,26 @@ export function gearTotals(eq) {
   return t;
 }
 
-export function derive(level, attrs, eq) {
+export function derive(level, attrs, eq, cls = null, buffs = {}) {
   const g = gearTotals(eq);
+  const P = CLASSES[cls]?.passive || {};
   const a = {};
   for (const k of ATTR_KEYS) a[k] = (attrs?.[k] || 0) + (g[k] || 0);
   const weapon = eq?.weapon;
-  const speed = (weapon?.speed || 1) * (1 + Math.min(0.45, a.agi * 0.025));
+  const speed = (weapon?.speed || 1) * (1 + Math.min(0.45, a.agi * 0.025)) * (1 + (P.speedPct || 0) / 100 + (buffs.speed || 0));
   const dmg = (swordDamage(level) + (g.dmg || 0) + a.str * 2) * (1 + (g.dmgPct || 0) / 100);
-  const maxHp = maxHpFor(level) + a.vit * 9 + (g.hp || 0);
+  const maxHp = (maxHpFor(level) + a.vit * 9 + (g.hp || 0)) * (1 + (P.hpPct || 0) / 100);
+  const def = (g.def || 0) + (P.def || 0);
   return {
     attrs: a,
     damage: Math.round(dmg * 10) / 10,
     cooldown: Math.round(460 / speed), // ms between swings
     speed: Math.round(speed * 100) / 100,
     maxHp: Math.round(maxHp),
-    def: g.def || 0,
-    reduction: (g.def || 0) / ((g.def || 0) + 40), // fraction of damage blocked
-    crit: Math.min(0.6, 0.08 + a.agi * 0.008 + a.luk * 0.012 + (g.crit || 0) / 100),
+    def,
+    reduction: Math.min(0.85, def / (def + 40) + (buffs.guard || 0)), // fraction of damage blocked
+    crit: Math.min(0.9, 0.08 + a.agi * 0.008 + a.luk * 0.012 + (g.crit || 0) / 100 + (P.crit || 0) / 100 + (buffs.crit || 0)),
+    skillMult: 1 + ((g.skill || 0) + (P.skillPct || 0)) / 100,
     regen: 1 + a.vit * 0.06 + (g.regen || 0) / 100,
     xpBonus: (g.xp || 0) / 100,
     coinBonus: a.luk * 0.03 + (g.coin || 0) / 100,
@@ -220,3 +234,9 @@ export function originResult(answers) {
 }
 
 export { rng };
+
+// Best class-exclusive base for a slot at a level (quest rewards). Falls back to a generic item.
+export function classGear(cls, slot, level) {
+  const list = Object.entries(BASES).filter(([, b]) => b.cls && b.cls === cls && b.slot === slot && b.req <= level).sort((a, b) => b[1].req - a[1].req);
+  return list.length ? list[0][0] : slot === 'hat' ? 'golden_locket' : 'sapphire_ring';
+}

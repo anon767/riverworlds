@@ -68,6 +68,7 @@ export const SLOTS = {
   legs: { label: 'Bottoms', material: 'cloth' },
   feet: { label: 'Shoes', material: 'cloth' },
   weapon: { label: 'Weapon' },
+  hat: { label: 'Head' },
 };
 export const itemsForSlot = (slot) => Object.entries(WARDROBE_ITEMS).filter(([, it]) => it.slot === slot).map(([key, it]) => ({ key, ...it }));
 
@@ -84,7 +85,7 @@ export function sanitizeLook(raw, ctx = {}) {
   if (BODY_TYPES.includes(raw.bt)) L.bt = raw.bt;
   const pal = (m, v, d) => (typeof v === 'string' && PALETTES[m] && PALETTES[m].colors[v] ? v : d);
   L.skin = pal('body', raw.skin, L.skin);
-  for (const slot of ['head', 'hair', 'torso', 'legs', 'feet', 'weapon']) {
+  for (const slot of ['head', 'hair', 'hat', 'torso', 'legs', 'feet', 'weapon']) {
     const v = raw[slot];
     if (v === null && !SLOTS[slot].required) { L[slot] = null; continue; }
     const it = WARDROBE_ITEMS[v];
@@ -94,6 +95,7 @@ export function sanitizeLook(raw, ctx = {}) {
   const mat = (slot) => WARDROBE_ITEMS[L[slot]]?.material || 'cloth';
   L.torsoColor = pal(mat('torso'), raw.torsoColor, mat('torso') === 'metal' ? 'steel' : L.torsoColor);
   L.legsColor = pal(mat('legs'), raw.legsColor, L.legsColor);
+  if (L.hat) L.hatColor = pal(mat('hat'), raw.hatColor, mat('hat') === 'metal' ? 'iron' : 'forest');
   L.feetColor = pal(mat('feet'), raw.feetColor, L.feetColor);
   L.weaponMetal = pal('metal', raw.weaponMetal, 'steel');
   if (Number.isInteger(raw.classic) && raw.classic >= 0 && raw.classic < CLASSIC_AVATARS.length && ctx.classic) L.classic = raw.classic;

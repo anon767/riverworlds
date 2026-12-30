@@ -190,6 +190,7 @@ async function boot() {
     else if (code === 'KeyF') game.slash();
     else if (code === 'KeyC' || code === 'KeyI') game.rpg.openChar();
     else if (code === 'KeyR') game.rpg.usePotion();
+    else if ((code === 'Digit1' || code === 'Digit2' || code === 'Digit3') && game.cls && !e.altKey) game.useSkill(Number(code.slice(5)) - 1);
     else if (code === 'KeyQ' && game.build.on) game.pick();
     else if (code === 'KeyX' && game.build.on) game.setTool(game.build.tool === 'erase' ? 'paint' : 'erase');
     else if (code === 'KeyZ' && (e.ctrlKey || e.metaKey)) game.undo();
@@ -217,6 +218,8 @@ async function boot() {
   ui.music = music.level;
   ui.onUpgrade = (pass) => net && net.send({ t: 'upgrade', pass });
   ui.onInvite = (id) => net && net.send({ t: 'invite', id });
+  ui.onSkill = (i, aim) => game && game.useSkill(i, aim);
+  ui.onBlip = (ch, voice) => audio.babble(ch, voice);
   ui.onQuestClick = () => { const q = game && game.quests; if (q) ui.toast(q.main ? `${q.main.title}: ${q.main.text}` : q.next ? `Next: ${q.next.title} (${q.next.giver})` : 'All chapters done!'); };
   ui.onAccept = (id) => net && net.send({ t: 'accept', id });
   ui.onLeaveParty = () => net && net.send({ t: 'leaveParty' });

@@ -100,6 +100,7 @@ const ANIM = {
   idle: { frames: 2, size: 64 },
   slash: { frames: 6, size: 64 },
   hurt: { frames: 6, size: 64 },
+  spellcast: { frames: 7, size: 64 },
 };
 const FACE_ROW = [2, 1, 3, 0]; // our face (down,left,right,up) → LPC row (up,left,down,right)
 const imgCache = new Map();
@@ -166,6 +167,7 @@ async function composeLook(look) {
   add('torso', look.torso, look.torsoColor);
   add('head', look.head);
   add('hair', look.hair, look.hairColor);
+  add('hat', look.hat, look.hatColor);
   parts.sort((a, b) => a.it.z - b.it.z);
   const weapon = look.weapon && WARDROBE_ITEMS[look.weapon];
   const out = {};
@@ -181,7 +183,7 @@ async function composeLook(look) {
     const g = c.getContext('2d');
     const off = big ? 32 : 0;
     let wbg = null, wfg = null;
-    if (weapon) {
+    if (weapon && anim !== 'spellcast') {
       const wpath = `/assets/lpc/${weapon.paths[bt] || weapon.paths.male}`;
       const metal = look.weaponMetal || 'steel';
       [wbg, wfg] = await Promise.all([layerImage(`${wpath}${anim}_bg_${metal}.png`), layerImage(`${wpath}${anim}_fg_${metal}.png`)]);
@@ -228,26 +230,26 @@ function drawClassic(ctx, img, x, y, st) {
 }
 
 // ---- creeps ---------------------------------------------------------------
-export function drawCreep(ctx, kind, x, y, face, moving, t, hit, elite = false, windup = false, angry = false) {
+export function drawCreep(ctx, kind, x, y, face, moving, t, hit, elite = false, windup = false, angry = false, frozen = false) {
   const def = CREEPS[kind];
   if (def && def.humanoid) {
     ctx.fillStyle = 'rgba(20,20,30,0.25)';
     ctx.beginPath(); ctx.ellipse(x, y, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.filter = hit ? 'brightness(2.4)' : elite ? 'sepia(1) saturate(3.5) hue-rotate(-5deg) brightness(1.15)' : 'none';
+    ctx.filter = hit ? 'brightness(2.4)' : frozen ? 'grayscale(1) sepia(1) hue-rotate(160deg) saturate(3) brightness(1.2)' : elite ? 'sepia(1) saturate(3.5) hue-rotate(-5deg) brightness(1.15)' : 'none';
     drawCharacter(ctx, def.humanoid, x, y, { anim: windup ? 'slash' : null, t: windup ? (t % 0.45) : t, face, moving });
     ctx.filter = 'none';
     return;
   }
   const img = sheets.creeps[kind];
   if (!def || !img) return;
-  const frame = moving || def.fly ? Math.floor(t * 8) % def.frames : 1;
+  const frame = frozen ? 1 : moving || def.fly ? Math.floor(t * 8) % def.frames : 1;
   const row = def.dormantRow ? (angry || windup ? 1 + (FACE_ROW[face] % 3) : 0) : FACE_ROW[face];
   const lift = def.fly ? 14 + Math.sin(t * 3) * 3 : def.hop && moving ? Math.abs(Math.sin(t * 6)) * 6 : 0;
   ctx.fillStyle = 'rgba(20,20,30,0.25)';
   ctx.beginPath(); ctx.ellipse(x, y, def.fw * 0.3, 4, 0, 0, Math.PI * 2); ctx.fill();
   const sc = elite ? 1.3 : 1;
   const shake = windup ? (Math.random() - 0.5) * 3 : 0;
-  ctx.filter = hit ? 'brightness(2.4)' : windup ? 'brightness(1.3) saturate(1.6) hue-rotate(-20deg)' : elite ? 'sepia(1) saturate(3.5) hue-rotate(-5deg) brightness(1.15)' : 'none';
+  ctx.filter = hit ? 'brightness(2.4)' : frozen ? 'grayscale(1) sepia(1) hue-rotate(160deg) saturate(3) brightness(1.2)' : windup ? 'brightness(1.3) saturate(1.6) hue-rotate(-20deg)' : elite ? 'sepia(1) saturate(3.5) hue-rotate(-5deg) brightness(1.15)' : 'none';
   const w = def.fw * sc, h = def.fh * sc;
   ctx.drawImage(img, frame * def.fw, row * def.fh, def.fw, def.fh, Math.round(x - w / 2 + shake), Math.round(y - h + 4 - lift), w, h);
   ctx.filter = 'none';

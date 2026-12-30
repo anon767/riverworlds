@@ -288,3 +288,71 @@ test('main story is a complete chain from level 1 to the cap', async () => {
   assert.equal(MAIN.at(-1).steps[0].n, 30, 'finale at max level');
   assert.ok(Object.keys(ALL_QUESTS).length > MAIN.length, 'side quests exist');
 });
+
+test('classes: pick at a trainer, skills hit creeps, class gear is exclusive', async () => {
+  const { BASES, makeItem } = await import('../shared/items.js');
+  const { app, g, join, wild } = harness();
+  const p = join('Classy', { account: true });
+  const conn = { ws: p.ws, player: p };
+  p.prog.q.done.push('m1', 'm2', 'm3');
+  // too low: nothing happens
+  const bran = g.quests.npcPos.bran;
+  p.s.x = bran.x; p.s.y = bran.y + 20;
+  g.onMessage(conn, { t: 'chooseClass', cls: 'knight' });
+  assert.equal(p.prog.cls, undefined);
+  p.prog.level = 10; g.recompute(p);
+  g.onMessage(conn, { t: 'talk', npc: 'bran' });
+  assert.equal(p.msgs.filter((m) => m.t === 'dialog').pop().classOffer, 'knight');
+  // plate is knight-only
+  const plate = makeItem('plate_bronze', { ilvl: 10 });
+  p.inv.bag.push(plate);
+  g.onMessage(conn, { t: 'equip', uid: plate.uid });
+  assert.ok(!p.inv.eq.torso || p.inv.eq.torso.uid !== plate.uid);
+  const hpBefore = p.der.maxHp;
+  g.onMessage(conn, { t: 'chooseClass', cls: 'knight' });
+  assert.equal(p.prog.cls, 'knight');
+  assert.ok(p.der.maxHp > hpBefore, 'knight passive raises max HP');
+  g.onMessage(conn, { t: 'equip', uid: plate.uid });
+  assert.equal(p.inv.eq.torso.uid, plate.uid);
+  assert.equal(p.look.torso, 'plate');
+  // whirlwind hits creeps all around
+  wild(p);
+  const ids = [];
+  for (const [dx, dy] of [[30, 0], [-30, 0], [0, 30], [0, -24]]) {
+    const c = g.creeps.spawn('slime', 0, 0, false);
+    c.x = p.s.x + dx; c.y = p.s.y + dy; c.hp = c.maxHp = 1000; c.elite = false;
+    ids.push(c.id);
+  }
+  g.onMessage(conn, { t: 'skill', i: 0, x: p.s.x, y: p.s.y });
+  for (const id of ids) assert.ok(g.creeps.list.get(id).hp < 1000, 'whirlwind hit every side');
+  // cooldown blocks immediate reuse
+  const hp0 = g.creeps.list.get(ids[0]).hp;
+  g.onMessage(conn, { t: 'skill', i: 0, x: p.s.x, y: p.s.y });
+  assert.equal(g.creeps.list.get(ids[0]).hp, hp0);
+  // skill 2 not unlocked until 15
+  g.onMessage(conn, { t: 'skill', i: 1, x: p.s.x, y: p.s.y });
+  assert.ok(!p.guardUntil);
+  // knights never find mage hats
+  assert.ok(!Object.entries(BASES).some(([k, b]) => b.cls === 'mage' && g.stockFor(p, false).some((e) => e.item.base === k)));
+  app.stop();
+});
+
+test('mage: fireball lands after its flight time and frost nova freezes', async () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Wizzy', { account: true });
+  const conn = { ws: p.ws, player: p };
+  p.prog.level = 15; p.prog.cls = 'mage'; g.recompute(p);
+  wild(p);
+  const c = g.creeps.spawn('bee', 0, 0, false);
+  c.x = p.s.x + 150; c.y = p.s.y; c.hp = c.maxHp = 1000; c.elite = false;
+  g.onMessage(conn, { t: 'skill', i: 0, x: c.x, y: c.y - 10 });
+  assert.equal(c.hp, 1000, 'not yet');
+  await new Promise((r) => setTimeout(r, 400));
+  g.skills.step();
+  assert.ok(c.hp < 1000, 'fireball exploded');
+  const d = g.creeps.spawn('slime', 0, 0, false);
+  d.x = p.s.x + 40; d.y = p.s.y; d.hp = d.maxHp = 1000; d.elite = false;
+  g.onMessage(conn, { t: 'skill', i: 1, x: p.s.x, y: p.s.y });
+  assert.ok(d.frozenUntil > Date.now(), 'frozen');
+  app.stop();
+});

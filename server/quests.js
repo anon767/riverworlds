@@ -2,7 +2,8 @@
 // enforces the "build a home" gate and works out map markers.
 import { MAIN, SIDE, ALL_QUESTS, QUEST_NPCS, QUEST_ITEMS } from '../shared/quests.js';
 import { CHUNK, TILE } from '../shared/catalog.js';
-import { makeItem } from '../shared/items.js';
+import { makeItem, classGear } from '../shared/items.js';
+import { CLASSES, CLASS_LEVEL } from '../shared/classes.js';
 
 const MAX_SIDE = 3;
 
@@ -48,6 +49,14 @@ export class Quests {
   // ---- talking to NPCs -------------------------------------------------------
   // returns a dialog { npc, title, lines, accept?, complete?, reward? }
   talk(p, npc, game) {
+    const d = this.talkInner(p, npc, game);
+    // trainers also offer their class once you're ready
+    const cls = Object.keys(CLASSES).find((k) => CLASSES[k].trainer === npc);
+    if (cls && !p.prog.cls && p.prog.level >= CLASS_LEVEL) d.classOffer = cls;
+    return d;
+  }
+
+  talkInner(p, npc, game) {
     const q = this.state(p);
     const name = QUEST_NPCS[npc]?.name;
     // turning in / talk steps first
@@ -72,7 +81,7 @@ export class Quests {
       return { npc, name, title: next.title, lines: [`Come back when you are level ${next.level}. There is more to the story.`] };
     }
     // offer side quests
-    const side = SIDE.find((s) => s.giver === npc && p.prog.level >= s.level && !q.side.some((x) => x.id === s.id) && (s.repeat || !q.done.includes(s.id)));
+    const side = SIDE.find((s) => s.giver === npc && p.prog.level >= s.level && (!s.cls || s.cls === p.prog.cls) && !q.side.some((x) => x.id === s.id) && (s.repeat || !q.done.includes(s.id)));
     if (side && q.side.length < MAX_SIDE) return { npc, name, title: side.title, lines: side.intro, accept: side.id, reward: this.scaledReward(p, side), side: true };
     // otherwise small talk
     const active = q.main && ALL_QUESTS[q.main.id];
@@ -109,6 +118,7 @@ export class Quests {
     for (const s of def.steps) if (s.t === 'collect') q.items[s.item] = Math.max(0, (q.items[s.item] || 0) - s.n);
     const r = this.scaledReward(p, def);
     if (r.coins) p.inv.coins += r.coins;
+    if (r.item?.classGear) r.item = { ...r.item, base: classGear(p.prog.cls, r.item.classGear, p.prog.level) };
     if (r.item) game.giveItem(p, makeItem(r.item.base, { rarity: r.item.rarity || 0, ilvl: Math.max(p.prog.level, 1) }), 'a quest reward');
     if (r.title) { p.prog.title = r.title; game.rosterDirty = true; }
     game.send(p, { t: 'questDone', title: def.title, chapter: def.chapter || 0, reward: r });
@@ -215,12 +225,17 @@ export class Quests {
     const npcMarks = {};
     for (const a of this.activeList(p)) { const s = ALL_QUESTS[a.id].steps[a.step]; if (s && s.t === 'talk') npcMarks[s.npc] = '?'; }
     if (!q.main && next && p.prog.level >= next.level && !npcMarks[next.giver]) npcMarks[next.giver] = '!';
+    for (const [k, c] of Object.entries(CLASSES)) {
+      if (npcMarks[c.trainer]) continue;
+      if (!p.prog.cls && p.prog.level >= CLASS_LEVEL) npcMarks[c.trainer] = '!';
+      else if (p.prog.cls === k && q.side.length < MAX_SIDE && SIDE.some((s) => s.cls === k && p.prog.level >= s.level && !q.done.includes(s.id) && !q.side.some((x) => x.id === s.id))) npcMarks[c.trainer] = '!';
+    }
     const nextMarker = !q.main && next ? { x: this.npcPos[next.giver].x / TILE, y: this.npcPos[next.giver].y / TILE, label: QUEST_NPCS[next.giver].name } : null;
     return {
       main: q.main ? fmt(q.main) : null,
       side: q.side.map(fmt),
       next: !q.main && next ? { title: next.title, giver: QUEST_NPCS[next.giver].name, level: next.level, marker: p.prog.level >= next.level ? nextMarker : null } : null,
-      npcMarks, gate: this.gateLevel(p), banked: p.prog.banked || 0, chapter: next?.chapter || 9, done: q.done.length,
+      npcMarks, cls: p.prog.cls || null, classReady: !p.prog.cls && p.prog.level >= CLASS_LEVEL, gate: this.gateLevel(p), banked: p.prog.banked || 0, chapter: next?.chapter || 9, done: q.done.length,
     };
   }
 

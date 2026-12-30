@@ -1,5 +1,6 @@
 // Inventory, equipment, coins and loot. State lives in users.inv (JSON).
 import { BASES, SLOTS, makeItem, itemValue, randomBase, rollRarity, rng } from '../shared/items.js';
+import { CLASSES } from '../shared/classes.js';
 import { CREEPS } from '../shared/catalog.js';
 
 export const BAG_SIZE = 30;
@@ -42,12 +43,13 @@ export function takeFromBag(inv, uid) {
   return i < 0 ? null : inv.bag.splice(i, 1)[0];
 }
 
-export function equip(inv, uid, level) {
+export function equip(inv, uid, level, cls = null) {
   const it = inv.bag.find((x) => x.uid === uid);
   if (!it) return 'Item not found.';
   const slot = BASES[it.base].slot;
   if (!SLOTS.includes(slot)) return 'That can’t be equipped.';
   if (it.req > level) return `Requires level ${it.req}.`;
+  if (BASES[it.base].cls && BASES[it.base].cls !== cls) return `Only ${CLASSES[BASES[it.base].cls].name}s can wear that.`;
   takeFromBag(inv, uid);
   const prev = inv.eq[slot];
   inv.eq[slot] = it;
@@ -69,7 +71,7 @@ export const sellPrice = (it) => Math.max(1, Math.round(itemValue(it) * SELL_RAT
 // What equipment looks like on the character
 export function lookFromGear(base, eq) {
   const L = { ...base };
-  for (const slot of ['torso', 'legs', 'feet']) {
+  for (const slot of ['hat', 'torso', 'legs', 'feet']) {
     const it = eq[slot];
     L[slot] = it ? BASES[it.base].ward : null;
     if (it) L[`${slot}Color`] = it.color || BASES[it.base].metal || L[`${slot}Color`];
@@ -81,26 +83,26 @@ export function lookFromGear(base, eq) {
 }
 
 // Loot from a defeated creep: coins always, sometimes an item.
-export function rollLoot(creep, der, rand = Math.random) {
+export function rollLoot(creep, der, cls = null, rand = Math.random) {
   const coins = Math.round((3 + creep.level * 2 + rand() * creep.level * 2) * (creep.elite ? 5 : 1) * (1 + der.coinBonus));
   const boss = CREEPS[creep.kind]?.boss;
   const chance = (creep.elite || boss ? 1 : 0.08) + der.lootBonus;
   let item = null;
   if (rand() < chance) {
     const rarity = Math.max(boss ? 2 : creep.elite ? 1 : 0, rollRarity(rand, creep.elite || boss ? 0.5 : 0));
-    const base = rand() < 0.12 ? 'potion' : randomBase(creep.level, rand);
+    const base = rand() < 0.12 ? 'potion' : randomBase(creep.level, rand, undefined, cls);
     item = makeItem(base, { rarity: BASES[base].stack ? 0 : rarity, ilvl: creep.level, rand });
   }
   return { coins, item };
 }
 
 // Personal, time-rotating shop stock: deterministic per player + window.
-export function shopStock(playerId, level, window, { rare = false, count = 6 } = {}) {
+export function shopStock(playerId, level, window, { rare = false, count = 6, cls = null } = {}) {
   const r = rng((playerId * 7919 + window * 104729) >>> 0);
   const out = [];
   if (!rare) { out.push(makeItem('potion', { uid: `p${window}`, rand: r })); out.push(makeItem('tonic', { uid: `t${window}`, rand: r })); }
   for (let i = 0; i < count; i++) {
-    const base = randomBase(level + (rare ? 3 : 0), r);
+    const base = randomBase(level + (rare ? 3 : 0), r, undefined, cls);
     const rarity = rare ? 2 + (r() < 0.3 ? 1 : 0) + (r() < 0.06 ? 1 : 0) : (r() < 0.25 ? 1 : 0);
     out.push(makeItem(base, { rarity, ilvl: Math.max(1, level + (rare ? 2 : 0)), rand: r, uid: `s${window}-${i}` }));
   }

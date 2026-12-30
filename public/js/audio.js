@@ -74,9 +74,9 @@ export class Audio {
     o.stop(t + dur + 0.05);
   }
 
-  hiss(dur, freq, vol, type = 'bandpass', q = 1) {
+  hiss(dur, freq, vol, type = 'bandpass', q = 1, delay = 0) {
     const c = this.ctx;
-    const t = c.currentTime;
+    const t = c.currentTime + delay;
     const s = c.createBufferSource();
     s.buffer = this.noise;
     const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
@@ -85,6 +85,27 @@ export class Audio {
     s.connect(f).connect(g).connect(this.master);
     s.start(t, Math.random());
     s.stop(t + dur + 0.05);
+  }
+
+  // Cute gibberish voice: one short vowel-ish blip per syllable.
+  // voice = { base (Hz), wobble, type }
+  babble(ch, voice) {
+    if (!this.ctx || this.volume <= 0) return;
+    const c = this.ctx, t = c.currentTime;
+    const code = ch.toLowerCase().charCodeAt(0);
+    const vowel = 'aeiou'.includes(ch.toLowerCase());
+    const f = voice.base * (1 + (((code * 7) % 11) - 5) * 0.035 * voice.wobble) * (vowel ? 1.12 : 1);
+    const o = c.createOscillator();
+    o.type = voice.type || 'square';
+    o.frequency.setValueAtTime(f * 1.25, t);
+    o.frequency.exponentialRampToValueAtTime(f, t + 0.03);
+    o.frequency.exponentialRampToValueAtTime(f * (vowel ? 1.1 : 0.85), t + 0.07);
+    // a bandpass "mouth" makes it sound more like a voice than a beep
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * (vowel ? 3 : 2.2); bp.Q.value = 1.4;
+    const g = c.createGain();
+    this.env(g, t, 0.004, 0.075, 0.09);
+    o.connect(bp).connect(g).connect(this.master);
+    o.start(t); o.stop(t + 0.1);
   }
 
   play(name, pitch = 1) {
@@ -100,6 +121,17 @@ export class Audio {
       case 'crit': this.hiss(0.12, 2600, 0.3, 'bandpass', 1); this.tone('square', 660, 180, 0.15, 0.14); this.tone('triangle', 1320, 990, 0.12, 0.08, 0.03); break;
       case 'poof': this.hiss(0.25, 900, 0.22, 'lowpass'); [784, 988, 1175].forEach((f, i) => this.tone('triangle', f, f, 0.09, 0.07, i * 0.04)); break;
       case 'combo': { const b = 440 * Math.pow(2, Math.min(pitch, 8) / 12); [b, b * 1.25, b * 1.5].forEach((f, i) => this.tone('square', f, f, 0.07, 0.06, i * 0.05)); break; }
+      case 'whirlwind': this.hiss(0.35, 1400, 0.16); this.tone('sawtooth', 220, 660, 0.3, 0.06); break;
+      case 'quake': this.tone('sine', 90, 40, 0.6, 0.4); this.hiss(0.5, 300, 0.3, 'lowpass'); break;
+      case 'rally': [392, 523, 659, 784].forEach((f, i) => this.tone('square', f, f, 0.18, 0.07, i * 0.06)); break;
+      case 'volley': for (let i = 0; i < 5; i++) this.hiss(0.06, 3000, 0.08, 'highpass', 1, i * 0.025); break;
+      case 'mark': this.tone('triangle', 880, 1760, 0.25, 0.1); this.tone('triangle', 1320, 2640, 0.2, 0.06, 0.08); break;
+      case 'rain': for (let i = 0; i < 8; i++) this.hiss(0.05, 2600, 0.06, 'highpass', 1, 0.25 + i * 0.12); break;
+      case 'fireball': this.hiss(0.3, 900, 0.14, 'lowpass'); this.tone('sawtooth', 300, 120, 0.3, 0.06); break;
+      case 'boom': this.tone('sine', 120, 35, 0.5, 0.35); this.hiss(0.45, 700, 0.3, 'lowpass'); break;
+      case 'nova': this.tone('sine', 1760, 880, 0.4, 0.1); this.hiss(0.3, 4000, 0.1, 'highpass'); break;
+      case 'meteor': this.tone('sawtooth', 900, 120, 0.9, 0.07); break;
+      case 'class': [392, 494, 587, 784, 988, 1175].forEach((f, i) => this.tone('triangle', f, f, 0.3, 0.12, i * 0.09)); break;
       case 'levelup': [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone('triangle', f, f * 1.01, 0.22, 0.14, i * 0.08)); this.tone('sine', 1568, 2093, 0.5, 0.06, 0.4); break;
       case 'bounty': [659, 784, 988, 1318].forEach((f, i) => this.tone('square', f, f, 0.12, 0.08, i * 0.07)); break;
       case 'hurt': this.tone('sawtooth', 300, 120, 0.18, 0.12); this.hiss(0.1, 500, 0.15, 'lowpass'); break;

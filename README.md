@@ -21,12 +21,17 @@ No download. Play as a guest, or make an account to keep your name and claim lan
 - **Layered characters.**
   - **Creator:** pick body type, skin tone, hairstyle and colour, top, bottoms and shoes with colours, and a weapon.
   - **Animations:** full 4-direction walk, idle and hurt animations, and a sword swing (`F`) that everyone nearby sees.
-- **Creeps:** slimes, bees, bats, snakes and ghosts. They spawn by habitat and time of day (bees by day, bats and ghosts at night), wander or flutter around, and get knocked back by your sword. They're defined as data, ready for real combat.
 - **Accounts and guests.**
   - **Guests:** explore, chat and build in the wilderness.
   - **Accounts:** keep their name, can claim up to 4 plots (16×16 tiles) that only they can edit, and can place named **waystones** for fast travel.
   - **Upgrading:** guests can turn into an account in-game and keep everything.
-- **Social:** chat appears as speech bubbles above heads, plus emotes (keys `1`–`8`), a player list and a minimap.
+- **Combat & progression:** creeps (slimes, bees, bats, snakes, ghosts, worms, eyeballs, man-eater flowers, skeletons and the Pumpkin King boss) that get tougher the further you go from Riverhub. Levels to 30, combos, daily bounties, login streaks, attributes, and a Mount & Blade-style origin questionnaire.
+- **Loot & money:** coins, a 30-slot bag, gear with rarities and affixes (weapons, tops, bottoms, shoes, hats, charms, rings, amulets) that changes how you look, Marta's rotating shop and a wandering merchant.
+- **Story & quests:** *The Drowned Bell*, an eight-chapter main story from level 1 to 30 told by five quest givers, with side quests, quest items, map markers and a quest tracker. NPCs babble in their own voices.
+- **Tutorial:** building unlocks at level 3. At level 3 your XP is stored until Elder Rowan's quest is done: claim a plot and build something on it.
+- **Classes at level 10:** Knight, Ranger or Mage, chosen at their trainer. Each has a passive, three skills (keys `1`–`3`, aimed at the cursor) with their own effects, class quests and class-only gear.
+- **Parties & PvP:** invite friends (bonus XP for playing together, invite links pay a referral bonus), and duels outside safe zones from level 5.
+- **Social:** chat appears as speech bubbles above heads, plus emotes (keys `4`–`8`, or `1`–`8` before you pick a class), a player list and a minimap.
 - **Atmosphere:**
   - **Day and night:** a 24-minute day/night cycle with torch and campfire light, lit windows and fireflies.
   - **Weather:** rain showers in the afternoon and before dawn, the same for everyone.
@@ -38,11 +43,13 @@ No download. Play as a guest, or make an account to keep your name and claim lan
 | | |
 |---|---|
 | `WASD` / arrows | walk (`Shift` to run) |
-| `F` | swing your sword |
+| `F` / click | swing your sword |
+| `1` `2` `3` | class skills (emotes until you have a class; `Alt`+number for emotes) |
+| `C` / `I` | character sheet & bag |
+| `R` | drink a potion |
 | `B` | build mode: click/drag to place, right-click to remove, `Q`/Alt-click to pick, `[` `]` brush, `Ctrl+Z` undo |
-| `E` | use a waystone (signs open when you stand next to them) |
+| `E` | talk to NPCs, trade, use a waystone |
 | `Enter` | chat (`/help` for commands) |
-| `1`–`8` | emotes |
 | wheel / `+` `-` | zoom |
 | `M` | music on/off |
 | `Esc` | menu: change your look, volume, account |

@@ -300,3 +300,29 @@ body.has-guest-cta #guest-cta { top: calc(max(12px, env(safe-area-inset-top)) + 
 .dialog .rew { background: #f3e5c8; border-radius: 8px; padding: 6px 10px; font-weight: 800; font-size: 13px; }
 .qdone { left: 50%; top: 30%; transform: translateX(-50%); }
 @media (max-width: 700px), (max-height: 520px) { #quest { width: 180px; top: 150px; } #bounties { display: none; } }
+
+/* ---- classes & skills ---- */
+#skillbar { left: 50%; transform: translateX(-50%); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 40px); display: flex; gap: 8px; pointer-events: auto; }
+#skillbar .skill { position: relative; width: 58px; height: 58px; border: 3px solid var(--outline); border-radius: 12px; background: radial-gradient(circle at 50% 35%, #fffaf0, var(--c)); box-shadow: 0 4px 0 rgba(62,39,49,.55); padding: 0; cursor: pointer; overflow: hidden; }
+#skillbar .skill .ico { font-size: 28px; line-height: 52px; filter: drop-shadow(0 2px 0 rgba(0,0,0,.25)); }
+#skillbar .skill kbd { position: absolute; left: 3px; top: 2px; font-size: 10px; padding: 0 4px; }
+#skillbar .skill .cd { position: absolute; inset: 0; display: grid; place-items: center; font: 700 20px var(--pixel); color: #fff; text-shadow: 0 2px 0 #3e2731; font-style: normal; pointer-events: none; }
+#skillbar .skill.locked { filter: grayscale(1) brightness(.85); opacity: .7; }
+#skillbar .skill .lv { position: absolute; bottom: 1px; left: 0; right: 0; font: 800 10px var(--ui); color: #fff; text-shadow: 0 1px 0 #000; }
+#skillbar .skill.ready { animation: skready .5s ease-out; }
+@keyframes skready { 0% { transform: scale(1.18); box-shadow: 0 0 0 0 rgba(255,255,255,.9); } 100% { transform: scale(1); box-shadow: 0 4px 0 rgba(62,39,49,.55), 0 0 0 14px rgba(255,255,255,0); } }
+#hint { bottom: max(6px, env(safe-area-inset-bottom)); }
+.classbtn { color: #3e2731; font-weight: 900; border: 3px solid var(--outline); border-radius: 10px; padding: 10px; box-shadow: 0 4px 0 rgba(62,39,49,.5); margin-top: 6px; }
+.clscard { width: min(460px, 100%); }
+.clshead { display: flex; align-items: center; gap: 10px; border-bottom: 4px solid var(--c); padding-bottom: 6px; }
+.clshead .ico { font-size: 40px; } .clshead h2 { margin: 0; }
+.clsblurb { font-size: 14px; color: #6a5a4a; }
+.clspass, .clsgear { font-weight: 800; background: #f3e5c8; border-radius: 8px; padding: 5px 9px; margin: 6px 0; font-size: 13px; }
+.clsskill { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; column-gap: 6px; font-size: 12px; padding: 4px 0; border-bottom: 1px dashed rgba(62,39,49,.2); }
+.clsskill .ico { grid-row: span 2; font-size: 26px; } .clsskill b { font-size: 14px; } .clsskill small { color: #b07d10; font-weight: 800; }
+.clsskill div { grid-column: 2 / 4; color: #6a5a4a; }
+#quest .gate.cls { background: #efe4ff; border-color: #9a6ae0; color: #5a2a9a; }
+.cls-line { font-weight: 800; margin-bottom: 6px; }
+@media (max-width: 700px) { #skillbar .skill { width: 48px; height: 48px; } #skillbar .skill .ico { font-size: 22px; line-height: 42px; } }
+
+.paperdoll { display: block; width: 120px; height: 120px; margin: 0 auto 8px; border: 3px solid #cdb994; border-radius: 14px; background: radial-gradient(circle at 50% 75%, #cfe9b4, #9bcf86 70%, #7cb86a); }

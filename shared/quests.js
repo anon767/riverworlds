@@ -70,7 +70,7 @@ export const MAIN = [
     intro: ['Fen sent you? Then you’ve heard the reeds too.', 'At night, skeletons walk out of the pines carrying bronze. Bell bronze. Cut down five of them and we’ll see where they come from.'],
     steps: [{ t: 'kill', kind: 'skeleton', n: 5, text: 'Defeat 5 skeletons (they walk at night)' }, { t: 'explore', n: 6, text: 'Scout 6 new places' }, { t: 'talk', npc: 'ilsa', text: 'Report to Ranger Ilsa' }],
     done: 'They come from the deep west, past the lakes. Something is gathering the bronze on purpose.',
-    reward: { xp: 600, coins: 180, item: { base: 'leather', rarity: 2 } },
+    reward: { xp: 600, coins: 180, item: { base: 'boots', rarity: 2 } },
   },
   {
     id: 'm7', chapter: 4, title: 'Golden Eyes', giver: 'ilsa', level: 10,
@@ -120,7 +120,7 @@ export const MAIN = [
       { t: 'talk', npc: 'fen', text: 'Return to Old Fen' },
     ],
     done: 'All three? Then the bell lies right beneath Riverhub’s own bridge. It never left us!',
-    reward: { xp: 4200, coins: 900, item: { base: 'plate_iron', rarity: 2 } },
+    reward: { xp: 4200, coins: 900, item: { classGear: 'torso', rarity: 2 } },
   },
   {
     id: 'm13', chapter: 7, title: 'Guardians of the Deep', giver: 'fen', level: 22,
@@ -135,7 +135,7 @@ export const MAIN = [
     intro: ['To lift the bell we need light, strong hands and the bell’s bronze heart.', 'Collect ten more shards from the creatures, defeat the Pumpkin King once more (he has returned), and reach level 28.'],
     steps: [{ t: 'collect', item: 'shard', n: 10, from: ['skeleton', 'ghost', 'sandworm', 'pumpking', 'eyeball'], chance: 0.25, text: 'Recover 10 more bell shards' }, { t: 'kill', kind: 'pumpking', n: 1, text: 'Defeat the Pumpkin King again' }, { t: 'level', n: 28, text: 'Reach level 28' }, { t: 'talk', npc: 'rowan', text: 'Return to Elder Rowan' }],
     done: 'Everything is ready. One last thing…',
-    reward: { xp: 8000, coins: 2000, item: { base: 'plate_gold', rarity: 3 } },
+    reward: { xp: 8000, coins: 2000, item: { classGear: 'hat', rarity: 3 } },
   },
   {
     id: 'm15', chapter: 8, title: 'The Bell Rings Again', giver: 'rowan', level: 28,
@@ -154,6 +154,16 @@ export const SIDE = [
   { id: 's_bran', giver: 'bran', level: 16, title: 'Gold Fever', intro: ['Golden creatures make the guards nervous. Hunt one down.'], steps: [{ t: 'kill', elite: true, n: 1, text: 'Defeat a golden creature' }, { t: 'talk', npc: 'bran', text: 'Report to Watchman Bran' }], done: 'Nicely done.', reward: { xp: 700, coins: 260 }, repeat: true, scale: true },
   { id: 's_rowan', giver: 'rowan', level: 3, title: 'Helping Hands', intro: ['Riverhub always needs builders. Make the valley a little nicer.'], steps: [{ t: 'build', n: 12, text: 'Place 12 objects anywhere' }, { t: 'talk', npc: 'rowan', text: 'Return to Elder Rowan' }], done: 'Lovely work.', reward: { xp: 150, coins: 60 }, repeat: true, scale: true },
 ];
+
+// Class quests: only offered to that class, reward class-exclusive gear.
+SIDE.push(
+  { id: 'c_knight1', cls: 'knight', giver: 'bran', level: 10, title: 'Oath of the Shield', intro: ['A knight stands between the dark and the village.', 'Prove it: cut down eight skeletons. They only walk at night.'], steps: [{ t: 'kill', kind: 'skeleton', n: 8, text: 'Defeat 8 skeletons' }, { t: 'talk', npc: 'bran', text: 'Report to Watchman Bran' }], done: 'You hold the line like a true knight. Wear this with pride.', reward: { xp: 900, coins: 200, item: { classGear: 'hat', rarity: 1 } } },
+  { id: 'c_knight2', cls: 'knight', giver: 'bran', level: 18, title: 'The Iron Vigil', intro: ['One long night. Twenty creatures. Three golden ones among them. Then come home.'], steps: [{ t: 'kill', night: true, n: 20, text: 'Defeat 20 creatures at night' }, { t: 'kill', elite: true, n: 3, text: 'Defeat 3 golden creatures' }, { t: 'talk', npc: 'bran', text: 'Report to Watchman Bran' }], done: 'The vigil is kept. This plate was forged for someone like you.', reward: { xp: 3500, coins: 700, item: { classGear: 'torso', rarity: 3 } } },
+  { id: 'c_ranger1', cls: 'ranger', giver: 'ilsa', level: 10, title: 'Eyes in the Dark', intro: ['The floating eyes watch our camps at night. A ranger watches back.', 'Shoot down six of them.'], steps: [{ t: 'kill', kind: 'eyeball', n: 6, text: 'Defeat 6 eyeballs (night)' }, { t: 'talk', npc: 'ilsa', text: 'Report to Ranger Ilsa' }], done: 'Sharp eyes. Here, a ranger\u2019s hood. Keeps the rain off, too.', reward: { xp: 900, coins: 200, item: { classGear: 'hat', rarity: 1 } } },
+  { id: 'c_ranger2', cls: 'ranger', giver: 'ilsa', level: 18, title: 'Swift as the Wind', intro: ['Big worms are tearing up the sand. Hunt three, then scout eight places nobody has mapped.'], steps: [{ t: 'kill', kind: 'sandworm', n: 3, text: 'Defeat 3 big worms' }, { t: 'explore', n: 8, text: 'Scout 8 new places' }, { t: 'talk', npc: 'ilsa', text: 'Report to Ranger Ilsa' }], done: 'Now that\u2019s a ranger. This leather was my mentor\u2019s.', reward: { xp: 3500, coins: 700, item: { classGear: 'torso', rarity: 3 } } },
+  { id: 'c_mage1', cls: 'mage', giver: 'moss', level: 10, title: 'Moonlit Study', intro: ['Every mage starts with moonsap and patience.', 'Bring me four drops from the man-eaters, and mind your fingers.'], steps: [{ t: 'collect', item: 'sap', n: 4, from: ['flower'], chance: 0.8, text: 'Collect 4 moonsap' }, { t: 'talk', npc: 'moss', text: 'Return to Moss' }], done: 'Lovely work. Every mage needs a proper hat, dear.', reward: { xp: 900, coins: 200, item: { classGear: 'hat', rarity: 1 } } },
+  { id: 'c_mage2', cls: 'mage', giver: 'moss', level: 18, title: 'Ice and Ember', intro: ['Fire and frost, the two old words. Bring me four lantern embers, and freeze some night creatures while you\u2019re out.'], steps: [{ t: 'collect', item: 'ember', n: 4, from: ['bat', 'eyeball', 'ghost', 'skeleton'], chance: 0.35, text: 'Collect 4 lantern embers' }, { t: 'kill', night: true, n: 12, text: 'Defeat 12 creatures at night' }, { t: 'talk', npc: 'moss', text: 'Return to Moss' }], done: 'Starlight, woven into cloth. It\u2019s yours.', reward: { xp: 3500, coins: 700, item: { classGear: 'torso', rarity: 3 } } },
+);
 
 export const ALL_QUESTS = Object.fromEntries([...MAIN, ...SIDE].map((q) => [q.id, q]));
 export const BUILD_LEVEL = 3; // building unlocks here

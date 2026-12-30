@@ -1,3 +1,5 @@
+import { drawSkillFx } from './skillfx.js';
+import { CLASSES } from '/shared/classes.js';
 import { TILE, CHUNK, OBJ_BY_ID, T, MAX_STAMP_W, MAX_STAMP_H, occupiedOffsets, CREEPS } from '/shared/catalog.js';
 import { CHUNK_PX } from './chunks.js';
 import { drawObject, drawCharacter, drawCreep, objectGhost, terrainIcon, sheets } from './sprites.js';
@@ -207,7 +209,7 @@ export class Renderer {
         drawCharacter(ctx, n.look, n.x, n.y, { t: t + n.id, face: n.face || 0, moving: false });
         continue;
       }
-      if (it.creep) { const c = it.creep; drawCreep(ctx, c.kind, c.x, c.y, c.face, c.moving, t + c.id, c.hit, c.elite, c.windup, c.angry); continue; }
+      if (it.creep) { const c = it.creep; drawCreep(ctx, c.kind, c.x, c.y, c.face, c.moving, t + c.id, c.hit, c.elite, c.windup, c.angry, c.frozen); continue; }
       const { def, tx, ty } = it;
       if (def.sway) {
         const base = (ty + 1) * TILE;
@@ -272,7 +274,7 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     if (!p.isMe || p.bubble) {
-      const label = p.name + (p.guest ? ' ·' : '');
+      const label = (p.cls ? `${CLASSES[p.cls].icon} ` : '') + p.name + (p.title ? ` the ${p.title}` : '') + (p.guest ? ' ·' : '');
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(30,20,40,0.75)';
       ctx.strokeText(label, s.x, s.y - 2);
@@ -682,6 +684,7 @@ export class Renderer {
       ctx.fillStyle = '#e8fbff';
       ctx.fillRect(Math.round(o.x) - 1, Math.round(o.y) - 1, 3, 3);
     }
+    if (fx.skills) drawSkillFx(this, ctx, fx.skills, dt, scene);
     // bursts: ring + sparkles (gold for elites / level ups)
     for (let i = fx.bursts.length - 1; i >= 0; i--) {
       const b = fx.bursts[i];

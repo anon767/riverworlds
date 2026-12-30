@@ -213,7 +213,7 @@ for key, name, cat, im, foot, opts in stamps:
 # --------------------------------------------------------------------------
 GEN = os.path.join(SRC, 'gen')
 SS = os.path.join(GEN, 'spritesheets')
-ANIMS = ['walk', 'idle', 'slash', 'hurt']
+ANIMS = ['walk', 'idle', 'slash', 'hurt', 'spellcast']
 used_files = []
 
 def defn(rel):
@@ -241,6 +241,10 @@ WARDROBE = [
     ('legs', 'skirt', 'Skirt', 'legs/skirts/legs_skirts_plain.json'),
     ('feet', 'shoes', 'Shoes', 'feet/shoes/feet_shoes_basic.json'),
     ('feet', 'boots', 'Boots', 'feet/boots/feet_boots_basic.json'),
+    # class headgear
+    ('hat', 'helm', 'Barbuta helm', 'headwear/helmets/helmets/hat_helmet_barbuta.json'),
+    ('hat', 'hood', 'Hood', 'headwear/coverings/hoods/hat_hood_cloth.json'),
+    ('hat', 'wizard', 'Wizard hat', 'headwear/hats/magic/hat_magic_wizard.json'),
 ]
 BODY_TYPES = ['male', 'female']
 wardrobe = {}

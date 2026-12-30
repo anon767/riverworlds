@@ -91,6 +91,7 @@ export class Creeps {
         c.kx *= Math.exp(-dt * 9); c.ky *= Math.exp(-dt * 9);
         if (Math.hypot(c.kx, c.ky) < 5) c.kx = c.ky = 0;
       }
+      if (c.frozenUntil > Date.now()) { c.moving = false; if (c.state === 'windup') { c.state = 'recover'; c.t = RECOVER; } continue; }
       const ev = this.think(c, def, dt, players, byId);
       if (ev) events.push(ev);
     }
@@ -158,6 +159,55 @@ export class Creeps {
   }
 
   // A sword swing from player p: hits creeps in a cone in front. Returns hits.
+  damage(c, dmg, now, critChance, fromX, fromY, pid, opts = {}) {
+    const crit = Math.random() < critChance;
+    const amount = Math.round(dmg * (crit ? 2 : 1) * (0.9 + Math.random() * 0.2));
+    c.hp -= amount;
+    c.hit = now;
+    const kd = Math.hypot(c.x - fromX, c.y - fromY) || 1;
+    const kb = opts.knock ?? (crit ? 420 : 300);
+    c.kx = ((c.x - fromX) / kd) * kb;
+    c.ky = ((c.y - fromY) / kd) * kb;
+    if (opts.freeze) { c.frozenUntil = now + opts.freeze * 1000; c.kx = c.ky = 0; }
+    if (opts.stun) c.frozenUntil = Math.max(c.frozenUntil || 0, now + opts.stun * 1000);
+    c.target = pid;
+    c.angry = true;
+    if (c.state === 'wander' || c.state === 'return') c.state = 'chase';
+    if (c.state === 'windup') { c.state = 'recover'; c.t = RECOVER * 0.6; }
+    const killed = c.hp <= 0;
+    if (killed) this.list.delete(c.id);
+    return { id: c.id, x: c.x, y: c.y, amount, crit, killed, kind: c.kind, level: c.level, elite: c.elite, xp: c.xp };
+  }
+
+  area(x, y, r, dmg, now, critChance, opts = {}) {
+    const hits = [];
+    for (const c of [...this.list.values()]) {
+      if (Math.hypot(c.x - x, c.y - 8 - y) > r) continue;
+      hits.push(this.damage(c, dmg, now, critChance, x, y, opts.pid, opts));
+    }
+    return hits;
+  }
+
+  firstOnRay(x, y, ux, uy, range) {
+    let best = null;
+    for (const c of this.list.values()) {
+      const rx = c.x - x, ry = c.y - 10 - y;
+      const along = rx * ux + ry * uy;
+      if (along < 0 || along > range) continue;
+      if (Math.abs(rx * uy - ry * ux) > 16) continue;
+      if (!best || along < best.dist) best = { c, dist: along };
+    }
+    return best;
+  }
+
+  ray(x, y, ux, uy, range, dmg, now, critChance) {
+    const f = this.firstOnRay(x, y, ux, uy, range);
+    if (!f) return null;
+    const h = this.damage(f.c, dmg, now, critChance, x, y, null, { knock: 220 });
+    h.dist = f.dist;
+    return h;
+  }
+
   slash(p, face, dmg, now, critChance = 0.15) {
     const dirs = [[0, 1], [-1, 0], [1, 0], [0, -1]];
     const [fx, fy] = dirs[face] || dirs[0];
@@ -190,7 +240,7 @@ export class Creeps {
     const out = [];
     for (const c of this.list.values()) {
       if (Math.abs(c.x - x) > range || Math.abs(c.y - y) > range) continue;
-      const flags = (now - c.hit < 220 ? 1 : 0) | (c.state === 'windup' ? 2 : 0) | (c.elite ? 4 : 0) | (c.target ? 8 : 0);
+      const flags = (now - c.hit < 220 ? 1 : 0) | (c.state === 'windup' ? 2 : 0) | (c.elite ? 4 : 0) | (c.target ? 8 : 0) | (c.frozenUntil > now ? 16 : 0);
       out.push([c.id, CREEP_KINDS.indexOf(c.kind), Math.round(c.x * 10) / 10, Math.round(c.y * 10) / 10, c.face, c.moving ? 1 : 0, flags, c.level, Math.round((c.hp / c.maxHp) * 100)]);
     }
     return out;

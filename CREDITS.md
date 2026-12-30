@@ -12,9 +12,9 @@ Riverworlds uses artwork from the Liberated Pixel Cup (LPC) family of assets. Th
 
 Layers from the [Universal LPC Spritesheet Character Generator](https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator).
 
-**Licences:** CC-BY-SA 3.0, CC0, GPL 2.0, GPL 3.0, OGA-BY 3.0
+**Licences:** CC-BY 3.0, CC-BY 4.0, CC-BY-SA 3.0, CC0, GPL 2.0, GPL 3.0, OGA-BY 3.0
 
-**Artists:** Ahmad3366, Benjamin K. Smith (BenCreating), Bluecarrot16, Durrani, Eliza Wyatt (ElizaWy), ElizaWy, ElizaWy; walk and down by JaidynReiman, Evert, JaidynReiman, Joe White, Johannes Sjölund (wulax), Manuel Riecke (MrBeast), Matthew Krohn (makrohn), Michael Whitlock (bigbeargames), MuffinElZangano, Napsio, Napsio (Vitruvian Studio), Nila122, Page, Pierre Vigier (pvigier), Stephen Challener (Redshrike), TheraHedwig, bluecarrot16
+**Artists:** Ahmad3366, Benjamin K. Smith (BenCreating), Bluecarrot16, Durrani, Eliza Wyatt (ElizaWy), ElizaWy, ElizaWy; walk and down by JaidynReiman, Evert, JaidynReiman, Joe White, Johannes Sjölund (wulax), Manuel Riecke (MrBeast), Matthew Krohn (makrohn), Michael Whitlock (bigbeargames), MuffinElZangano, Napsio, Napsio (Vitruvian Studio), Nila122, Page, Pierre Vigier (pvigier), Stephen Challener (Redshrike), TheraHedwig, Tuomo Untinen (reemax), bluecarrot16
 
 **Sources:**
 
@@ -35,16 +35,20 @@ Layers from the [Universal LPC Spritesheet Character Generator](https://github.c
 - https://opengameart.org/content/lpc-combat-armor-for-women
 - https://opengameart.org/content/lpc-expanded-armor
 - https://opengameart.org/content/lpc-expanded-hair
+- https://opengameart.org/content/lpc-expanded-hats-facial-helmets
 - https://opengameart.org/content/lpc-expanded-pants
 - https://opengameart.org/content/lpc-expanded-simple-shirts
 - https://opengameart.org/content/lpc-expanded-sit-run-jump-more
 - https://opengameart.org/content/lpc-expanded-socks-shoes
 - https://opengameart.org/content/lpc-hair
+- https://opengameart.org/content/lpc-helmets
+- https://opengameart.org/content/lpc-items-and-game-effects
 - https://opengameart.org/content/lpc-jump-expanded
 - https://opengameart.org/content/lpc-ladies
 - https://opengameart.org/content/lpc-male-jumping-animation-by-durrani
 - https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
 - https://opengameart.org/content/lpc-pirates
+- https://opengameart.org/content/lpc-pointed-hats
 - https://opengameart.org/content/lpc-revised-character-basics
 - https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle
 - https://opengameart.org/content/lpc-runcycle-for-male-muscular-and-pregnant-character-bases-with-modular-heads

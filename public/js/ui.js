@@ -2,6 +2,8 @@ import { TILE, CHUNK, OBJECTS, OBJ_BY_ID, TERRAIN, CATEGORIES, unlockLevel } fro
 import { ClientWorld } from './chunks.js';
 import { objectIcon, terrainIcon } from './sprites.js';
 import { mountCreator, portrait } from './creator.js';
+import { CLASSES, CLASS_LEVEL } from '/shared/classes.js';
+import { SKILL_ICONS } from './skillfx.js';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, cls, text) {
@@ -179,6 +181,7 @@ export class UI {
       box.append(el('div', 'ch', `Chapter ${v.chapter}`), el('h4', '', v.next.title));
       box.append(el('div', 'obj', this.level >= v.next.level ? `Talk to ${v.next.giver}` : `Reach level ${v.next.level}, then see ${v.next.giver}`));
     } else box.append(el('h4', '', 'The valley is at peace'), el('div', '', 'You finished the story. Side quests remain!'));
+    if (v.classReady) box.append(el('div', 'gate cls', `⭐ Choose a class! Visit Bran (Knight), Ilsa (Ranger) or Moss (Mage).`));
     if (v.gate && (this.level || 1) >= v.gate) box.append(el('div', 'gate', `⏸ Level capped at ${v.gate} · ${v.banked} XP stored. Claim land & build to unlock it!`));
     for (const s of v.side) {
       const d = el('div', 'side', `◇ ${s.title}: ${s.text}${s.need > 1 ? ` (${Math.min(s.have, s.need)}/${s.need})` : ''}`);
@@ -188,9 +191,73 @@ export class UI {
     box.onclick = () => { if (this.onQuestClick) this.onQuestClick(); };
   }
 
+  setSkills(cls, level) {
+    const bar = $('skillbar');
+    bar.textContent = '';
+    this.skillEls = [];
+    if (!cls) { bar.hidden = true; return; }
+    const C = CLASSES[cls];
+    C.skills.forEach((s, i) => {
+      const b = el('button', 'skill');
+      const locked = s.level > level;
+      b.classList.toggle('locked', locked);
+      b.style.setProperty('--c', C.color);
+      b.append(el('span', 'ico', SKILL_ICONS[s.key] || '✦'), el('kbd', '', `${i + 1}`), el('i', 'cd'));
+      if (locked) b.append(el('small', 'lv', `Lv ${s.level}`));
+      b.title = `${s.name} — ${s.text}${locked ? ` (unlocks at level ${s.level})` : ''}`;
+      b.onclick = () => this.onSkill && this.onSkill(i, false);
+      bar.append(b);
+      this.skillEls.push({ b, s });
+    });
+    bar.hidden = false;
+  }
+
+  tickSkills(cds) {
+    if (!this.skillEls) return;
+    const now = performance.now();
+    for (const { b, s } of this.skillEls) {
+      const left = (cds[s.key] || 0) - now;
+      const cd = b.querySelector('.cd');
+      if (left > 0) {
+        const frac = Math.min(1, left / (s.cd * 1000));
+        cd.style.background = `conic-gradient(rgba(30,20,40,.65) ${frac * 360}deg, transparent 0)`;
+        cd.textContent = left > 1000 ? Math.ceil(left / 1000) : '';
+        b.classList.add('cooling'); b.dataset.was = '1';
+      } else if (b.dataset.was) {
+        delete b.dataset.was; cd.style.background = ''; cd.textContent = '';
+        b.classList.remove('cooling'); b.classList.remove('ready'); void b.offsetWidth; b.classList.add('ready');
+      }
+    }
+  }
+
+  classCard(cls, onPick) {
+    const C = CLASSES[cls];
+    const out = [];
+    const head = el('div', 'clshead');
+    head.style.setProperty('--c', C.color);
+    head.append(el('span', 'ico', C.icon), el('h2', '', `The ${C.name}`));
+    out.push(head, el('p', 'clsblurb', C.blurb));
+    out.push(el('div', 'clspass', `Passive: ${C.passive.text}`));
+    for (const s of C.skills) {
+      const r = el('div', 'clsskill');
+      r.append(el('span', 'ico', SKILL_ICONS[s.key]), el('b', '', s.name), el('small', '', `Lv ${s.level}`), el('div', '', s.text));
+      out.push(r);
+    }
+    out.push(el('div', 'clsgear', `Exclusive gear: ${C.gear}`));
+    out.push(el('p', 'tip', 'Your class is permanent. Choose the one that feels like you!'));
+    const go = el('button', 'primary', `Become a ${C.name}`);
+    go.style.background = C.color;
+    go.onclick = () => { onPick(cls); this.closeModal(); };
+    const back = el('button', 'ghost', 'Not yet');
+    back.onclick = () => this.closeModal();
+    out.push(go, back);
+    this.openModal('class', out);
+    $('modal-root').querySelector('.card').classList.add('clscard');
+  }
+
   flashQuest() { const b = $('quest'); b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash'); }
 
-  dialog(d, look, onAccept) {
+  dialog(d, look, onAccept, onClass, voice = null) {
     const who = el('div', 'who');
     who.append(portrait(look, 64));
     const nm = el('div', '');
@@ -203,6 +270,13 @@ export class UI {
     const rew = d.reward && (d.accept || d.reward.xp || d.reward.coins) ? el('div', 'rew', `Reward: ${[d.reward.xp ? `${d.reward.xp} XP` : '', d.reward.coins ? `${d.reward.coins} 🪙` : '', d.reward.item ? 'an item' : '', d.reward.title ? `the title “${d.reward.title}”` : ''].filter(Boolean).join(' · ')}`) : null;
     if (rew) out.push(rew);
     if (d.accept) { const a = el('button', 'primary', d.side ? 'Accept' : 'I\u2019ll do it'); a.onclick = () => { onAccept(d.accept); this.closeModal(); }; out.push(a); }
+    if (d.classOffer && onClass) {
+      const C = CLASSES[d.classOffer];
+      const c = el('button', 'classbtn', `${C.icon} Learn the way of the ${C.name}…`);
+      c.style.background = C.color;
+      c.onclick = () => this.classCard(d.classOffer, onClass);
+      out.push(c);
+    }
     const close = el('button', 'ghost', d.accept ? 'Not now' : 'Goodbye');
     close.onclick = () => this.closeModal();
     out.push(close);
@@ -220,6 +294,8 @@ export class UI {
         if (this.modal !== 'dialog') return;
         k += 2;
         p.textContent = text.slice(0, k);
+        const ch = text[k - 1];
+        if (voice && this.onBlip && ch && /[a-z]/i.test(ch) && k % 4 === 0) this.onBlip(ch, voice);
         if (k < text.length) setTimeout(tick, 16); else setTimeout(next, 220);
       };
       tick();

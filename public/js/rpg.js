@@ -1,6 +1,8 @@
+import { drawCharacter } from './sprites.js';
 // RPG UI: character sheet (attributes, equipment, bag), merchant shop, origin
 // questionnaire, item icons and tooltips.
 import { WARDROBE_ITEMS, PALETTES } from '/shared/catalog.js';
+import { CLASSES } from '/shared/classes.js';
 import { BASES, RARITIES, SLOTS, SLOT_NAMES, STAT_NAMES, ATTRS, ATTR_KEYS, ORIGIN, originResult, itemValue } from '/shared/items.js';
 import { loadImage } from './sprites.js';
 
@@ -88,7 +90,7 @@ export function itemIcon(it) {
       const out = document.createElement('canvas'); out.width = out.height = 40;
       const og = out.getContext('2d'); og.imageSmoothingEnabled = false;
       // focus the crop on the clothing area of the south-facing frame
-      const crop = { torso: [16, 26, 32, 28], legs: [16, 40, 32, 22], feet: [16, 50, 32, 14] }[b.slot] || [0, 0, 64, 64];
+      const crop = { hat: [14, 2, 36, 30], torso: [16, 26, 32, 28], legs: [16, 40, 32, 22], feet: [16, 50, 32, 14] }[b.slot] || [0, 0, 64, 64];
       const s = Math.min(36 / crop[2], 36 / crop[3]);
       og.drawImage(rc, crop[0], 128 + crop[1], crop[2], crop[3], 20 - (crop[2] * s) / 2, 20 - (crop[3] * s) / 2, crop[2] * s, crop[3] * s);
       done(out);
@@ -124,7 +126,7 @@ function statLines(it) {
   return lines;
 }
 
-function itemCard(it, { price, sell, level } = {}) {
+function itemCard(it, { price, sell, level, cls } = {}) {
   const R = RARITIES[it.rarity];
   const card = el('div', 'icard');
   card.style.borderColor = R.color;
@@ -138,6 +140,8 @@ function itemCard(it, { price, sell, level } = {}) {
   card.append(head);
   for (const l of statLines(it)) card.append(el('div', 'is', l));
   if (it.req > 1) { const r = el('div', `ir${level && it.req > level ? ' bad' : ''}`, `Requires level ${it.req}`); card.append(r); }
+  const cr = BASES[it.base].cls;
+  if (cr) card.append(el('div', `ir${cls !== undefined && cls !== cr ? ' bad' : ''}`, `${CLASSES[cr].icon} ${CLASSES[cr].name} only`));
   if (price != null) card.append(el('div', 'ip', `🪙 ${price}`));
   if (sell) card.append(el('div', 'ip', `Sells for 🪙 ${Math.max(1, Math.round(itemValue(it) * SELL_RATE)) * (it.qty || 1)}`));
   return card;
@@ -167,6 +171,7 @@ export class RPG {
     const wrap = el('div', 'charsheet');
     // attributes
     const col1 = el('div', 'cs-col');
+    if (inv.cls) { const C = CLASSES[inv.cls]; const cl = el('div', 'cls-line', `${C.icon} ${C.name} · ${C.passive.text}`); cl.style.color = C.color; col1.append(cl); }
     col1.append(el('h3', '', 'Attributes'));
     if (inv.points > 0) col1.append(el('div', 'pts', `${inv.points} point${inv.points > 1 ? 's' : ''} to spend!`));
     for (const k of ATTR_KEYS) {
@@ -177,11 +182,34 @@ export class RPG {
       col1.append(r, el('small', 'ad', ATTRS[k].desc));
     }
     col1.append(el('h3', '', 'Stats'));
-    const stats = [['Damage', d.damage], ['Swings / s', (1000 / d.cooldown).toFixed(2)], ['Max HP', d.maxHp], ['Defence', `${d.def} (−${Math.round(d.reduction * 100)}%)`], ['Crit', `${Math.round(d.crit * 100)}%`], ['XP bonus', `+${Math.round(d.xpBonus * 100)}%`], ['Coin bonus', `+${Math.round(d.coinBonus * 100)}%`]];
+    const stats = [['Damage', d.damage], ['Swings / s', (1000 / d.cooldown).toFixed(2)], ['Max HP', d.maxHp], ['Defence', `${d.def} (−${Math.round(d.reduction * 100)}%)`], ['Crit', `${Math.round(d.crit * 100)}%`], ['XP bonus', `+${Math.round(d.xpBonus * 100)}%`], ['Coin bonus', `+${Math.round(d.coinBonus * 100)}%`], ...(inv.cls ? [['Skill damage', `+${Math.round((d.skillMult - 1) * 100)}%`]] : [])];
     for (const [k, v] of stats) { const r = el('div', 'stat'); r.append(el('span', '', k), el('b', '', `${v}`)); col1.append(r); }
     // equipment
     const col2 = el('div', 'cs-col');
     col2.append(el('h3', '', 'Equipped'));
+    // live paperdoll: you, in what you're wearing, slowly turning
+    const doll = document.createElement('canvas');
+    doll.className = 'paperdoll pix';
+    doll.width = 96; doll.height = 96;
+    col2.append(doll);
+    const look = this.getLook && this.getLook();
+    if (look) {
+      const g = doll.getContext('2d');
+      const t0 = performance.now();
+      const spin = () => {
+        if (!doll.isConnected) return;
+        const t = (performance.now() - t0) / 1000;
+        g.clearRect(0, 0, 96, 96);
+        g.imageSmoothingEnabled = false;
+        g.fillStyle = 'rgba(62,39,49,.18)';
+        g.beginPath(); g.ellipse(48, 84, 16, 5, 0, 0, Math.PI * 2); g.fill();
+        g.save(); g.translate(48, 84); g.scale(1.25, 1.25);
+        drawCharacter(g, this.getLook(), 0, 0, { t, face: [0, 2, 3, 1][Math.floor(t / 1.6) % 4], moving: true });
+        g.restore();
+        requestAnimationFrame(spin);
+      };
+      requestAnimationFrame(spin);
+    }
     const eq = el('div', 'eqgrid');
     for (const s of SLOTS) {
       const slot = el('button', 'slot');
@@ -202,7 +230,7 @@ export class RPG {
         cell.append(itemIcon(it));
         cell.style.borderColor = RARITIES[it.rarity].color;
         if (it.qty > 1) cell.append(el('i', 'qty', `${it.qty}`));
-        if (it.req > this.level) cell.classList.add('locked');
+        if (it.req > this.level || (BASES[it.base].cls && BASES[it.base].cls !== inv.cls)) cell.classList.add('locked');
         cell.onclick = () => this.showItem(it, 'bag');
       }
       bag.append(cell);
@@ -220,12 +248,12 @@ export class RPG {
     const d = $('cs-detail');
     if (!d) return;
     d.textContent = '';
-    d.append(itemCard(it, { level: this.level }));
+    d.append(itemCard(it, { level: this.level, cls: this.inv.cls }));
     const acts = el('div', 'acts');
     const b = BASES[it.base];
     if (where === 'eq') { const u = el('button', '', 'Unequip'); u.onclick = () => this.send({ t: 'unequip', slot }); acts.append(u); } else if (b.slot === 'use') { const u = el('button', 'primary', 'Use'); u.onclick = () => this.send({ t: 'use', uid: it.uid }); acts.append(u); } else {
       const e = el('button', 'primary', 'Equip');
-      e.disabled = it.req > this.level;
+      e.disabled = it.req > this.level || (b.cls && b.cls !== this.inv.cls);
       e.onclick = () => this.send({ t: 'equip', uid: it.uid });
       const cur = this.inv.eq[b.slot];
       acts.append(e);
@@ -255,7 +283,7 @@ export class RPG {
       if (!m.stock.length) list.append(el('p', 'sub', 'Sold out — come back later!'));
       for (const e of m.stock) {
         const row = el('div', 'srow');
-        row.append(itemCard(e.item, { price: e.price, level: this.level }));
+        row.append(itemCard(e.item, { price: e.price, level: this.level, cls: this.inv?.cls }));
         const b = el('button', 'primary', 'Buy');
         b.disabled = (this.inv?.coins ?? 0) < e.price;
         b.onclick = () => this.send({ t: 'buy', id: m.id, uid: e.item.uid });

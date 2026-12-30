@@ -1,10 +1,12 @@
 import { TICK_RATE, BTN_MASK, makeState, stepPlayer } from '../shared/sim.js';
-import { CREEPS, CHUNK, TILE, OBJ_BY_ID, sanitizeLook, maxHpFor, swordDamage, xpForLevel, unlockLevel, claimsFor, UNLOCKS, OBJ } from '../shared/catalog.js';
+import { MAX_LEVEL, CREEPS, CHUNK, TILE, OBJ_BY_ID, sanitizeLook, maxHpFor, swordDamage, xpForLevel, unlockLevel, claimsFor, UNLOCKS, OBJ } from '../shared/catalog.js';
 import { Progress } from './progress.js';
 import { derive, originResult, ATTR_KEYS, BASES, makeItem } from '../shared/items.js';
 import { loadInv, starterKit, addItem, takeFromBag, equip, unequip, sellPrice, lookFromGear, rollLoot, shopStock } from './inventory.js';
 import { Merchants, SHOP_WINDOW } from './merchants.js';
 import { Quests } from './quests.js';
+import { Skills } from './skills.js';
+import { CLASSES, CLASS_LEVEL } from '../shared/classes.js';
 import { BUILD_LEVEL, QUEST_NPCS } from '../shared/quests.js';
 import { SPAWN_PROTECT } from './world.js';
 import { BUILD_RANGE, cleanText } from './world.js';
@@ -54,6 +56,7 @@ export class Game {
     this.nextParty = 1;
     this.merchants = new Merchants(world, (tx, ty) => this.isSafe(tx, ty), (m) => this.system(m));
     this.quests = new Quests(world);
+    this.skills = new Skills(this);
   }
 
   dayHour() {
@@ -74,7 +77,7 @@ export class Game {
 
   // ---- stats, gear, inventory -------------------------------------------------
   recompute(p) {
-    p.der = derive(p.prog.level, p.prog.attrs, p.inv.eq);
+    p.der = derive(p.prog.level, p.prog.attrs, p.inv.eq, p.prog.cls, this.skills.buffs(p));
     const frac = p.maxHp ? p.hp / p.maxHp : 1;
     p.maxHp = p.der.maxHp;
     p.hp = Math.min(p.maxHp, Math.max(1, Math.round(p.maxHp * frac)));
@@ -84,7 +87,7 @@ export class Game {
   }
 
   sendInv(p) {
-    this.send(p, { t: 'inv', coins: p.inv.coins, bag: p.inv.bag, eq: p.inv.eq, attrs: p.prog.attrs, points: p.prog.points || 0, der: p.der, origin: !!p.prog.origin });
+    this.send(p, { t: 'inv', coins: p.inv.coins, bag: p.inv.bag, eq: p.inv.eq, attrs: p.prog.attrs, points: p.prog.points || 0, der: p.der, origin: !!p.prog.origin, cls: p.prog.cls || null, level: p.prog.level });
   }
 
   gearChanged(p) { this.recompute(p); this.sendInv(p); this.stats(p); }
@@ -228,7 +231,7 @@ export class Game {
     const bought = new Set((p.prog.bought?.[key]) || []);
     // forget purchases from old windows
     if (p.prog.bought) for (const k of Object.keys(p.prog.bought)) if (k !== key && k.startsWith(rare ? 'w' : 's') && !this.merchants.npcs.has(Number(k.slice(1))) && rare) delete p.prog.bought[k];
-    return shopStock(p.id, p.prog.level, window, { rare, count: rare ? 5 : 6 }).filter((e) => BASES[e.item.base].stack || !bought.has(e.item.uid));
+    return shopStock(p.id, p.prog.level, window, { rare, count: rare ? 5 : 6, cls: p.prog.cls }).filter((e) => BASES[e.item.base].stack || !bought.has(e.item.uid));
   }
 
   // ---- combat ---------------------------------------------------------------
@@ -269,8 +272,16 @@ export class Game {
     if (Number.isInteger(face) && face >= 0 && face < 4) p.s.face = face;
     this.broadcastNear(p, { t: 'act', id: p.id, a: 'slash', f: p.s.face });
     const dmg = p.der.damage;
+    this.creepHits(p, this.creeps.slash(p, p.s.face, dmg, now, p.der.crit));
+    this.pvpSlash(p, dmg, now);
+  }
+
+  // Everything that happens when a player's attack or skill lands on creeps.
+  creepHits(p, hits) {
     const night = this.isNight();
-    for (const h of this.creeps.slash(p, p.s.face, dmg, now, p.der.crit)) {
+    for (const h of hits) {
+      const c = this.creeps.list.get(h.id);
+      if (c) c.target = p.id;
       this.broadcastNear(p, { t: 'hit', id: h.id, a: h.amount, c: h.crit ? 1 : 0, k: h.killed ? 1 : 0, x: h.x, y: h.y, by: p.id, e: h.elite ? 1 : 0 });
       if (!h.killed) continue;
       const { combo, mult } = this.progress.onKill(p, h.kind);
@@ -279,7 +290,7 @@ export class Game {
       const base = h.xp * (night ? 1.25 : 1) * partyBonus;
       this.giveXp(p, base * mult, h.elite ? `Golden ${h.kind}!` : `Defeated a level ${h.level} ${h.kind}`, { x: h.x, y: h.y }, { combo, elite: h.elite ? 1 : 0 });
       for (const q of members) if (q !== p) this.giveXp(q, base * 0.6, `Party: ${p.name} defeated a ${h.kind}`, { x: h.x, y: h.y });
-      const loot = rollLoot(h, p.der);
+      const loot = rollLoot(h, p.der, p.prog.cls);
       p.inv.coins += loot.coins;
       this.send(p, { t: 'coins', n: loot.coins, x: h.x, y: h.y, total: p.inv.coins });
       if (loot.item) this.giveItem(p, loot.item, h.elite ? `from a golden ${h.kind}` : `from a ${h.kind}`);
@@ -288,6 +299,9 @@ export class Game {
       if (loot.item) this.sendInv(p);
       if (combo > 1) this.bountyEvent(p, 'combo', { combo });
     }
+  }
+
+  pvpSlash(p, dmg, now) {
     // PvP: outside safe zones, both level 5+, not in the same party
     if (p.prog.level < PVP_LEVEL || this.playerSafe(p)) return;
     const dirs = [[0, 1], [-1, 0], [1, 0], [0, -1]];
@@ -459,7 +473,7 @@ export class Game {
         return;
       }
       case 'equip': {
-        const err = equip(p.inv, msg.uid, p.prog.level);
+        const err = equip(p.inv, msg.uid, p.prog.level, p.prog.cls);
         if (err) return this.send(p, { t: 'toast', m: err, bad: true });
         return this.gearChanged(p);
       }
@@ -540,6 +554,20 @@ export class Game {
         return this.joinParty(p, from);
       }
       case 'leaveParty': return this.leaveParty(p);
+      case 'skill': return this.skills.use(p, msg.i | 0, msg.x, msg.y);
+      case 'chooseClass': {
+        const c = CLASSES[msg.cls];
+        if (!c || p.prog.cls || p.prog.level < CLASS_LEVEL) return;
+        const pos = this.quests.npcPos[c.trainer];
+        if (!pos || Math.hypot(pos.x - p.s.x, pos.y - p.s.y) > 3 * TILE) return this.send(p, { t: 'toast', m: `Talk to your trainer to become a ${c.name}.`, bad: true });
+        p.prog.cls = msg.cls;
+        this.gearChanged(p);
+        this.rosterDirty = true;
+        this.send(p, { t: 'classChosen', cls: msg.cls });
+        this.broadcastAll({ t: 'sys', m: `${c.icon} ${p.name} became a ${c.name}!` });
+        this.quests.evaluate(p, this);
+        return;
+      }
       case 'talk': {
         const pos = this.quests.npcPos[msg.npc];
         if (!pos || Math.hypot(pos.x - p.s.x, pos.y - p.s.y) > 3 * TILE) return this.send(p, { t: 'toast', m: 'Walk closer to talk.', bad: true });
@@ -683,6 +711,29 @@ export class Game {
     switch (cmd.toLowerCase()) {
       case 'help':
         return reply('/who · /invite <name> · /accept · /leave · /p <msg> · /top · /stats · /claim · /unclaim · /spawn · /me' + (p.user.admin ? ' · admin: /tp <name> · /rollback <name> <minutes>' : ''));
+      case 'setlevel': {
+        if (!p.user.admin) return reply('Admins only.', true);
+        const n = Math.max(1, Math.min(MAX_LEVEL, parseInt(args[0], 10) || 1));
+        p.prog.level = n; p.prog.xp = 0;
+        this.quests.state(p);
+        for (const id of ['m1', 'm2', 'm3']) if (n > 3 && !p.prog.q.done.includes(id)) p.prog.q.done.push(id);
+        this.gearChanged(p); this.sendInv(p); this.quests.evaluate(p, this); this.rosterDirty = true;
+        return reply(`Level set to ${n}.`);
+      }
+      case 'give': {
+        if (!p.user.admin) return reply('Admins only.', true);
+        if (!BASES[args[0]]) return reply('Unknown item.', true);
+        this.giveItem(p, makeItem(args[0], { rarity: Math.min(4, parseInt(args[1], 10) || 0), ilvl: p.prog.level }), 'an admin');
+        this.sendInv(p);
+        return reply('Given.');
+      }
+      case 'goto': {
+        if (!p.user.admin) return reply('Admins only.', true);
+        const pos = this.quests.npcPos[args[0]] || this.world.findOpen(parseInt(args[0], 10) || 0, parseInt(args[1], 10) || 0);
+        p.s.x = pos.x; p.s.y = pos.y + 20;
+        this.send(p, { t: 'teleport', x: p.s.x, y: p.s.y });
+        return reply('Whoosh.');
+      }
       case 'who':
         return reply([...this.players.values()].map((q) => q.name + (q.user.guest ? '*' : '')).join(', '));
       case 'invite': {
@@ -851,6 +902,7 @@ export class Game {
       const c = this.creeps.list.get(ev.cid);
       if (p) this.hurt(p, ev.dmg, { name: c ? `a level ${c.level} ${c.kind}` : 'a creature' });
     }
+    this.skills.step();
     this.merchants.step(now);
     if (this.merchants.dirty) { this.merchants.dirty = false; this.broadcastAll({ t: 'npcs', list: this.npcList() }); }
     for (const p of this.players.values()) {
@@ -866,7 +918,7 @@ export class Game {
   broadcastState() {
     if (this.rosterDirty) {
       this.rosterDirty = false;
-      this.broadcastAll({ t: 'roster', list: [...this.players.values()].map((p) => [p.id, p.name, p.look, p.user.guest ? 1 : 0, p.user.admin ? 1 : 0, p.prog.level, p.party]) });
+      this.broadcastAll({ t: 'roster', list: [...this.players.values()].map((p) => [p.id, p.name, p.look, p.user.guest ? 1 : 0, p.user.admin ? 1 : 0, p.prog.level, p.party, p.prog.cls || null, p.prog.title || null]) });
     }
     const all = [...this.players.values()];
     for (const p of all) {
