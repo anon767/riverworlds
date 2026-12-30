@@ -23,6 +23,10 @@ export class World {
 
   seedVillage() {
     const ex = this.gen.villageExtras();
+    // the village layout can change between versions: drop old village signs (no author) that
+    // aren't part of it any more, so their text doesn't float over a new street
+    const want = new Set(ex.signs.map((s) => `${s.x},${s.y}`));
+    for (const r of this.s.villageSigns.all()) if (!want.has(`${r.x},${r.y}`) && Math.abs(r.x) < 60 && Math.abs(r.y) < 60) this.s.deleteSign.run(r.x, r.y);
     for (const s of ex.signs) if (!this.s.signsInRect.all(s.x, s.x + 1, s.y, s.y + 1).length) this.s.upsertSign.run(s.x, s.y, s.text, null);
     for (const w of ex.waystones) if (!this.s.waystonesInRect.all(w.x, w.x + 1, w.y, w.y + 1).length) this.s.upsertWaystone.run(w.x, w.y, w.name, null);
   }

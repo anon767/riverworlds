@@ -86,6 +86,7 @@ export function openDb(file) {
     signsInRect: q('SELECT x, y, text FROM signs WHERE x >= ? AND x < ? AND y >= ? AND y < ?'),
     upsertSign: q('INSERT INTO signs (x, y, text, author) VALUES (?, ?, ?, ?) ON CONFLICT(x, y) DO UPDATE SET text = excluded.text, author = excluded.author'),
     deleteSign: q('DELETE FROM signs WHERE x = ? AND y = ?'),
+    villageSigns: q('SELECT x, y FROM signs WHERE author IS NULL'),
     allWaystones: q('SELECT w.x, w.y, w.name, w.owner, u.name AS owner_name FROM waystones w LEFT JOIN users u ON u.id = w.owner ORDER BY w.name'),
     waystonesInRect: q('SELECT x, y, name FROM waystones WHERE x >= ? AND x < ? AND y >= ? AND y < ?'),
     upsertWaystone: q('INSERT INTO waystones (x, y, name, owner) VALUES (?, ?, ?, ?) ON CONFLICT(x, y) DO UPDATE SET name = excluded.name, owner = excluded.owner'),
