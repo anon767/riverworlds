@@ -1,4 +1,5 @@
-import { CHUNK, TILE, WORLD_LIMIT, TERRAIN, OBJ_BY_ID, OBJ, T, terrainWalkable, objectSolid } from '../shared/catalog.js';
+import { CHUNK, TILE, WORLD_LIMIT, TERRAIN, OBJ_BY_ID, OBJ, T, terrainWalkable, occupiedOffsets, isWaterTerrain } from '../shared/catalog.js';
+import { computeMasks, decodeAnchor, affectedChunks } from '../shared/stamps.js';
 import { WorldGen } from './worldgen.js';
 
 export const SPAWN_PROTECT = 1; // chunks around the origin only admins may edit
@@ -15,13 +16,12 @@ export class World {
     this.tx = store.tx;
     this.gen = new WorldGen(seed);
     this.chunks = new Map();
-    this.claims = new Map(); // "cx,cy" -> { owner, ownerName }
+    this.claims = new Map();
     for (const c of this.s.allClaims.all()) this.claims.set(key(c.cx, c.cy), { owner: c.owner, ownerName: c.owner_name });
     this.seedVillage();
   }
 
   seedVillage() {
-    // village signs/waystones live in the DB like player-made ones (inserted once)
     const ex = this.gen.villageExtras();
     for (const s of ex.signs) if (!this.s.signsInRect.all(s.x, s.x + 1, s.y, s.y + 1).length) this.s.upsertSign.run(s.x, s.y, s.text, null);
     for (const w of ex.waystones) if (!this.s.waystonesInRect.all(w.x, w.x + 1, w.y, w.y + 1).length) this.s.upsertWaystone.run(w.x, w.y, w.name, null);
@@ -40,15 +40,26 @@ export class World {
     const x0 = cx * CHUNK, y0 = cy * CHUNK;
     const signs = this.s.signsInRect.all(x0, x0 + CHUNK, y0, y0 + CHUNK).map((r) => [r.x, r.y, r.text]);
     const ways = this.s.waystonesInRect.all(x0, x0 + CHUNK, y0, y0 + CHUNK).map((r) => [r.x, r.y, r.name]);
-    c = { cx, cy, g, o, signs, ways, used: Date.now(), ver: 0 };
+    c = { cx, cy, g, o, signs, ways, masks: null, used: Date.now() };
     this.chunks.set(k, c);
     return c;
   }
 
-  // drop chunks nobody has looked at for a while
+  masks(c) {
+    if (!c.masks) c.masks = computeMasks(c.cx, c.cy, (x, y) => this.chunk(x, y).o);
+    return c.masks;
+  }
+
+  invalidate(cx, cy) {
+    const c = this.chunks.get(key(cx, cy));
+    if (c) c.masks = null;
+  }
+
   evict(maxAgeMs = 10 * 60 * 1000, keep = new Set()) {
     const now = Date.now();
     for (const [k, c] of this.chunks) if (!keep.has(k) && now - c.used > maxAgeMs) this.chunks.delete(k);
+    // masks may reference evicted neighbours; they are recomputed on demand
+    for (const c of this.chunks.values()) c.masks = null;
   }
 
   tile(x, y) {
@@ -58,10 +69,20 @@ export class World {
     return { c, i, g: c.g[i], o: c.o[i] };
   }
 
+  // anchor of the object covering a tile, or null
+  coverAt(x, y) {
+    const { c, i } = this.tile(x, y);
+    const v = this.masks(c).cover[i];
+    if (!v) return null;
+    const a = decodeAnchor(v, c.cx * CHUNK, c.cy * CHUNK);
+    const at = this.tile(a.ax, a.ay);
+    return at.o ? { ...a, id: at.o } : null;
+  }
+
   solid = (tx, ty) => {
     if (Math.abs(tx) >= WORLD_LIMIT || Math.abs(ty) >= WORLD_LIMIT) return true;
-    const { g, o } = this.tile(tx, ty);
-    return !terrainWalkable(g) || objectSolid(o);
+    const { c, i, g } = this.tile(tx, ty);
+    return !terrainWalkable(g) || this.masks(c).block[i] === 1;
   };
 
   serializeChunk(c) {
@@ -79,69 +100,108 @@ export class World {
     return null;
   }
 
-  // Apply one edit. Returns { ok, change } or { error }.
+  // ---- edits ---------------------------------------------------------------
+  // Returns { ok, changes: [[x,y,g,o]...], chunks: Set<chunk> } or { error }
   edit(user, x, y, layer, value, extra = {}) {
     if (!Number.isInteger(x) || !Number.isInteger(y)) return { error: 'bad tile' };
     const deny = this.canEdit(user, x, y);
     if (deny) return { error: deny };
-    const { c, i, g, o } = this.tile(x, y);
-    let change = null;
-    if (layer === 'g') {
-      if (!Number.isInteger(value) || !TERRAIN[value]) return { error: 'bad terrain' };
-      if (value === g) return { ok: true };
-      // water can't hold solid buildings: clear objects that need land
-      let newO = o;
-      if (!terrainWalkable(value) && value !== T.planks && o && !OBJ_BY_ID[o]?.wet && !OBJ_BY_ID[o]?.onWater) newO = 0;
-      if (terrainWalkable(value) && o && OBJ_BY_ID[o]?.onWater) newO = 0;
-      this.tx(() => {
-        this.s.upsertTile.run(x, y, c.cx, c.cy, value, newO);
-        this.s.logEdit.run(Date.now(), user.id, x, y, 'g', g, value);
-        if (newO !== o) this.removeObjectData(x, y, o, c);
-      });
-      c.g[i] = value;
-      c.o[i] = newO;
-      change = [x, y, value, newO];
-    } else if (layer === 'o') {
-      if (!Number.isInteger(value) || (value !== 0 && !OBJ_BY_ID[value])) return { error: 'bad object' };
-      if (value === o && !OBJ_BY_ID[value]?.sign) return { ok: true };
-      const def = OBJ_BY_ID[value];
-      if (def) {
-        const water = g === T.water || g === T.deep;
-        if (def.onWater && g !== T.water) return { error: 'Lily pads need shallow water.' };
-        if (!def.onWater && water) return { error: 'That needs solid ground (try planks).' };
-        if (def.waystone) {
-          if (user.guest) return { error: 'Create an account to place waystones.' };
-          const name = cleanText(extra.name, 24);
-          if (!name) return { error: 'Give your waystone a name.' };
-          if (!user.admin && this.s.countWaystones.get(user.id).n >= MAX_WAYSTONES) return { error: `You can own ${MAX_WAYSTONES} waystones.` };
-          extra.name = name;
-        }
-        if (def.sign) {
-          const text = cleanText(extra.text, 160);
-          if (!text) return { error: 'Signs need some text.' };
-          extra.text = text;
-        }
+    if (layer === 'g') return this.editGround(user, x, y, value);
+    if (layer === 'o') return value === 0 ? this.removeAt(user, x, y) : this.placeAt(user, x, y, value, extra);
+    return { error: 'bad layer' };
+  }
+
+  editGround(user, x, y, value) {
+    if (!Number.isInteger(value) || !TERRAIN[value]) return { error: 'bad terrain' };
+    const t = this.tile(x, y);
+    if (t.g === value) return { ok: true, changes: [] };
+    const toWater = isWaterTerrain(value);
+    const cov = this.coverAt(x, y);
+    if (cov) {
+      const def = OBJ_BY_ID[cov.id];
+      const okOnNew = def.wet || (def.onWater ? value === T.water : !toWater);
+      if (!okOnNew) return { error: `Remove the ${def.name.toLowerCase()} first.` };
+    }
+    this.tx(() => {
+      this.s.upsertTile.run(x, y, t.c.cx, t.c.cy, value, t.o);
+      this.s.logEdit.run(Date.now(), user.id, x, y, 'g', t.g, value);
+    });
+    t.c.g[t.i] = value;
+    return { ok: true, changes: [[x, y, value, t.o]], chunks: [t.c] };
+  }
+
+  removeAt(user, x, y) {
+    // clicking any tile of a stamp removes the whole object
+    let ax = x, ay = y;
+    let at = this.tile(x, y);
+    if (!at.o) {
+      const cov = this.coverAt(x, y);
+      if (!cov) return { ok: true, changes: [] };
+      ax = cov.ax; ay = cov.ay;
+      at = this.tile(ax, ay);
+      const deny = this.canEdit(user, ax, ay);
+      if (deny) return { error: deny };
+    }
+    const def = OBJ_BY_ID[at.o];
+    this.tx(() => {
+      this.s.upsertTile.run(ax, ay, at.c.cx, at.c.cy, at.g, 0);
+      this.s.logEdit.run(Date.now(), user.id, ax, ay, 'o', at.o, 0);
+      this.removeObjectData(ax, ay, at.o, at.c);
+    });
+    at.c.o[at.i] = 0;
+    if (def) for (const [cx, cy] of affectedChunks(ax, ay, def)) this.invalidate(cx, cy);
+    this.invalidate(at.c.cx, at.c.cy);
+    return { ok: true, changes: [[ax, ay, at.g, 0]], chunks: [at.c] };
+  }
+
+  placeAt(user, x, y, value, extra) {
+    const def = OBJ_BY_ID[value];
+    if (!Number.isInteger(value) || !def) return { error: 'bad object' };
+    const at = this.tile(x, y);
+    if (at.o === value && !def.sign) return { ok: true, changes: [] };
+    // every tile the stamp occupies must be editable, free and on suitable ground
+    for (const [dx, du] of occupiedOffsets(def)) {
+      const tx = x + dx, ty = y - du;
+      if (dx || du) { const deny = this.canEdit(user, tx, ty); if (deny) return { error: deny }; }
+      const t = this.tile(tx, ty);
+      const water = isWaterTerrain(t.g);
+      if (def.onWater && t.g !== T.water) return { error: `${def.name} needs shallow water.` };
+      if (!def.onWater && !def.wet && water) return { error: 'That needs solid ground (try planks).' };
+      const cov = this.coverAt(tx, ty);
+      if (cov && !(cov.ax === x && cov.ay === y)) return { error: `Something is in the way (${OBJ_BY_ID[cov.id].name.toLowerCase()}).` };
+      if (t.o && !(tx === x && ty === y)) return { error: 'Something is in the way.' };
+    }
+    if (def.waystone) {
+      if (user.guest) return { error: 'Create an account to place waystones.' };
+      const name = cleanText(extra.name, 24);
+      if (!name) return { error: 'Give your waystone a name.' };
+      if (!user.admin && this.s.countWaystones.get(user.id).n >= MAX_WAYSTONES) return { error: `You can own ${MAX_WAYSTONES} waystones.` };
+      extra.name = name;
+    }
+    if (def.sign) {
+      const text = cleanText(extra.text, 160);
+      if (!text) return { error: 'Signs need some text.' };
+      extra.text = text;
+    }
+    const old = at.o;
+    this.tx(() => {
+      this.s.upsertTile.run(x, y, at.c.cx, at.c.cy, at.g, value);
+      this.s.logEdit.run(Date.now(), user.id, x, y, 'o', old, value);
+      if (old && old !== value) this.removeObjectData(x, y, old, at.c);
+      if (def.sign) {
+        this.s.upsertSign.run(x, y, extra.text, user.id);
+        at.c.signs = at.c.signs.filter((s) => s[0] !== x || s[1] !== y);
+        at.c.signs.push([x, y, extra.text]);
       }
-      this.tx(() => {
-        this.s.upsertTile.run(x, y, c.cx, c.cy, g, value);
-        this.s.logEdit.run(Date.now(), user.id, x, y, 'o', o, value);
-        if (o && o !== value) this.removeObjectData(x, y, o, c);
-        if (def?.sign) {
-          this.s.upsertSign.run(x, y, extra.text, user.id);
-          c.signs = c.signs.filter((s) => s[0] !== x || s[1] !== y);
-          c.signs.push([x, y, extra.text]);
-        }
-        if (def?.waystone) {
-          this.s.upsertWaystone.run(x, y, extra.name, user.id);
-          c.ways = c.ways.filter((s) => s[0] !== x || s[1] !== y);
-          c.ways.push([x, y, extra.name]);
-        }
-      });
-      c.o[i] = value;
-      change = [x, y, g, value];
-    } else return { error: 'bad layer' };
-    c.ver++;
-    return { ok: true, change, chunk: c };
+      if (def.waystone) {
+        this.s.upsertWaystone.run(x, y, extra.name, user.id);
+        at.c.ways = at.c.ways.filter((s) => s[0] !== x || s[1] !== y);
+        at.c.ways.push([x, y, extra.name]);
+      }
+    });
+    at.c.o[at.i] = value;
+    for (const d of [def, OBJ_BY_ID[old]]) if (d) for (const [cx, cy] of affectedChunks(x, y, d)) this.invalidate(cx, cy);
+    return { ok: true, changes: [[x, y, at.g, value]], chunks: [at.c] };
   }
 
   removeObjectData(x, y, o, c) {
@@ -182,40 +242,37 @@ export class World {
   }
 
   // ---- history -------------------------------------------------------------
-  // Revert a user's edits since `since` (newest first), only where the tile still
-  // shows what they placed. Returns the list of changed tiles.
+  // Revert a user's edits since `since` (newest first) where the tile still
+  // shows what they placed.
   rollback(userId, since) {
     const changed = [];
-    const edits = this.s.editsByUserSince.all(userId, since);
-    for (const e of edits) {
+    for (const e of this.s.editsByUserSince.all(userId, since)) {
       const { c, i, g, o } = this.tile(e.x, e.y);
       if (e.layer === 'g' && g === e.after) {
         const ng = e.before ?? T.grass;
         this.s.upsertTile.run(e.x, e.y, c.cx, c.cy, ng, o);
         c.g[i] = ng;
-        c.ver++;
         changed.push({ c, change: [e.x, e.y, ng, o] });
       } else if (e.layer === 'o' && o === e.after) {
         const no = e.before ?? 0;
         if (o) this.removeObjectData(e.x, e.y, o, c);
         this.s.upsertTile.run(e.x, e.y, c.cx, c.cy, g, no);
         c.o[i] = no;
-        c.ver++;
+        for (const d of [OBJ_BY_ID[o], OBJ_BY_ID[no]]) if (d) for (const [cx, cy] of affectedChunks(e.x, e.y, d)) this.invalidate(cx, cy);
         changed.push({ c, change: [e.x, e.y, g, no] });
       }
     }
     return changed;
   }
 
-  // nearest walkable spot to a tile (used for teleports/spawn)
   findOpen(tx, ty) {
-    for (let r = 0; r < 8; r++) {
+    for (let r = 0; r < 10; r++) {
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-        if (!this.solid(tx + dx, ty + dy)) return { x: (tx + dx) * TILE + TILE / 2, y: (ty + dy) * TILE + TILE / 2 + 2 };
+        if (!this.solid(tx + dx, ty + dy)) return { x: (tx + dx) * TILE + TILE / 2, y: (ty + dy) * TILE + TILE / 2 + 4 };
       }
     }
-    return { x: tx * TILE + 8, y: ty * TILE + 10 };
+    return { x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2 };
   }
 }
 

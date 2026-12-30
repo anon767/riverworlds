@@ -10,11 +10,11 @@ export class Net {
     this.lastPing = 0;
   }
 
-  connect(token, avatar) {
+  connect(token, look) {
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
     this.ws = ws;
     ws.onopen = () => {
-      ws.send(JSON.stringify({ t: 'hello', token, avatar }));
+      ws.send(JSON.stringify({ t: 'hello', token, look }));
       this.ping(true);
     };
     ws.onmessage = (e) => {

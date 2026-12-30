@@ -1,0 +1,348 @@
+#!/usr/bin/env python3
+"""Build Riverworlds' game assets from LPC sources.
+
+Usage:  tools/fetch_sources.sh /tmp/lpc   &&   python3 tools/build_assets.py /tmp/lpc
+
+Inputs  (SRC):  base/ (LPC Base Assets), atlas/a1, atlas/a2 (LPC Tile Atlas 1+2),
+                gen/ (Universal LPC Spritesheet Character Generator, sparse checkout)
+Outputs:        public/assets/lpc/{terrain,objects}.png, public/assets/lpc/char/**,
+                public/assets/lpc/creeps/*.png, shared/*.gen.js, CREDITS.md
+"""
+import csv, json, os, shutil, sys
+from PIL import Image, ImageDraw
+
+SRC = sys.argv[1]
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+OUT = os.path.join(ROOT, 'public', 'assets', 'lpc')
+os.makedirs(OUT, exist_ok=True)
+T = 32
+
+def load(path):
+    return Image.open(os.path.join(SRC, path)).convert('RGBA')
+
+BASE = 'base/LPC Base Assets/tiles/'
+SHEETS = {
+    'T': load('atlas/a1/terrain_atlas.png'),
+    'B': load('atlas/a1/base_out_atlas.png'),
+    'U': load('atlas/a2/build_atlas.png'),
+    'M': load('atlas/a2/obj_misk_atlas.png'),
+}
+for n in ['house', 'barrel', 'chests', 'buckets', 'castle_lightsources', 'rock', 'treetop', 'trunk', 'signs', 'bridges',
+          'grass', 'dirt', 'dirt2', 'water', 'cement', 'castlefloors_outside', 'country']:
+    SHEETS[n] = load(BASE + n + '.png')
+
+def tiles(sheet, x, y, w=1, h=1):
+    return SHEETS[sheet].crop((x * T, y * T, (x + w) * T, (y + h) * T))
+
+# --------------------------------------------------------------------------
+# Terrain: autotile blocks (LPC 3x6 layout) + fill textures for hard terrain
+# --------------------------------------------------------------------------
+terrain = Image.new('RGBA', (96 * 4 + 32 * 6, 192))
+blocks = {
+    'grass': SHEETS['grass'].crop((0, 0, 96, 192)),
+    'sand': tiles('T', 0, 9, 3, 6),
+    'dirt': SHEETS['dirt'].crop((0, 0, 96, 192)),
+    'dirt2': SHEETS['dirt2'].crop((0, 0, 96, 192)),
+}
+layout = {}
+for i, (k, im) in enumerate(blocks.items()):
+    terrain.paste(im, (i * 96, 0))
+    layout[k] = {'x': i * 96, 'y': 0}
+fills = {
+    'water': SHEETS['water'].crop((0, 160, 96, 192)),
+    'cobble': tiles('T', 2, 17),
+    'planks': tiles('bridges', 4, 4),
+    'tiles': tiles('castlefloors_outside', 1, 1),
+    'cement': SHEETS['cement'].crop((0, 160, 32, 192)),
+}
+x = 96 * 4
+for k, im in fills.items():
+    terrain.paste(im, (x, 0))
+    layout[k] = {'x': x, 'y': 0, 'w': im.width}
+    x += im.width
+terrain.save(os.path.join(OUT, 'terrain.png'))
+
+# --------------------------------------------------------------------------
+# Objects: (key, name, category, recipe, footprint, options)
+# recipe = list of (sheet, x, y, w, h, dx, dy) tile rects pasted into a W×H stamp
+# footprint = list of [x, yFromBottom] blocking tiles; [] = walk-through
+# --------------------------------------------------------------------------
+def R(sheet, x, y, w=1, h=1, dx=0, dy=0):
+    return (sheet, x, y, w, h, dx, dy)
+
+def signpost():
+    im = Image.new('RGBA', (32, 32))
+    d = ImageDraw.Draw(im)
+    d.rectangle([14, 14, 17, 31], fill=(92, 58, 36, 255))
+    d.rectangle([3, 4, 28, 17], fill=(62, 39, 26, 255))
+    d.rectangle([4, 5, 27, 16], fill=(176, 120, 72, 255))
+    d.rectangle([4, 5, 27, 7], fill=(204, 150, 96, 255))
+    for yy in (9, 12):
+        d.line([7, yy, 24, yy], fill=(120, 78, 46, 255))
+    return im
+
+def cottage(wall_sheet, wall_xy, door, windows=()):
+    """3x6 house: LPC gable roof (house.png) over a 3x3 wall block."""
+    im = Image.new('RGBA', (3 * T, 6 * T))
+    wx, wy = wall_xy
+    im.alpha_composite(tiles(wall_sheet, wx, wy, 3, 3), (0, 3 * T))
+    for (sheet, x, y, w, h, dx, dy) in list(windows) + [door]:
+        im.alpha_composite(tiles(sheet, x, y, w, h), (dx * T, dy * T))
+    im.alpha_composite(tiles('house', 0, 3, 3, 3), (0, 0))       # roof: ridge, gable window, shingles
+    im.alpha_composite(tiles('house', 0, 6, 3, 1), (0, 3 * T))   # eaves overlap the wall top
+    return im
+
+OBJECTS = [
+    # ---- nature
+    ('oak', 'Oak', 'nature', [R('trunk', 0, 0, 3, 3, 0, 2), R('treetop', 0, 0, 3, 3, 0, 0)], [[1, 1]], {'sway': 1}),
+    ('oak2', 'Leafy oak', 'nature', [R('trunk', 3, 0, 3, 3, 0, 2), R('treetop', 3, 0, 3, 3, 0, 0)], [[1, 1]], {'sway': 1}),
+    ('pine', 'Pine', 'nature', [R('trunk', 0, 0, 3, 3, 0, 3), R('treetop', 0, 3, 3, 4, 0, 0)], [[1, 1]], {'sway': 1}),
+    ('pine2', 'Fir', 'nature', [R('trunk', 3, 0, 3, 3, 0, 3), R('treetop', 3, 3, 3, 4, 0, 0)], [[1, 1]], {'sway': 1}),
+    ('tall_pine', 'Tall pine', 'nature', [R('T', 30, 0, 2, 5)], [[0, 0], [1, 0]], {'sway': 1}),
+    ('great_oak', 'Great oak', 'nature', [R('T', 29, 28, 3, 4)], [[1, 0]], {'sway': 1}),
+    ('young_tree', 'Young tree', 'nature', [R('T', 27, 29, 2, 3)], [[0, 0]], {'sway': 1}),
+    ('bush', 'Bush', 'nature', [R('T', 24, 12, 3, 3)], [[0, 0], [1, 0], [2, 0]], {'sway': 1}),
+    ('bush2', 'Round bush', 'nature', [R('T', 27, 12, 3, 3)], [[0, 0], [1, 0], [2, 0]], {'sway': 1}),
+    ('shrub', 'Shrub', 'nature', [R('T', 6, 24)], [], {'sway': 1}),
+    ('cattails', 'Cattails', 'nature', [R('T', 26, 29, 1, 2)], [], {'sway': 1, 'wet': 1}),
+    ('mushrooms', 'Mushrooms', 'nature', [R('T', 27, 28)], [], {}),
+    ('toadstool', 'Toadstool', 'nature', [R('T', 26, 31)], [], {}),
+    ('stump', 'Stump', 'nature', [R('T', 23, 18)], [[0, 0]], {}),
+    ('lily', 'Lily pad', 'nature', [R('T', 6, 30)], [], {'onWater': 1}),
+    ('lily_pink', 'Water lily', 'nature', [R('T', 7, 30)], [], {'onWater': 1}),
+    ('lily_white', 'White lilies', 'nature', [R('T', 8, 30)], [], {'onWater': 1}),
+    # ---- rocks
+    ('boulder', 'Boulder', 'rocks', [R('T', 18, 12, 2, 2)], [[0, 0], [1, 0]], {}),
+    ('rock', 'Rock', 'rocks', [R('T', 27, 24, 2, 2)], [[0, 0], [1, 0]], {}),
+    ('rock2', 'Grey rocks', 'rocks', [R('T', 27, 26, 2, 2)], [[0, 0], [1, 0]], {}),
+    ('stone', 'Stone', 'rocks', [R('rock', 0, 0)], [[0, 0]], {}),
+    ('pebbles', 'Pebbles', 'rocks', [R('rock', 1, 0)], [], {}),
+    ('menhir', 'Standing stone', 'rocks', [R('T', 31, 21, 1, 2)], [[0, 0]], {}),
+    ('ivy_pillar', 'Ivy pillar', 'rocks', [R('T', 20, 12, 1, 3)], [[0, 0]], {}),
+    ('pillar', 'Stone pillar', 'rocks', [R('T', 19, 15, 1, 3)], [[0, 0]], {}),
+    # ---- farm
+    ('sprout', 'Sprout', 'farm', [R('T', 13, 24)], [], {}),
+    ('lettuce', 'Lettuce', 'farm', [R('T', 10, 27)], [], {}),
+    ('tomato', 'Tomato plant', 'farm', [R('T', 13, 27)], [], {}),
+    ('carrots', 'Carrots', 'farm', [R('T', 10, 30)], [], {}),
+    ('potatoes', 'Potatoes', 'farm', [R('T', 9, 30)], [], {}),
+    ('corn', 'Corn', 'farm', [R('T', 15, 28, 1, 2)], [], {'sway': 1}),
+    ('hay', 'Hay bale', 'farm', [R('T', 0, 26, 1, 2)], [[0, 0]], {}),
+    ('bucket', 'Bucket', 'farm', [R('buckets', 0, 0)], [], {}),
+    # ---- buildings
+    ('cottage', 'Brick cottage', 'buildings', 'cottage_brick', [[x, y] for x in range(3) for y in range(3)], {'light': [2.5, '#ffcf7a', 1], 'lightAt': [1, 4]}),
+    ('stonehouse', 'Stone cottage', 'buildings', 'cottage_stone', [[x, y] for x in range(3) for y in range(3)], {'light': [2.5, '#ffcf7a', 1], 'lightAt': [1, 4]}),
+    ('torii', 'Gate', 'buildings', [R('U', 26, 0, 5, 4)], [[1, 0], [3, 0]], {}),
+    ('lion', 'Lion statue', 'buildings', [R('U', 27, 8, 2, 3)], [[0, 0], [1, 0]], {}),
+    ('birdbath', 'Bird bath', 'buildings', [R('T', 17, 12, 1, 2)], [[0, 0]], {}),
+    ('fence', 'Fence', 'buildings', [R('U', 26, 11)], [[0, 0]], {'fence': {'L': ['U', 25, 11], 'M': ['U', 26, 11], 'R': ['U', 27, 11], 'V': ['U', 25, 12]}}),
+    ('picket', 'Picket fence', 'buildings', [R('U', 29, 11)], [[0, 0]], {'fence': {'L': ['U', 28, 11], 'M': ['U', 29, 11], 'R': ['U', 30, 11], 'V': ['U', 28, 12]}}),
+    # ---- decor
+    ('sign', 'Sign', 'decor', 'signpost', [[0, 0]], {'sign': 1}),
+    ('barrel', 'Barrel', 'decor', [R('barrel', 0, 0, 1, 2)], [[0, 0]], {}),
+    ('barrels', 'Barrel stack', 'decor', [R('barrel', 2, 0, 2, 2)], [[0, 0], [1, 0]], {}),
+    ('chest', 'Chest', 'decor', [R('T', 19, 18)], [[0, 0]], {}),
+    ('chest2', 'Big chest', 'decor', [R('T', 21, 18)], [[0, 0]], {}),
+    ('torch', 'Torch', 'decor', [R('castle_lightsources', 2, 0, 1, 2)], [[0, 0]], {'light': [5, '#ffb35c', 0], 'flicker': 1}),
+    ('campfire', 'Campfire', 'decor', 'campfire', [[0, 0]], {'light': [6, '#ff9a3c', 0], 'fire': 1}),
+    ('waystone', 'Waystone', 'magic', [R('T', 31, 21, 1, 2)], [[0, 0]], {'waystone': 1, 'light': [3, '#b28cff', 0]}),
+]
+
+def campfire():
+    im = Image.new('RGBA', (32, 32))
+    d = ImageDraw.Draw(im)
+    for x0, y0 in [(4, 24), (22, 24), (10, 27), (16, 27)]:
+        d.ellipse([x0, y0, x0 + 6, y0 + 4], fill=(125, 134, 153, 255), outline=(70, 70, 86, 255))
+    d.line([6, 24, 26, 18], fill=(90, 56, 38, 255), width=4)
+    d.line([6, 18, 26, 24], fill=(110, 68, 44, 255), width=4)
+    return im
+
+SPECIAL = {
+    'signpost': signpost,
+    'campfire': campfire,
+    'cottage_brick': lambda: cottage('house', (0, 0), R('house', 3, 0, 1, 2, 1, 4)),
+    'cottage_stone': lambda: cottage('U', (0, 2), R('U', 3, 9, 1, 2, 1, 4)),
+}
+
+stamps = []
+for key, name, cat, recipe, foot, opts in OBJECTS:
+    if isinstance(recipe, str):
+        im = SPECIAL[recipe]()
+    else:
+        w = max(r[3] + r[5] for r in recipe)
+        h = max(r[4] + r[6] for r in recipe)
+        im = Image.new('RGBA', (w * T, h * T))
+        for (sheet, x, y, rw, rh, dx, dy) in recipe:
+            im.alpha_composite(tiles(sheet, x, y, rw, rh), (dx * T, dy * T))
+    stamps.append((key, name, cat, im, foot, opts))
+
+# fence pieces as extra stamps (drawn by the client's fence auto-connector)
+fence_pieces = {}
+for key, name, cat, im, foot, opts in list(stamps):
+    if 'fence' in opts:
+        for part, (sheet, x, y) in opts['fence'].items():
+            fence_pieces[f'{key}:{part}'] = tiles(sheet, x, y)
+
+# simple shelf packing into objects.png
+items = [(k, im) for k, _, _, im, _, _ in stamps] + list(fence_pieces.items())
+items.sort(key=lambda kv: -kv[1].height)
+W = 1024
+x = y = rowh = 0
+rects = {}
+for k, im in items:
+    if x + im.width > W:
+        x, y, rowh = 0, y + rowh, 0
+    rects[k] = [x, y, im.width, im.height]
+    x += im.width
+    rowh = max(rowh, im.height)
+sheet = Image.new('RGBA', (W, y + rowh))
+for k, im in items:
+    sheet.paste(im, tuple(rects[k][:2]))
+sheet.save(os.path.join(OUT, 'objects.png'))
+
+objs = []
+for key, name, cat, im, foot, opts in stamps:
+    o = {'key': key, 'name': name, 'cat': cat, 'rect': rects[key], 'w': im.width // T, 'h': im.height // T, 'foot': foot}
+    o.update(opts)
+    if 'fence' in opts:
+        o['fence'] = {p: rects[f'{key}:{p}'] for p in opts['fence']}
+    objs.append(o)
+
+# --------------------------------------------------------------------------
+# Characters: layered LPC sheets + palettes
+# --------------------------------------------------------------------------
+GEN = os.path.join(SRC, 'gen')
+SS = os.path.join(GEN, 'spritesheets')
+ANIMS = ['walk', 'idle', 'slash', 'hurt']
+used_files = []
+
+def defn(rel):
+    return json.load(open(os.path.join(GEN, 'sheet_definitions', rel)))
+
+WARDROBE = [
+    # slot, key, name, definition file
+    ('body', 'body', 'Body', 'body/body.json'),
+    ('head', 'human', 'Human', 'head/heads/human/heads_human_male.json'),
+    ('head', 'human_f', 'Human (soft)', 'head/heads/human/heads_human_female.json'),
+    *[('hair', k, n, f'hair/{f}') for k, n, f in [
+        ('plain', 'Plain', 'short/hair_plain.json'), ('bangs', 'Bangs', 'short/hair_bangs.json'), ('messy', 'Messy', 'short/hair_messy1.json'),
+        ('parted', 'Parted', 'short/hair_parted.json'), ('pixie', 'Pixie', 'short/hair_pixie.json'), ('bedhead', 'Bedhead', 'short/hair_bedhead.json'),
+        ('swoop', 'Swoop', 'short/hair_swoop.json'), ('page', 'Page', 'short/hair_page.json'), ('bob', 'Bob', 'bob/hair_bob.json'),
+        ('long', 'Long', 'long/hair_long.json'), ('curly', 'Curly', 'curly/hair_curly_short.json'), ('afro', 'Afro', 'afro/hair_afro.json')]],
+    ('torso', 'longsleeve', 'Long-sleeve shirt', 'torso/shirts/longsleeve/torso_clothes_longsleeve.json'),
+    ('torso', 'tshirt', 'T-shirt', 'torso/shirts/shortsleeve/torso_clothes_tshirt.json'),
+    ('torso', 'cardigan', 'Cardigan', 'torso/shirts/longsleeve/torso_clothes_longsleeve2_cardigan.json'),
+    ('torso', 'sleeveless', 'Sleeveless', 'torso/shirts/sleeveless/torso_clothes_sleeveless2.json'),
+    ('torso', 'leather', 'Leather armour', 'torso/armour/torso_armour_leather.json'),
+    ('torso', 'plate', 'Plate armour', 'torso/armour/torso_armour_plate.json'),
+    ('legs', 'pants', 'Pants', 'legs/pants/legs_pants.json'),
+    ('legs', 'cuffed', 'Cuffed pants', 'legs/pants/legs_cuffed.json'),
+    ('legs', 'pantaloons', 'Pantaloons', 'legs/pants/legs_pantaloons.json'),
+    ('legs', 'skirt', 'Skirt', 'legs/skirts/legs_skirts_plain.json'),
+    ('feet', 'shoes', 'Shoes', 'feet/shoes/feet_shoes_basic.json'),
+    ('feet', 'boots', 'Boots', 'feet/boots/feet_boots_basic.json'),
+]
+BODY_TYPES = ['male', 'female']
+wardrobe = {}
+for slot, key, name, rel in WARDROBE:
+    d = defn(rel)
+    l1 = d['layer_1']
+    rec = d.get('recolors') or {}
+    material = rec.get('material') or (rec.get('color_1') or {}).get('material')
+    if d.get('match_body_color'):
+        material = 'body'
+    item = {'slot': slot, 'name': name, 'z': l1.get('zPos', 0), 'material': material, 'paths': {}}
+    ok = True
+    for bt in BODY_TYPES:
+        p = l1.get(bt)
+        if not p:
+            ok = False
+            break
+        dst_dir = os.path.join(OUT, 'char', slot, key, bt)
+        os.makedirs(dst_dir, exist_ok=True)
+        for a in ANIMS:
+            src = os.path.join(SS, p, f'{a}.png')
+            if not os.path.exists(src):
+                continue
+            Image.open(src).convert('RGBA').save(os.path.join(dst_dir, f'{a}.png'))
+            used_files.append(os.path.join(p, f'{a}.png').replace('\\', '/'))
+        item['paths'][bt] = f'char/{slot}/{key}/{bt}/'
+    if ok:
+        wardrobe[key] = item
+
+# weapon: arming sword (steel) — universal layers for walk/idle/hurt, 128px frames for slash
+SW = os.path.join(SS, 'weapon/sword/arming')
+dst = os.path.join(OUT, 'char', 'weapon', 'sword')
+os.makedirs(dst, exist_ok=True)
+for a in ['walk', 'idle', 'hurt']:
+    for layer in ['fg', 'bg']:
+        p = f'weapon/sword/arming/universal/{layer}/{a}/steel.png'
+        shutil.copy(os.path.join(SS, p), os.path.join(dst, f'{a}_{layer}.png'))
+        used_files.append(p)
+for layer in ['fg', 'bg']:
+    p = f'weapon/sword/arming/attack_slash/{layer}/steel.png'
+    shutil.copy(os.path.join(SS, p), os.path.join(dst, f'slash_{layer}.png'))
+    used_files.append(p)
+wardrobe['sword'] = {'slot': 'weapon', 'name': 'Arming sword', 'z': 140, 'zBack': 9, 'material': None, 'weapon': True,
+                     'paths': {bt: 'char/weapon/sword/' for bt in BODY_TYPES}, 'slashFrame': 128}
+
+palettes = {}
+for m in ['body', 'hair', 'cloth', 'metal', 'eye']:
+    meta = json.load(open(os.path.join(GEN, 'palette_definitions', m, f'meta_{m}.json')))
+    pal = json.load(open(os.path.join(GEN, 'palette_definitions', m, f'{m}_ulpc.json')))
+    palettes[m] = {'base': meta['base'], 'colors': pal}
+
+# --------------------------------------------------------------------------
+# Creeps (LPC base monsters: 3 frames × 4 directions)
+# --------------------------------------------------------------------------
+cdst = os.path.join(OUT, 'creeps')
+os.makedirs(cdst, exist_ok=True)
+for n in ['slime', 'bat', 'bee', 'snake', 'ghost', 'eyeball']:
+    shutil.copy(os.path.join(SRC, 'base/LPC Base Assets/sprites/monsters', f'{n}.png'), os.path.join(cdst, f'{n}.png'))
+
+# --------------------------------------------------------------------------
+# Generated modules
+# --------------------------------------------------------------------------
+def write_js(name, obj, comment):
+    with open(os.path.join(ROOT, 'shared', name), 'w') as f:
+        f.write(f'// GENERATED by tools/build_assets.py — {comment}. Do not edit by hand.\n')
+        f.write('export default ' + json.dumps(obj, separators=(',', ':')) + ';\n')
+
+write_js('objects.gen.js', objs, 'placeable objects (rects in public/assets/lpc/objects.png)')
+write_js('terrain.gen.js', layout, 'terrain blocks in public/assets/lpc/terrain.png')
+write_js('wardrobe.gen.js', {'items': wardrobe, 'palettes': palettes, 'bodyTypes': BODY_TYPES}, 'character layers + palettes')
+
+# --------------------------------------------------------------------------
+# Credits
+# --------------------------------------------------------------------------
+credits = {}
+with open(os.path.join(GEN, 'CREDITS.csv'), newline='') as f:
+    for row in csv.DictReader(f):
+        credits[row['filename'].strip()] = row
+authors, licenses, urls = set(), set(), set()
+missing = 0
+for p in used_files:
+    row = credits.get(p)
+    if not row:
+        d = os.path.dirname(p)
+        while d and not row:
+            row = next((r for k, r in credits.items() if k.startswith(d + '/')), None)
+            d = os.path.dirname(d)
+    if not row:
+        missing += 1
+        continue
+    authors.update(a.strip() for a in row['authors'].split(',') if a.strip())
+    licenses.update(l.strip() for l in row['licenses'].split(',') if l.strip())
+    urls.update(u.strip() for u in row['urls'].split(',') if u.strip())
+with open(os.path.join(ROOT, 'CREDITS.md'), 'w') as f:
+    f.write('# Credits\n\nRiverworlds uses artwork from the Liberated Pixel Cup (LPC) family of assets. Thank you to every artist below.\n\n')
+    f.write('## World tiles and objects\n\n')
+    f.write('- **LPC Base Assets** (Lanea Zimmerman "Sharm", Stephen Challener "Redshrike", Charles Sanchez "CharlesGabriel", Manuel Riecke "MrBeast", Daniel Armstrong "HughSpectrum"): CC-BY-SA 3.0 / GPL 3.0, https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles\n')
+    f.write('- **LPC Tile Atlas** and **LPC Tile Atlas 2** (compiled by Casper Nilsson / "C.Nilsson", with art by Lanea Zimmerman, Daniel Eddeland, Johann Charlot, Stephen Challener and other LPC participants): CC-BY-SA 3.0 / GPL 3.0, https://opengameart.org/content/lpc-tile-atlas and https://opengameart.org/content/lpc-tile-atlas2\n')
+    f.write('- **LPC monsters** (slime, bat, bee, snake, ghost, eyeball) from the LPC Base Assets.\n\n')
+    f.write('## Characters\n\nLayers from the [Universal LPC Spritesheet Character Generator](https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator).\n\n')
+    f.write(f'**Licences:** {", ".join(sorted(licenses))}\n\n**Artists:** {", ".join(sorted(authors))}\n\n**Sources:**\n\n')
+    for u in sorted(urls):
+        f.write(f'- {u}\n')
+    f.write('\n## Fonts\n\n- Pixelify Sans, Nunito: SIL Open Font License 1.1\n')
+print(f'objects: {len(objs)}  wardrobe: {len(wardrobe)}  char files: {len(used_files)} (no credit row: {missing})  objects.png {sheet.size}')

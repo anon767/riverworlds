@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import WebSocket from 'ws';
 import { createServer } from '../server/index.js';
 import { stepPlayer, BTN } from '../shared/sim.js';
-import { CHUNK, terrainWalkable, objectSolid } from '../shared/catalog.js';
+import { CHUNK, TILE, terrainWalkable } from '../shared/catalog.js';
+import { computeMasks } from '../shared/stamps.js';
 
 let app, port;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -44,7 +45,7 @@ test('auth API and session hello', async () => {
   const ws = await connect(r.token);
   const w = await waitFor(ws, (m) => m.t === 'welcome');
   assert.equal(w.name, 'Walker');
-  assert.equal(w.avatar, 4);
+  assert.equal(w.look.bt, 'male');
   await waitFor(ws, (m) => m.t === 'chunk');
   const chunks = ws.msgs.filter((m) => m.t === 'chunk');
   await sleep(200);
@@ -103,7 +104,7 @@ test('edits broadcast to everyone nearby; rejected edits are corrected for the s
   assert.ok(tx, 'found grass');
   const pp = [...app.game.players.values()].find((p) => p.name === 'Painter');
   const pw = [...app.game.players.values()].find((p) => p.name === 'Watcher');
-  pp.s.x = pw.s.x = tx * 16 + 8; pp.s.y = pw.s.y = ty * 16 + 8;
+  pp.s.x = pw.s.x = tx * TILE + TILE / 2; pp.s.y = pw.s.y = ty * TILE + TILE / 2;
   app.game.updateSubscriptions(pp, true);
   app.game.updateSubscriptions(pw, true);
   await sleep(100);
@@ -151,18 +152,22 @@ test('client prediction matches the server exactly under 60 ms latency', async (
   const g = await fetch(`http://localhost:${p2}/api/guest`, { method: 'POST', body: JSON.stringify({ name: 'Predictor' }) }).then((r) => r.json());
   const LAT = 60;
   const chunks = new Map();
+  // same collision the browser uses: terrain + footprint masks of multi-tile objects
+  const masks = new Map();
   const solid = (x, y) => {
-    const c = chunks.get(`${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`);
+    const k = `${Math.floor(x / CHUNK)},${Math.floor(y / CHUNK)}`;
+    const c = chunks.get(k);
     if (!c) return true;
+    if (!masks.has(k)) masks.set(k, computeMasks(c.cx, c.cy, (a, b2) => chunks.get(`${a},${b2}`)?.o || null));
     const i = (y - c.cy * CHUNK) * CHUNK + (x - c.cx * CHUNK);
-    return !terrainWalkable(c.g[i]) || objectSolid(c.o[i]);
+    return !terrainWalkable(c.g[i]) || masks.get(k).block[i] === 1;
   };
   let me = null, pending = [], seq = 0, ack = 0;
   const corrections = [];
   const ws = new WebSocket(`ws://localhost:${p2}/ws`);
   ws.on('message', (d) => setTimeout(() => {
     const m = JSON.parse(d.toString());
-    if (m.t === 'chunk') chunks.set(`${m.c.cx},${m.c.cy}`, m.c);
+    if (m.t === 'chunk') { chunks.set(`${m.c.cx},${m.c.cy}`, m.c); masks.clear(); }
     if (m.t === 'welcome') me = { x: m.x, y: m.y, face: 0, moving: false };
     if (Array.isArray(m) && me) {
       ack = m[2];

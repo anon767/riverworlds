@@ -1,6 +1,7 @@
-import { TILE, CHUNK, OBJECTS, OBJ_BY_ID, TERRAIN, CATEGORIES, AVATARS, CLASSIC_AVATARS, CLASSIC_BASE } from '/shared/catalog.js';
+import { TILE, CHUNK, OBJECTS, OBJ_BY_ID, TERRAIN, CATEGORIES } from '/shared/catalog.js';
 import { ClientWorld } from './chunks.js';
-import { objectIcon, terrainIcon, sheets } from './sprites.js';
+import { objectIcon, terrainIcon } from './sprites.js';
+import { mountCreator, portrait } from './creator.js';
 
 const $ = (id) => document.getElementById(id);
 function el(tag, cls, text) {
@@ -8,22 +9,6 @@ function el(tag, cls, text) {
   if (cls) e.className = cls;
   if (text != null) e.textContent = text;
   return e;
-}
-
-export function avatarCanvas(a, size = 48) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 16;
-  c.style.width = c.style.height = `${size}px`;
-  c.className = 'pix';
-  const g = c.getContext('2d');
-  if (a >= CLASSIC_BASE) {
-    const img = sheets.classic[a - CLASSIC_BASE];
-    if (img) { c.width = img.width / 4; c.height = img.height / 4; g.drawImage(img, 0, 0, c.width, c.height, 0, 0, c.width, c.height); c.style.width = `${size * 0.67}px`; }
-    return c;
-  }
-  const idx = AVATARS[a]?.idx ?? AVATARS[0].idx;
-  g.drawImage(sheets.d, (idx % 12) * 16, Math.floor(idx / 12) * 16, 16, 16, 0, 0, 16, 16);
-  return c;
 }
 
 export class UI {
@@ -111,7 +96,7 @@ export class UI {
       if (t) {
         const hex = ClientWorld.mapColor(t.g);
         col = cols[hex] ||= [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
-        if (t.o) { const d = OBJ_BY_ID[t.o]; col = d.cat === 'nature' ? (d.walk ? col : [72, 130, 70]) : d.cat === 'house' || d.cat === 'castle' ? [176, 92, 76] : [240, 230, 210]; }
+        if (t.o) { const d = OBJ_BY_ID[t.o]; col = d.cat === 'nature' ? (d.solid ? [46, 100, 52] : col) : d.cat === 'buildings' ? [176, 92, 76] : d.cat === 'rocks' ? [140, 140, 150] : [240, 230, 210]; }
       }
       const p = (j * R * 2 + i) * 4;
       img.data[p] = col[0]; img.data[p + 1] = col[1]; img.data[p + 2] = col[2]; img.data[p + 3] = 255;
@@ -136,7 +121,7 @@ export class UI {
     if (me) {
       const holder = $('me-avatar');
       holder.textContent = '';
-      holder.append(avatarCanvas(me.avatar, 40));
+      holder.append(portrait(me.look, 40));
       $('me-name').textContent = me.name;
       $('me-badge').textContent = me.admin ? 'admin' : me.guest ? 'guest' : '';
       this.setGuest(me.guest);
@@ -197,9 +182,12 @@ export class UI {
       b.dataset.layer = it.layer;
       b.dataset.id = it.id;
       const c = document.createElement('canvas');
-      c.width = c.height = 16;
+      c.width = c.height = 48;
       c.className = 'pix';
-      c.getContext('2d').drawImage(it.icon, 0, 0);
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      const s = it.icon.width <= 32 ? 1.5 : 1;
+      g.drawImage(it.icon, (48 - it.icon.width * s) / 2, (48 - it.icon.height * s) / 2, it.icon.width * s, it.icon.height * s);
       b.append(c);
       b.addEventListener('click', () => this.game.select(it.layer, it.id));
       grid.append(b);
@@ -283,7 +271,7 @@ export class UI {
     const g = this.game;
     const rows = [...g.roster.values()].map((p) => {
       const r = el('div', 'player');
-      r.append(avatarCanvas(p.avatar, 28), el('b', '', p.name));
+      r.append(portrait(p.look, 28), el('b', '', p.name));
       if (p.admin) r.append(el('em', 'badge gold', 'admin'));
       else if (p.guest) r.append(el('em', 'badge', 'guest'));
       return r;
@@ -293,15 +281,12 @@ export class UI {
 
   openMenu() {
     const g = this.game;
-    const grid = el('div', 'avatars');
-    const list = [...AVATARS.map((a, i) => ({ id: i, name: a.name })), ...(g.classic ? CLASSIC_AVATARS.map((a, i) => ({ id: CLASSIC_BASE + i, name: a.name })) : [])];
-    for (const a of list) {
-      const b = el('button', `av${g.avatar === a.id ? ' on' : ''}`);
-      b.title = a.name;
-      b.append(avatarCanvas(a.id, 40));
-      b.onclick = () => { this.onAvatar && this.onAvatar(a.id); this.closeModal(); };
-      grid.append(b);
-    }
+    const grid = el('div', '');
+    let pending = null;
+    mountCreator(grid, g.look, (look) => {
+      clearTimeout(pending);
+      pending = setTimeout(() => this.onLook && this.onLook(look), 250);
+    }, { classic: g.classic });
     const vol = el('input');
     vol.type = 'range'; vol.min = 0; vol.max = 1; vol.step = 0.05; vol.value = this.volume ?? 0.6;
     vol.oninput = () => this.onVolume && this.onVolume(Number(vol.value));
@@ -313,8 +298,8 @@ export class UI {
     const musRow = el('label', 'vol', 'Lo-fi music ');
     musRow.append(mus);
     const help = el('div', 'help');
-    help.innerHTML = '<b>WASD</b> walk · <b>Shift</b> run · <b>B</b> build · <b>E</b> use · <b>Enter</b> chat · <b>1–8</b> emotes · <b>Q</b> pick · <b>Ctrl+Z</b> undo · <b>M</b> music · <b>wheel</b> zoom<br>Commands: <code>/claim</code> <code>/unclaim</code> <code>/who</code> <code>/spawn</code> <code>/me</code>';
-    const out = [el('h2', '', 'Riverworlds'), el('p', 'sub', 'Choose your look'), grid, volRow, musRow, help];
+    help.innerHTML = '<b>WASD</b> walk · <b>Shift</b> run · <b>B</b> build · <b>E</b> use · <b>Enter</b> chat · <b>1–8</b> emotes · <b>F</b> swing sword · <b>Q</b> pick · <b>Ctrl+Z</b> undo · <b>M</b> music · <b>wheel</b> zoom<br>Commands: <code>/claim</code> <code>/unclaim</code> <code>/who</code> <code>/spawn</code> <code>/me</code>';
+    const out = [el('h2', '', 'Riverworlds'), el('p', 'sub', 'Your look'), grid, volRow, musRow, help];
     if (g.guest) {
       const up = el('button', 'primary', 'Create an account (keep your stuff)');
       up.onclick = () => this.openUpgrade();

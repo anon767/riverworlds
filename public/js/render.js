@@ -1,6 +1,7 @@
-import { TILE, CHUNK, OBJ_BY_ID, T } from '/shared/catalog.js';
+import { TILE, CHUNK, OBJ_BY_ID, T, MAX_STAMP_W, MAX_STAMP_H, occupiedOffsets, CREEPS } from '/shared/catalog.js';
 import { CHUNK_PX } from './chunks.js';
-import { drawObject, drawAvatar } from './sprites.js';
+import { drawObject, drawCharacter, drawCreep, objectGhost, terrainIcon, sheets } from './sprites.js';
+import TERRAIN_LAYOUT from '/shared/terrain.gen.js';
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 
@@ -74,14 +75,14 @@ export class Renderer {
     this.canvas.style.width = `${this.w}px`;
     this.canvas.style.height = `${this.h}px`;
     // integer pixel scale (device pixels per world pixel) keeps pixel art crisp
-    const auto = Math.max(2, Math.round((this.h * this.dpr) / (16 * 15)));
+    const auto = Math.max(1, Math.round((this.h * this.dpr) / (TILE * 15)));
     this.scale = this.zoomPref ? Math.max(1, Math.min(8, this.zoomPref)) : auto;
     this.light.width = Math.ceil(this.canvas.width / 4);
     this.light.height = Math.ceil(this.canvas.height / 4);
   }
 
   zoom(delta) {
-    this.zoomPref = Math.max(2, Math.min(8, (this.zoomPref || this.scale) + delta));
+    this.zoomPref = Math.max(1, Math.min(6, (this.zoomPref || this.scale) + delta));
     this.resize();
   }
 
@@ -125,15 +126,31 @@ export class Renderer {
     ctx.imageSmoothingEnabled = false;
     ctx.setTransform(scale, 0, 0, scale, -o.x * scale, -o.y * scale);
 
-    // 1. water everywhere (land covers it)
-    const frame = this.water[Math.floor(this.time * 5) % this.water.length];
-    const pat = ctx.createPattern(frame, 'repeat');
-    const drift = (this.time * 6) % 64;
-    ctx.save();
-    ctx.translate(drift, 0);
-    ctx.fillStyle = pat;
-    ctx.fillRect(o.x - drift - 64, o.y - 64, vw + 128, vh + 128);
-    ctx.restore();
+    // 1. water everywhere (land covers it): LPC water texture + drifting shimmer
+    if (!this.waterTex && sheets.terrain) {
+      const w = TERRAIN_LAYOUT.water;
+      const c = document.createElement('canvas');
+      c.width = 96; c.height = 32;
+      c.getContext('2d').drawImage(sheets.terrain, w.x, w.y, 96, 32, 0, 0, 96, 32);
+      this.waterTex = ctx.createPattern(c, 'repeat');
+      this.shimmer = this.water.map((f) => ctx.createPattern(f, 'repeat'));
+    }
+    if (this.waterTex) {
+      const drift = (this.time * 5) % 96;
+      ctx.save();
+      ctx.translate(drift, 0);
+      ctx.fillStyle = this.waterTex;
+      ctx.fillRect(o.x - drift - 96, o.y - 64, vw + 192, vh + 128);
+      ctx.restore();
+      ctx.save();
+      ctx.globalAlpha = 0.22;
+      ctx.globalCompositeOperation = 'lighter';
+      const sd = (this.time * 9) % 64;
+      ctx.translate(-sd, sd * 0.3);
+      ctx.fillStyle = this.shimmer[Math.floor(this.time * 4) % this.shimmer.length];
+      ctx.fillRect(o.x + sd - 64, o.y - sd * 0.3 - 64, vw + 128, vh + 128);
+      ctx.restore();
+    }
 
     // 2. terrain chunks
     const cx0 = Math.floor(o.x / CHUNK_PX), cy0 = Math.floor(o.y / CHUNK_PX);
@@ -151,9 +168,9 @@ export class Renderer {
       if (g === T.water || g === T.deep) this.particles.push({ kind: 'sparkle', x, y, life: 0.6, max: 0.6 });
     }
 
-    // 3. objects + players, y-sorted
-    const tx0 = Math.floor(o.x / TILE) - 1, ty0 = Math.floor(o.y / TILE) - 1;
-    const tx1 = Math.ceil((o.x + vw) / TILE) + 1, ty1 = Math.ceil((o.y + vh) / TILE) + 2;
+    // 3. objects (multi-tile stamps), players and creeps, y-sorted by their base
+    const tx0 = Math.floor(o.x / TILE) - MAX_STAMP_W, ty0 = Math.floor(o.y / TILE) - 1;
+    const tx1 = Math.ceil((o.x + vw) / TILE) + 1, ty1 = Math.ceil((o.y + vh) / TILE) + MAX_STAMP_H;
     const items = [];
     const lights = [];
     for (let ty = ty0; ty <= ty1; ty++) {
@@ -162,25 +179,35 @@ export class Renderer {
         if (!id) continue;
         const def = OBJ_BY_ID[id];
         if (!def) continue;
-        items.push({ y: (ty + 1) * TILE - (def.onWater ? 8 : 0), def, tx, ty });
-        if (def.light) lights.push({ x: tx * TILE + 8, y: ty * TILE + (def.fire ? 10 : 4), r: def.light.r * TILE, c: def.light.c, night: def.light.night, fire: def.fire, seed: tx * 13 + ty * 7 });
+        // skip stamps entirely outside the view
+        if ((tx + def.w) * TILE < o.x || tx * TILE > o.x + vw || (ty + 1) * TILE < o.y || (ty + 1 - def.h) * TILE > o.y + vh) continue;
+        items.push({ y: (ty + 1) * TILE - (def.onWater ? 16 : 1), def, tx, ty });
+        if (def.light) {
+          const [lx, lu] = def.lightAt || [def.w / 2 - 0.5, def.fire ? 0 : def.h - 1];
+          lights.push({ x: (tx + lx) * TILE + 16, y: (ty - lu) * TILE + (def.fire ? 20 : 8), r: def.light[0] * TILE, c: def.light[1], night: !!def.light[2], fire: def.fire || def.flicker, seed: tx * 13 + ty * 7 });
+        }
       }
     }
     for (const p of scene.players) items.push({ y: p.y, player: p });
+    for (const c of scene.creeps || []) items.push({ y: c.y, creep: c });
     items.sort((a, b) => a.y - b.y);
     const t = this.time;
     for (const it of items) {
       if (it.player) { this.drawPlayer(it.player, scene); continue; }
+      if (it.creep) { const c = it.creep; drawCreep(ctx, c.kind, c.x, c.y, c.face, c.moving, t + c.id, c.hit); continue; }
       const { def, tx, ty } = it;
-      const x = tx * TILE, y = ty * TILE;
       if (def.sway) {
-        const sk = Math.sin(t * 1.6 + tx * 0.7 + ty * 0.3) * 0.045 + (scene.rustle?.get(`${tx},${ty}`) || 0);
+        const base = (ty + 1) * TILE;
+        const sk = Math.sin(t * 1.4 + tx * 0.7 + ty * 0.3) * 0.02 + (scene.rustle?.get(`${tx},${ty}`) || 0);
         ctx.save();
-        ctx.transform(1, 0, sk, 1, -sk * (y + 16), 0);
-        drawObject(ctx, def, x, y, t, world, tx, ty);
+        ctx.transform(1, 0, sk, 1, -sk * base, 0);
+        drawObject(ctx, def, tx, ty, t, world);
         ctx.restore();
-      } else drawObject(ctx, def, x, y, t, world, tx, ty);
-      if (def.fire && Math.random() < dt * 12) this.particles.push({ kind: 'spark', x: x + rand(5, 11), y: y + 8, vx: rand(-6, 6), vy: rand(-30, -16), life: rand(0.5, 1), max: 1 });
+      } else drawObject(ctx, def, tx, ty, t, world);
+      if ((def.fire || def.flicker) && Math.random() < dt * 10) {
+        const [lx, lu] = def.lightAt || [def.w / 2 - 0.5, def.fire ? 0 : def.h - 1];
+        this.particles.push({ kind: 'spark', x: (tx + lx) * TILE + rand(10, 22), y: (ty - lu) * TILE + (def.fire ? 14 : 4), vx: rand(-8, 8), vy: rand(-40, -20), life: rand(0.5, 1), max: 1 });
+      }
     }
 
     // particles (world space)
@@ -203,18 +230,17 @@ export class Renderer {
 
   drawPlayer(p, scene) {
     const ctx = this.ctx;
-    // shadow
     ctx.fillStyle = 'rgba(30,20,40,0.28)';
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 1, 5.5, 2, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + 1, 11, 4, 0, 0, Math.PI * 2);
     ctx.fill();
-    drawAvatar(ctx, p.avatar, p.x, p.y, p.face, p.walkT, p.moving);
-    if (p.moving && Math.random() < 0.15) this.particles.push({ kind: 'dust', x: p.x + rand(-3, 3), y: p.y, life: 0.4, max: 0.4 });
+    drawCharacter(ctx, p.look, p.x, p.y, { anim: p.anim, t: p.animT, face: p.face, moving: p.moving });
+    if (p.moving && Math.random() < 0.15) this.particles.push({ kind: 'dust', x: p.x + rand(-5, 5), y: p.y, life: 0.4, max: 0.4 });
   }
 
   drawLabels(p) {
     const ctx = this.ctx;
-    const s = this.worldToScreen(p.x, p.y - 18);
+    const s = this.worldToScreen(p.x, p.y - 52);
     const fs = Math.max(11, Math.round(this.scale / this.dpr * 3.4));
     ctx.font = `600 ${fs}px Nunito, system-ui, sans-serif`;
     ctx.textAlign = 'center';
@@ -283,7 +309,7 @@ export class Renderer {
 
   drawSign(sp) {
     const ctx = this.ctx;
-    const s = this.worldToScreen(sp.x * TILE + 8, sp.y * TILE);
+    const s = this.worldToScreen(sp.x * TILE + 16, sp.y * TILE);
     ctx.font = '600 15px Nunito, system-ui, sans-serif';
     const lines = wrap(ctx, sp.text, 260);
     const w = Math.min(290, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 28);
@@ -500,17 +526,32 @@ export class Renderer {
     ctx.stroke();
     ctx.setLineDash([]);
     // cursor
-    if (b.cursor) {
-      const { tx, ty, size, ok, icon } = b.cursor;
-      const r = Math.floor(size / 2);
-      ctx.globalAlpha = 0.65;
-      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-        if (icon) ctx.drawImage(icon, (tx + dx) * TILE, (ty + dy) * TILE);
-      }
+    const c = b.cursor;
+    if (!c) return;
+    ctx.lineWidth = 1;
+    if (c.mode === 'terrain') {
+      const r = Math.floor(c.size / 2);
+      ctx.globalAlpha = 0.6;
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) ctx.drawImage(terrainIcon(c.id), (c.tx + dx) * TILE, (c.ty + dy) * TILE);
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = ok ? '#ffffff' : '#ff5d6c';
-      ctx.lineWidth = 1;
-      ctx.strokeRect((tx - r) * TILE + 0.5, (ty - r) * TILE + 0.5, size * TILE - 1, size * TILE - 1);
+      ctx.strokeStyle = c.ok ? '#ffffff' : '#ff5d6c';
+      ctx.strokeRect((c.tx - r) * TILE + 0.5, (c.ty - r) * TILE + 0.5, c.size * TILE - 1, c.size * TILE - 1);
+    } else if (c.mode === 'object') {
+      const g = objectGhost(c.def);
+      ctx.globalAlpha = c.ok ? 0.7 : 0.4;
+      ctx.drawImage(g, c.tx * TILE, (c.ty + 1) * TILE - g.height);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = c.ok ? 'rgba(255,255,255,0.9)' : '#ff5d6c';
+      for (const [dx, du] of occupiedOffsets(c.def)) ctx.strokeRect((c.tx + dx) * TILE + 0.5, (c.ty - du) * TILE + 0.5, TILE - 1, TILE - 1);
+    } else if (c.mode === 'erase') {
+      ctx.strokeStyle = '#ff5d6c';
+      ctx.fillStyle = 'rgba(255,93,108,0.18)';
+      if (c.target) {
+        const d = OBJ_BY_ID[c.target.id];
+        const x = c.target.ax * TILE, y = (c.target.ay + 1) * TILE - d.h * TILE;
+        ctx.fillRect(x, y, d.w * TILE, d.h * TILE);
+        ctx.strokeRect(x + 0.5, y + 0.5, d.w * TILE - 1, d.h * TILE - 1);
+      } else ctx.strokeRect(c.tx * TILE + 0.5, c.ty * TILE + 0.5, TILE - 1, TILE - 1);
     }
   }
 }

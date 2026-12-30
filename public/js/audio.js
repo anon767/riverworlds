@@ -96,6 +96,7 @@ export class Audio {
       case 'chat': this.tone('sine', 880, 990, 0.08, 0.08); break;
       case 'emote': this.tone('triangle', 660, 990, 0.12, 0.12); this.tone('triangle', 990, 1320, 0.1, 0.1, 0.08); break;
       case 'whoosh': this.hiss(0.6, 600, 0.3, 'bandpass', 0.6); [523, 659, 784, 1046].forEach((f, i) => this.tone('sine', f, f, 0.25, 0.1, 0.1 + i * 0.07)); break;
+      case 'swish': this.hiss(0.16, 2600, 0.16, 'bandpass', 0.8); this.tone('sine', 520, 220, 0.12, 0.05); break;
       case 'error': this.tone('square', 220, 180, 0.12, 0.06); break;
       case 'join': [392, 523, 659].forEach((f, i) => this.tone('triangle', f, f, 0.2, 0.12, i * 0.09)); break;
       default:

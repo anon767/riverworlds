@@ -7,7 +7,7 @@ import { openDb } from '../server/db.js';
 import { Auth, validName } from '../server/auth.js';
 import { World } from '../server/world.js';
 import { WorldGen } from '../server/worldgen.js';
-import { OBJ, T, TILE, CHUNK } from '../shared/catalog.js';
+import { OBJ, OBJ_BY_ID, T, TILE, CHUNK, occupiedOffsets } from '../shared/catalog.js';
 import { makeState, stepPlayer, BTN } from '../shared/sim.js';
 
 function fresh(file = ':memory:') {
@@ -17,9 +17,13 @@ function fresh(file = ':memory:') {
 
 // a wilderness tile far from Riverhub that is dry grass
 function wildTile(world) {
-  for (let x = 200; x < 400; x++) {
-    const { g, o } = world.tile(x, -150);
-    if (g === T.grass && !o) return { x, y: -150 };
+  for (let x = 200; x < 1200; x++) {
+    let ok = true;
+    for (let dx = -1; dx <= 5 && ok; dx++) for (let dy = -6; dy <= 1 && ok; dy++) {
+      const t = world.tile(x + dx, -150 + dy);
+      if (t.g !== T.grass || t.o || world.coverAt(x + dx, -150 + dy)) ok = false;
+    }
+    if (ok) return { x, y: -150 };
   }
   throw new Error('no grass found');
 }
@@ -44,9 +48,10 @@ test('player can walk from spawn across the bridge (collision vs world)', () => 
   const p = makeState(8, 26);
   for (let i = 0; i < 30 * 8; i++) stepPlayer(p, BTN.DOWN, world.solid);
   assert.ok(p.y > 20 * TILE, `walked south to y=${(p.y / TILE).toFixed(1)}`);
-  const q = makeState(5 * TILE, 3 * TILE + 8);
+  const q = makeState(7 * TILE + 16, 3 * TILE + 8);
   for (let i = 0; i < 30 * 4; i++) stepPlayer(q, BTN.DOWN, world.solid);
-  assert.ok(world.tile(5, Math.floor(q.y / TILE) + 1).g === T.water || world.tile(5, Math.floor(q.y / TILE) + 1).g === T.deep || world.tile(5, Math.floor(q.y / TILE) + 1).g === T.sand, 'stopped at the shore');
+  const below = world.tile(7, Math.floor(q.y / TILE) + 1).g;
+  assert.ok(below === T.water || below === T.deep, `stopped at the shore (next tile terrain ${below})`);
 });
 
 test('auth: register, login, guest names, upgrade, sessions', () => {
@@ -80,17 +85,17 @@ test('permissions: Riverhub protected, wilderness open, claims exclusive', () =>
   const guest = auth.guest('Guesty').user;
   const alice = auth.register('Alice', 'secret12').user;
   const bob = auth.register('Bob', 'secret12').user;
-  assert.match(world.edit(guest, 3, 3, 'o', OBJ.oak.id).error, /protected/);
+  assert.match(world.edit(guest, 3, 3, 'o', OBJ.stump.id).error, /protected/);
   const w = wildTile(world);
-  assert.ok(world.edit(guest, w.x, w.y, 'o', OBJ.oak.id).ok);
-  assert.equal(world.tile(w.x, w.y).o, OBJ.oak.id);
+  assert.ok(world.edit(guest, w.x, w.y, 'o', OBJ.stump.id).ok);
+  assert.equal(world.tile(w.x, w.y).o, OBJ.stump.id);
   const cx = Math.floor(w.x / CHUNK), cy = Math.floor(w.y / CHUNK);
   assert.match(world.claim(guest, cx, cy).error, /account/);
   assert.ok(world.claim(alice, cx, cy).ok);
   assert.match(world.claim(bob, cx, cy).error, /Alice/);
   assert.match(world.edit(bob, w.x, w.y, 'o', 0).error, /Alice/);
   assert.match(world.edit(guest, w.x + 1, w.y, 'g', T.sand).error, /Alice/);
-  assert.ok(world.edit(alice, w.x, w.y, 'o', OBJ.pine.id).ok);
+  assert.ok(world.edit(alice, w.x, w.y, 'o', OBJ.barrel.id).ok);
   assert.match(world.claim(alice, 0, 0).error, /Riverhub/);
   for (let i = 1; i < 4; i++) assert.ok(world.claim(alice, cx + i * 3, cy).ok);
   assert.match(world.claim(alice, cx + 20, cy).error, /4 plots/);
@@ -110,12 +115,13 @@ test('edit validation: bad ids, water rules, signs and waystones', () => {
   assert.ok(world.edit(u, 1.5, w.y, 'o', 1).error);
   assert.ok(world.edit(u, 5000, 5000, 'o', 1).error, 'outside the world');
   // water swallows land objects; lily pads only on water
-  world.edit(u, w.x, w.y, 'o', OBJ.oak.id);
-  world.edit(u, w.x, w.y, 'g', T.water);
-  assert.equal(world.tile(w.x, w.y).o, 0);
-  assert.match(world.edit(u, w.x, w.y, 'o', OBJ.bench.id).error, /solid ground/);
-  assert.ok(world.edit(u, w.x, w.y, 'o', OBJ.lilypad.id).ok);
-  assert.match(world.edit(u, w.x + 1, w.y, 'o', OBJ.lilypad.id).error, /water/);
+  world.edit(u, w.x, w.y, 'o', OBJ.stump.id);
+  assert.match(world.edit(u, w.x, w.y, 'g', T.water).error, /Remove the stump/);
+  world.edit(u, w.x, w.y, 'o', 0);
+  assert.ok(world.edit(u, w.x, w.y, 'g', T.water).ok);
+  assert.match(world.edit(u, w.x, w.y, 'o', OBJ.barrel.id).error, /solid ground/);
+  assert.ok(world.edit(u, w.x, w.y, 'o', OBJ.lily.id).ok);
+  assert.match(world.edit(u, w.x + 1, w.y, 'o', OBJ.lily.id).error, /water/);
   // signs need text (sanitised), waystones need an account + name
   assert.match(world.edit(u, w.x + 2, w.y, 'o', OBJ.sign.id, {}).error, /text/);
   assert.ok(world.edit(u, w.x + 2, w.y, 'o', OBJ.sign.id, { text: 'Hello‮  world\u0000' }).ok);
@@ -135,7 +141,7 @@ test('edits persist across restarts; rollback reverts a griefer', () => {
   const u = s.auth.register('Keeper', 'secret12').user;
   const griefer = s.auth.guest('Griefer').user;
   const w = wildTile(s.world);
-  s.world.edit(u, w.x, w.y, 'o', OBJ.lantern.id);
+  s.world.edit(u, w.x, w.y, 'o', OBJ.torch.id);
   s.world.edit(u, w.x + 1, w.y, 'g', T.cobble);
   s.world.edit(griefer, w.x, w.y, 'o', 0);
   s.world.edit(griefer, w.x + 1, w.y, 'g', T.deep);
@@ -145,8 +151,44 @@ test('edits persist across restarts; rollback reverts a griefer', () => {
   assert.equal(s.world.tile(w.x + 1, w.y).g, T.deep);
   const changed = s.world.rollback(griefer.id, 0);
   assert.equal(changed.length, 2);
-  assert.equal(s.world.tile(w.x, w.y).o, OBJ.lantern.id);
+  assert.equal(s.world.tile(w.x, w.y).o, OBJ.torch.id);
   assert.equal(s.world.tile(w.x + 1, w.y).g, T.cobble);
   s.store.db.close();
   for (const f of [file, `${file}-wal`, `${file}-shm`]) fs.rmSync(f, { force: true });
+});
+
+test('multi-tile stamps: footprint blocks, canopy does not, any tile erases the whole object', () => {
+  const { auth, world } = fresh();
+  const u = auth.register('Mason', 'secret12').user;
+  const w = wildTile(world);
+  const house = OBJ.cottage;
+  assert.ok(world.edit(u, w.x, w.y, 'o', house.id).ok);
+  for (const [dx, du] of house.foot) assert.equal(world.solid(w.x + dx, w.y - du), true, `footprint ${dx},${du}`);
+  assert.equal(world.solid(w.x + 1, w.y - 4), false, 'roof is walk-behind, not solid');
+  // overlapping placement is refused
+  assert.match(world.edit(u, w.x + 1, w.y - 1, 'o', OBJ.barrel.id).error, /in the way/);
+  assert.match(world.edit(u, w.x + 2, w.y, 'o', house.id).error, /in the way/);
+  // clicking a wall tile removes the whole house
+  const r = world.edit(u, w.x + 2, w.y - 1, 'o', 0);
+  assert.deepEqual(r.changes[0].slice(0, 2), [w.x, w.y]);
+  for (const [dx, du] of house.foot) assert.equal(world.solid(w.x + dx, w.y - du), false);
+});
+
+test('generated stamps never overlap footprints, also across chunk borders', () => {
+  const { world } = fresh();
+  const seen = new Map();
+  for (let cy = -4; cy < 4; cy++) for (let cx = -4; cx < 4; cx++) {
+    const c = world.chunk(cx, cy);
+    for (let i = 0; i < c.o.length; i++) {
+      if (!c.o[i]) continue;
+      const ax = cx * CHUNK + (i % CHUNK), ay = cy * CHUNK + Math.floor(i / CHUNK);
+      const def = OBJ_BY_ID[c.o[i]];
+      for (const [dx, du] of occupiedOffsets(def)) {
+        const k = `${ax + dx},${ay - du}`;
+        assert.ok(!seen.has(k), `${def.key}@${ax},${ay} overlaps ${seen.get(k)} at ${k}`);
+        seen.set(k, `${def.key}@${ax},${ay}`);
+      }
+    }
+  }
+  assert.ok(seen.size > 300);
 });

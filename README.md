@@ -1,93 +1,102 @@
 # Riverworlds
 
-A cozy multiplayer world that everyone builds together, in the browser.
+A cozy multiplayer world that everyone builds together, in the browser, drawn in the detailed 32 px style of the Liberated Pixel Cup (LPC).
 
 ### ▶ Play: **[riverworlds.thecout.com](https://riverworlds.thecout.com)**
 
 No download. Play as a guest, or make an account to keep your name and claim land.
 
-![building at dusk](docs/dusk.jpg)
-
-You wander a pixel-art river valley and build it with everyone else who's online. Plant forests, dig ponds, lay cobblestone roads, raise cottages and castles, bridge the river, and leave signs for whoever passes by next. Everything you build stays in the shared world.
+![Riverhub by day](docs/v-day.jpg)
 
 | | |
 |---|---|
-| ![building](docs/building.jpg) | ![rain](docs/rain.jpg) |
+| ![building](docs/n1-build.jpg) | ![night](docs/v-night.jpg) |
 
 ## Features
-- **One shared, persistent world.** It's infinite in every direction up to ±2048 tiles. Land nobody has touched is generated from a seed: a winding river with sandbanks, lakes, green and autumn forests, meadows. Player edits are saved on top.
-- **Building.** 9 ground types and ~90 objects (trees, houses, fences that connect themselves, castle walls, furniture, lanterns, campfires, crystals). Terrain uses 1/3/5 brushes. There's eyedropper picking (Q or Alt-click), erase (X or right-click) and undo (Ctrl+Z).
-- **Riverhub.** A hand-built starting village with a bridge, houses, a waystone and tutorial signs. It's protected so it can't be griefed.
-- **Accounts & guests.** Guests can explore, chat and build in the wilderness. Accounts keep their name, can **claim up to 4 plots** (16×16 tiles) that only they can edit, and can place **waystones**: named fast-travel points anyone can use. A guest can upgrade to an account in-game and keeps everything they built.
-- **Social.** Chat appears as speech bubbles above heads, plus a chat log. There are emotes (keys 1–8), a player list and a minimap.
-- **Atmosphere.** A 24-minute day/night cycle with glowing lanterns, lit windows and fireflies. Rain showers in the afternoon and before dawn, the same for everyone. Animated water and swaying trees. Procedural audio: river ambience that depends on how close you are to water, birds by day, crickets at night, footsteps that sound different on each surface.
-- **Lo-fi music.** Generated live by a small Web Audio synth: jazzy electric-piano chords, a swung boom-bap beat, bass, melody, vinyl crackle and rain. It never loops the same way twice and needs no audio files. Press `M` to toggle it; volume is in the menu.
+- **One shared, persistent world**, generated from a seed and extending up to ±2048 tiles in each direction: a winding river with sandbanks, lakes, oak and pine forests, flower meadows, dark earth. Player edits are saved on top.
+- **Building with multi-tile objects.**
+  - **The palette:** 10 ground types with hand-drawn LPC transitions, plus full trees, cottages, a gate, rocks, crops, barrels, chests, torches, campfires and auto-connecting fences.
+  - **Collision:** an object blocks movement only on its footprint, such as a tree's trunk or a house's walls. You walk *behind* canopies and roofs.
+  - **Removing:** clicking any part of an object removes the whole thing.
+- **Layered characters.**
+  - **Creator:** pick body type, skin tone, hairstyle and colour, top, bottoms and shoes with colours, and a weapon.
+  - **Animations:** full 4-direction walk, idle and hurt animations, and a sword swing (`F`) that everyone nearby sees.
+- **Creeps:** slimes, bees, bats, snakes and ghosts. They spawn by habitat and time of day (bees by day, bats and ghosts at night), wander or flutter around, and get knocked back by your sword. They're defined as data, ready for real combat.
+- **Accounts and guests.**
+  - **Guests:** explore, chat and build in the wilderness.
+  - **Accounts:** keep their name, can claim up to 4 plots (16×16 tiles) that only they can edit, and can place named **waystones** for fast travel.
+  - **Upgrading:** guests can turn into an account in-game and keep everything.
+- **Social:** chat appears as speech bubbles above heads, plus emotes (keys `1`–`8`), a player list and a minimap.
+- **Atmosphere:**
+  - **Day and night:** a 24-minute day/night cycle with torch and campfire light, lit windows and fireflies.
+  - **Weather:** rain showers in the afternoon and before dawn, the same for everyone.
+  - **Water:** animated LPC water.
+  - **Sound:** procedural ambience.
+  - **Lo-fi music:** generated live in the browser, so there are no audio files and no licence issues.
 
 ### Controls
 | | |
 |---|---|
-| `WASD` / arrows | walk (hold `Shift` to run) |
-| `B` | build mode (palette at the bottom) |
-| click / drag | place · right-click to erase |
-| `Q` / Alt-click | pick a tile · `X` eraser · `[` `]` brush size · `Ctrl+Z` undo |
+| `WASD` / arrows | walk (`Shift` to run) |
+| `F` | swing your sword |
+| `B` | build mode: click/drag to place, right-click to remove, `Q`/Alt-click to pick, `[` `]` brush, `Ctrl+Z` undo |
 | `E` | use a waystone (signs open when you stand next to them) |
-| `Enter` | chat · `/help` for commands |
+| `Enter` | chat (`/help` for commands) |
 | `1`–`8` | emotes |
-| mouse wheel / `+` `-` | zoom |
+| wheel / `+` `-` | zoom |
 | `M` | music on/off |
-| `Esc` | menu: avatar, sound and music volume, account, log out |
+| `Esc` | menu: change your look, volume, account |
 
-Chat commands: `/claim`, `/unclaim`, `/claims`, `/who`, `/spawn`, `/me <action>`. Admins also get `/tp <name>` and `/rollback <name> <minutes>`, which reverts everything a griefer changed.
+Chat commands: `/claim`, `/unclaim`, `/claims`, `/who`, `/spawn`, `/me`. Admins also get `/tp <name>` and `/rollback <name> <minutes>`.
 
 ## Run it
-
 ```sh
 npm install
-npm start                 # http://localhost:8080
+npm start          # http://localhost:8080   (Node ≥ 22.5; uses built-in node:sqlite)
 npm test
 ```
-
-Requires Node ≥ 22.5. It uses the built-in `node:sqlite`, so there's no database server to set up.
-
 | env | default | |
 |---|---|---|
 | `PORT` | 8080 | HTTP + WebSocket (`/ws`) |
-| `DB` | `data/world.db` | SQLite file (accounts, edits, claims, signs, waystones) |
-| `ADMINS` | | comma-separated account names that get admin rights (never applies to guests) |
+| `DB` | `data/world.db` | SQLite file |
+| `ADMINS` | | comma-separated account names with admin rights (never applies to guests) |
 | `SEED` | 1337 | world-generation seed |
-| `CLASSIC_AVATARS` | off | `1` enables the original 2016 RPG Maker characters (see below) |
-
-```sh
-docker build -t riverworlds . && docker run -p 8080:8080 -v riverworlds-data:/data riverworlds
-```
+| `CLASSIC_AVATARS` | off | `1` adds the 2016 RPG Maker characters as extra looks (see below) |
 
 ## How it works
 ```
-shared/catalog.js   every terrain/object, avatars (used for validation, collision and rendering)
-shared/sim.js       deterministic movement + tile collision, run by server and client
-server/worldgen.js  seeded terrain/objects + the Riverhub village
-server/world.js     chunk cache, edit validation, permissions, claims, signs, waystones, rollback
-server/game.js      sessions, 30 Hz simulation, area-of-interest snapshots, chunk streaming, chat
-server/auth.js      scrypt passwords, hashed session tokens, guests, guest→account upgrade
-public/js/          client: prediction, interpolation, terrain rasteriser, renderer, UI, audio, music
+shared/catalog.js     terrain, objects, wardrobe, palettes, creeps: the data everything else reads
+shared/stamps.js      footprint/cover masks for multi-tile objects (server + client)
+shared/sim.js         deterministic movement + collision, run by server and client
+shared/*.gen.js       generated by tools/build_assets.py from the LPC sources
+server/worldgen.js    seeded terrain + objects (conflict-free across chunk borders) + Riverhub
+server/world.js       chunks, edit validation, permissions, claims, signs, waystones, rollback
+server/game.js        sessions, 30 Hz simulation, snapshots, chunk streaming, chat, actions
+server/creeps.js      creature spawning + behaviours
+public/js/            client: prediction, interpolation, autotiler, renderer, character compositor, UI, audio, music
+tools/                fetch_sources.sh + build_assets.py (LPC → packed game assets)
 ```
-
-- **Authoritative server.** Clients send only button presses. The server runs movement at 30 Hz, and the client predicts its own movement using the same `shared/sim.js`. If an input arrives late, the server pauses that player instead of guessing, so the replay matches the client exactly. The netcode test runs at 60 ms latency each way and measures **0.000 px** of correction. Other players are interpolated a little in the past.
-- **World streaming.** The world is split into 16×16-tile chunks. Each player is subscribed to the 5×5 chunks around them, and edits go out only to players subscribed to that chunk. In the browser, each chunk is drawn into a 256×256 pixel image with soft, rounded borders between soft terrains (water, sand, dirt, grass). It adds wet earth banks on south-facing shores and foam where water meets land. The animated water layer sits underneath and shows through.
-- **Building feels instant.** Your edits appear locally right away. If the server refuses one (claimed land, out of range, rate limit), it sends the real tile back.
+- **Netcode.** The server is authoritative, and clients send only button presses. Your own movement is predicted with the same `shared/sim.js` and the same multi-tile collision masks the server uses. With 60 ms of latency each way, the test suite measures **0.000 px** of correction.
+- **Terrain.** Quarter-tile autotiling on the LPC 3×6 terrain blocks. Sand, grass, dirt and dark earth are drawn in layers over animated water, with deep water darkened underneath. Each 16×16-tile chunk is drawn once into a 512×512 canvas.
+- **Objects** are stored only at their anchor tile and drawn as stamps growing up and right. Generation picks between overlapping candidates by a deterministic priority, so chunks generated separately always agree at their borders.
+- **Characters** are composed in the browser from LPC layers and recoloured through palette maps, then cached per look. Wardrobe items can carry a `requires: { class, level }` field, which is the hook for class-locked gear.
 - **Safety.**
-  - Passwords are hashed with scrypt; session tokens are stored as SHA-256 hashes.
-  - Auth endpoints are rate-limited per IP (the real client IP comes through the Cloudflare tunnel).
-  - WebSocket messages are size-limited, type-checked and rate-limited. Edits are rate-limited too, and you can only build within 12 tiles of yourself.
-  - Sign text, chat and names are stripped of control and bidi characters and always rendered as text, never as HTML.
-  - Every edit is logged so admins can roll back griefing.
+  - Passwords are hashed with scrypt; session tokens are stored hashed.
+  - Auth endpoints are rate-limited per IP.
+  - Socket messages are size-limited and rate-limited, and every edit is validated on the server.
+  - Text is stripped of control and bidi characters and rendered as text, never HTML.
+  - Every edit is logged, so admins can roll back griefing.
   - Riverhub is protected.
 
-## Assets & licences
-- **World tiles and characters:** [Kenney](https://kenney.nl) *Tiny Town* and *Tiny Dungeon*, **CC0** (`public/assets/KENNEY-LICENSE.txt`).
-- **Fonts:** Pixelify Sans and Nunito, SIL Open Font License.
-- **Music and sound:** generated in the browser; there are no audio files.
-- **⚠️ `legacy-rpgmaker/`: RPG Maker assets from the 2016 version.** The character sheets (`mage`, `knight`, `paladin`, `default`) and the old tileset are **RPG Maker resources and are not covered by this project's licence**. They're kept for history and can be enabled for local or private play with `CLASSIC_AVATARS=1`. When enabled they're used as extra avatars with their original 4-direction walk cycles. They're **off on the public server**, because RPG Maker's licence generally limits these resources to games made with RPG Maker.
+## Art & licences
+- **All world and character art is from the Liberated Pixel Cup family**, licensed CC-BY-SA 3.0 / GPL 3.0 / OGA-BY 3.0. Sources:
+  - LPC Base Assets
+  - LPC Tile Atlas 1 and 2
+  - the Universal LPC Spritesheet Character Generator
+
+  The full list of artists is in **[CREDITS.md](CREDITS.md)**. Rebuild the assets with `tools/fetch_sources.sh && python3 tools/build_assets.py <dir>`.
+- **Fonts:** Pixelify Sans and Nunito (SIL OFL).
+- **⚠️ `legacy-rpgmaker/`: RPG Maker assets from the 2016 version.** These character sheets and the tileset are **RPG Maker resources and are not covered by this project's licences**. They're kept for history. With `CLASSIC_AVATARS=1` they become extra looks with their original walk cycles. They're **off on the public server**, because RPG Maker's licence generally limits these resources to games made with RPG Maker.
 
 ## History
-Started in 2016 as a PHP + MySQL MMORPG skeleton with an in-game map editor ([old GIFs](docs/legacy/)). It was rebuilt in 2026 around that editor idea, as a shared world anyone can build. The original PHP code is in git history.
+Started in 2016 as a PHP + MySQL MMORPG skeleton with an in-game map editor ([old GIFs](docs/legacy/)). It was rebuilt in 2026 around that editor idea, as a shared world anyone can build.

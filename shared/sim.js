@@ -9,10 +9,10 @@ export const DT = 1 / TICK_RATE;
 export const BTN = { LEFT: 1, RIGHT: 2, UP: 4, DOWN: 8, SPRINT: 16 };
 export const BTN_MASK = 31;
 
-export const WALK_SPEED = 84; // px/s  (~5.25 tiles/s)
+export const WALK_SPEED = 150; // px/s  (~4.7 tiles/s at 32px tiles)
 export const SPRINT_MULT = 1.6;
-export const HW = 5; // half width of the feet hitbox
-export const HH = 3; // half height of the feet hitbox
+export const HW = 8; // half width of the feet hitbox
+export const HH = 5; // half height of the feet hitbox
 
 // Facing: 0 down, 1 left, 2 right, 3 up (matches classic RPG Maker sheet rows)
 export function makeState(x, y) {

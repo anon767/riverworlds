@@ -1,8 +1,11 @@
-import { AVATARS, CLASSIC_AVATARS, CLASSIC_BASE, TILE } from '/shared/catalog.js';
-import { loadSheets, setAvatarTable } from './sprites.js';
+import { TILE, DEFAULT_LOOK, sanitizeLook } from '/shared/catalog.js';
+import { loadSheets } from './sprites.js';
+import { setTerrainSheet } from './chunks.js';
+import { mountCreator } from './creator.js';
+import { sheets } from './sprites.js';
 import { Renderer } from './render.js';
 import { ClientWorld } from './chunks.js';
-import { UI, avatarCanvas } from './ui.js';
+import { UI } from './ui.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
 import { Net } from './net.js';
@@ -18,8 +21,8 @@ const store = {
 
 async function boot() {
   const status = await fetch('/api/status').then((r) => r.json()).catch(() => ({ classic: false, online: 0 }));
-  await loadSheets(status.classic ? CLASSIC_AVATARS.map((a) => a.file) : []);
-  setAvatarTable(AVATARS);
+  await loadSheets(status.classic);
+  setTerrainSheet(sheets.terrain);
   if (document.fonts) await Promise.race([document.fonts.load('20px Pixelify'), new Promise((r) => setTimeout(r, 1200))]);
 
   const canvas = $('game');
@@ -33,7 +36,17 @@ async function boot() {
   if (input.touch) document.body.classList.add('touch');
   let game = null;
   let net = null;
-  let avatar = Number(store.get('rw.avatar') ?? Math.floor(Math.random() * 6)) || 0;
+  let look;
+  try { look = JSON.parse(store.get('rw.look')); } catch {}
+  if (!look) {
+    // a little random variety for first-time visitors
+    const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    const bt = pick(['male', 'female']);
+    look = { ...DEFAULT_LOOK, bt, head: bt === 'female' ? 'human_f' : 'human', skin: pick(['light', 'amber', 'olive', 'taupe', 'bronze', 'brown']),
+      hair: pick(['messy', 'parted', 'bob', 'long', 'curly', 'afro', 'pixie', 'bangs']), hairColor: pick(['chestnut', 'dark_brown', 'black', 'blonde', 'ginger', 'light_brown']),
+      torso: pick(['tshirt', 'longsleeve', 'cardigan']), torsoColor: pick(['blue', 'red', 'green', 'teal', 'yellow', 'white']), legs: pick(['pants', 'cuffed', 'pantaloons']), legsColor: pick(['brown', 'navy', 'charcoal', 'tan']) };
+  }
+  look = sanitizeLook(look, { classic: status.classic });
 
   // ---------- title backdrop: a slow flight over the live world ----------
   const preview = { world: new ClientWorld(), on: false, t: 0 };
@@ -52,7 +65,7 @@ async function boot() {
       const x = Math.sin(preview.t * 0.05) * 22 * TILE;
       const y = (4 + Math.sin(preview.t * 0.08) * 5) * TILE;
       renderer.follow(x, y, dt, preview.t < 0.1);
-      renderer.draw({ world: preview.world, players: [], night: 0, dusk: 0.25 }, dt);
+      renderer.draw({ world: preview.world, players: [], creeps: [], night: 0, dusk: 0.25 }, dt);
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -61,28 +74,14 @@ async function boot() {
 
   // ---------- login card ----------
   $('online-now').textContent = status.online ? `${status.online} wandering the world right now` : 'The river is quiet — be the first one here';
-  const avGrid = $('avatar-pick');
-  const avatars = [...AVATARS.map((a, i) => ({ id: i, name: a.name })), ...(status.classic ? CLASSIC_AVATARS.map((a, i) => ({ id: CLASSIC_BASE + i, name: a.name })) : [])];
-  function drawAvatars() {
-    avGrid.textContent = '';
-    for (const a of avatars) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `av${a.id === avatar ? ' on' : ''}`;
-      b.title = a.name;
-      b.append(avatarCanvas(a.id, 36));
-      b.onclick = () => { avatar = a.id; store.set('rw.avatar', String(a.id)); drawAvatars(); audio.unlock(); audio.play('click'); };
-      avGrid.append(b);
-    }
-  }
-  drawAvatars();
+  mountCreator($('creator'), look, (l) => { look = l; store.set('rw.look', JSON.stringify(l)); }, { classic: status.classic });
 
   let mode = 'guest';
   function setMode(m) {
     mode = m;
     for (const t of document.querySelectorAll('#auth-tabs button')) t.classList.toggle('on', t.dataset.mode === m);
     $('pass-row').hidden = m === 'guest';
-    $('avatar-row').hidden = m === 'login';
+    $('avatar-row').hidden = false;
     $('auth-go').textContent = { guest: 'Start exploring', login: 'Log in', register: 'Create account' }[m];
     $('pass').autocomplete = m === 'register' ? 'new-password' : 'current-password';
     $('auth-note').textContent = {
@@ -111,7 +110,7 @@ async function boot() {
     $('auth-error').textContent = '';
     $('auth-go').disabled = true;
     try {
-      const res = await fetch(`/api/${mode}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, pass, avatar }) });
+      const res = await fetch(`/api/${mode}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, pass }) });
       const r = await res.json();
       if (r.error) { $('auth-error').textContent = r.error; return; }
       store.set('rw.token', r.token);
@@ -169,7 +168,7 @@ async function boot() {
       },
       close: (reason) => { if (net) leave(started ? `Disconnected${reason ? `: ${reason}` : ''}.` : 'Could not connect.'); },
     });
-    net.connect(token, avatar);
+    net.connect(token, look);
   }
 
   // ---------- game input ----------
@@ -182,6 +181,7 @@ async function boot() {
     if (code === 'Escape') { if (game.build.on) game.toggleBuild(false); else ui.openMenu(); return; }
     if (code === 'KeyB') game.toggleBuild();
     else if (code === 'KeyE') game.interactKey();
+    else if (code === 'KeyF') game.slash();
     else if (code === 'KeyQ' && game.build.on) game.pick();
     else if (code === 'KeyX' && game.build.on) game.setTool(game.build.tool === 'erase' ? 'paint' : 'erase');
     else if (code === 'KeyZ' && (e.ctrlKey || e.metaKey)) game.undo();
@@ -202,7 +202,7 @@ async function boot() {
   input.on('wheel', (d) => renderer.zoom(-d));
 
   ui.onChat = (text) => net && net.send({ t: 'chat', m: text });
-  ui.onAvatar = (a) => { avatar = a; store.set('rw.avatar', String(a)); net && net.send({ t: 'avatar', a }); };
+  ui.onLook = (l) => { look = l; store.set('rw.look', JSON.stringify(l)); if (net) net.send({ t: 'look', look: l }); };
   ui.onVolume = (v) => { audio.setVolume(v); ui.volume = v; };
   ui.onMusic = (v) => { music.setLevel(v); if (v > 0) music.start(); ui.music = v; };
   ui.music = music.level;

@@ -1,7 +1,7 @@
 import { DT, TICK_RATE, stepPlayer, makeState, copyState } from '/shared/sim.js';
-import { TILE, CHUNK, OBJ_BY_ID, TERRAIN, CLASSIC_BASE } from '/shared/catalog.js';
+import { TILE, CHUNK, OBJ_BY_ID, TERRAIN, DEFAULT_LOOK, CREEPS, occupiedOffsets, isWaterTerrain, terrainWalkable, T } from '/shared/catalog.js';
+import { CREEP_KIND_LIST } from './creepkinds.js';
 import { ClientWorld } from './chunks.js';
-import { objectIcon, terrainIcon } from './sprites.js';
 
 const BUILD_RANGE = 12;
 
@@ -36,7 +36,7 @@ export class Game {
     this.myName = w.name;
     this.guest = w.guest;
     this.admin = w.admin;
-    this.avatar = w.avatar;
+    this.look = w.look;
     this.classic = w.classic;
     this.me = makeState(w.x, w.y);
     this.prev = copyState(this.me);
@@ -81,9 +81,9 @@ export class Game {
       }
       case 'roster': {
         const prev = this.roster;
-        this.roster = new Map(m.list.map(([id, name, avatar, guest, admin]) => [id, { id, name, avatar, guest: !!guest, admin: !!admin }]));
+        this.roster = new Map(m.list.map(([id, name, look, guest, admin]) => [id, { id, name, look, guest: !!guest, admin: !!admin }]));
         const me = this.roster.get(this.myId);
-        if (me) this.avatar = me.avatar;
+        if (me) this.look = me.look;
         this.ui.setRoster(this.roster, this.myId);
         void prev;
         break;
@@ -112,18 +112,24 @@ export class Game {
         break;
       }
       case 'waystones': this.ui.openWaystones(m.list, (w) => this.net.send({ t: 'travel', x: w.x, y: w.y })); break;
+      case 'act': {
+        if (m.id !== this.myId) { const v = this.visFor(m.id); v.slashT = 0; this.audio.play('swish'); }
+        break;
+      }
       case 'upgraded': this.guest = false; this.ui.setGuest(false); break;
       default:
     }
   }
 
   onSnapshot(s) {
-    const [, tick, ack, me, others] = s;
+    const [, tick, ack, me, others, creeps] = s;
     const last = this.snaps[this.snaps.length - 1];
     if (last && tick <= last.tick) return;
     const map = new Map();
     for (const o of others) map.set(o[0], o);
-    this.snaps.push({ tick, players: map });
+    const cmap = new Map();
+    for (const c of creeps || []) cmap.set(c[0], c);
+    this.snaps.push({ tick, players: map, creeps: cmap });
     if (this.snaps.length > 60) this.snaps.shift();
     // reconcile own position
     const server = { x: me[0], y: me[1], face: me[2], moving: !!me[3] };
@@ -143,7 +149,7 @@ export class Game {
 
   visFor(id) {
     let v = this.vis.get(id);
-    if (!v) { v = { walkT: Math.random() * 3, bubble: null, emote: null }; this.vis.set(id, v); }
+    if (!v) { v = { walkT: Math.random() * 3, bubble: null, emote: null, slashT: null }; this.vis.set(id, v); }
     return v;
   }
 
@@ -176,10 +182,10 @@ export class Game {
     this.world.processQueue(7, ctx);
     if (Math.random() < 0.02) this.world.dropFar(ctx.cx, ctx.cy, 4);
 
-    const players = this.samplePlayers(dt);
+    const { players, creeps } = this.sampleEntities(dt);
     const mev = this.visFor(this.myId);
-    mev.walkT += dt * (this.me.moving ? 1 : 0.6);
-    players.push({ ...this.playerInfo(this.myId), x: mx, y: my, face: this.me.face, moving: this.me.moving, walkT: mev.walkT, bubble: mev.bubble, emote: mev.emote, isMe: true });
+    mev.walkT += dt;
+    players.push({ ...this.playerInfo(this.myId), x: mx, y: my, face: this.me.face, moving: this.me.moving, ...this.animOf(mev, dt), bubble: mev.bubble, emote: mev.emote, isMe: true });
     for (const v of this.vis.values()) {
       if (v.bubble) { v.bubble.age += dt; if (v.bubble.age > 7) v.bubble = null; }
       if (v.emote) { v.emote.age += dt; if (v.emote.age > 2.2) v.emote = null; }
@@ -189,10 +195,10 @@ export class Game {
     const day = this.dayState();
     const interact = this.findInteract(mx, my);
     const scene = {
-      world: this.world, players, night: day.night, dusk: day.dusk, rain: day.rain, rustle: this.rustle,
+      world: this.world, players, creeps, night: day.night, dusk: day.dusk, rain: day.rain, rustle: this.rustle,
       build: this.build.on ? this.buildScene(mx, my) : null,
       signPopup: !this.build.on && interact && interact.kind === 'sign' ? interact : null,
-      hint: !this.build.on && interact && interact.kind === 'way' ? { x: interact.x * TILE + 8, y: interact.y * TILE - 2, text: `Travel from ${interact.name}` } : null,
+      hint: !this.build.on && interact && interact.kind === 'way' ? { x: interact.x * TILE + 16, y: (interact.y - 1) * TILE - 4, text: `Travel from ${interact.name}` } : null,
     };
     this.interact = interact;
     this.r.draw(scene, dt);
@@ -205,37 +211,61 @@ export class Game {
 
   playerInfo(id) {
     const r = this.roster.get(id);
-    return { name: r ? r.name : '…', avatar: r ? r.avatar : 0, guest: r?.guest, admin: r?.admin };
+    return { name: r ? r.name : '…', look: (r && r.look && r.look.bt) ? r.look : DEFAULT_LOOK, guest: r?.guest, admin: r?.admin };
   }
 
-  samplePlayers(dt) {
-    const out = [];
+  // current animation for a player's visual state
+  animOf(v, dt) {
+    if (v.slashT != null) {
+      v.slashT += dt;
+      if (v.slashT < 0.45) return { anim: 'slash', animT: v.slashT };
+      v.slashT = null;
+    }
+    return { anim: null, animT: v.walkT };
+  }
+
+  slash() {
+    if (!this.look || !this.look.weapon || this.ui.blocking()) return;
+    const v = this.visFor(this.myId);
+    if (v.slashT != null) return;
+    v.slashT = 0;
+    this.audio.play('swish');
+    this.net.send({ t: 'act', a: 'slash' });
+  }
+
+  sampleEntities(dt) {
+    const players = [], creeps = [];
     const snaps = this.snaps;
-    if (!snaps.length || this.renderTick == null) return out;
+    if (!snaps.length || this.renderTick == null) return { players, creeps };
     const rt = this.renderTick;
     let a = null, b = null;
     for (let i = snaps.length - 1; i >= 0; i--) if (snaps[i].tick <= rt) { a = snaps[i]; b = snaps[i + 1] || null; break; }
     if (!a) a = snaps[0];
     while (snaps.length > 2 && snaps[1].tick < rt - 20) snaps.shift();
     const t = b ? (rt - a.tick) / (b.tick - a.tick) : 0;
+    const lerp = (pa, pb, i) => (pb ? pa[i] + (pb[i] - pa[i]) * t : pa[i]);
     for (const [id, pa] of a.players) {
       const pb = b ? b.players.get(id) : null;
-      const x = pb ? pa[1] + (pb[1] - pa[1]) * t : pa[1];
-      const y = pb ? pa[2] + (pb[2] - pa[2]) * t : pa[2];
+      const x = lerp(pa, pb, 1), y = lerp(pa, pb, 2);
       const src = pb && t > 0.5 ? pb : pa;
       const v = this.visFor(id);
-      v.walkT += dt * (src[4] ? 1 : 0.6);
+      v.walkT += dt;
       if (src[4] && Math.random() < dt * 3) this.rustleAt(x, y);
-      out.push({ ...this.playerInfo(id), x, y, face: src[3], moving: !!src[4], walkT: v.walkT, bubble: v.bubble, emote: v.emote, isMe: false });
+      players.push({ ...this.playerInfo(id), x, y, face: src[3], moving: !!src[4], ...this.animOf(v, dt), bubble: v.bubble, emote: v.emote, isMe: false });
     }
-    return out;
+    for (const [id, ca] of a.creeps || []) {
+      const cb = b && b.creeps ? b.creeps.get(id) : null;
+      const src = cb && t > 0.5 ? cb : ca;
+      creeps.push({ id, kind: CREEP_KIND_LIST[ca[1]], x: lerp(ca, cb, 2), y: lerp(ca, cb, 3), face: src[4], moving: !!src[5], hit: !!src[6] });
+    }
+    return { players, creeps };
   }
 
   rustleAt(x, y) {
     const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
     for (const [dx, dy] of [[0, 0], [0, -1], [1, 0], [-1, 0]]) {
-      const id = this.world.object(tx + dx, ty + dy);
-      if (id && OBJ_BY_ID[id]?.sway) this.rustle.set(`${tx + dx},${ty + dy}`, (Math.random() - 0.5) * 0.25);
+      const cov = this.world.coverAt(tx + dx, ty + dy);
+      if (cov && OBJ_BY_ID[cov.id]?.sway) this.rustle.set(`${cov.ax},${cov.ay}`, (Math.random() - 0.5) * 0.08);
     }
   }
 
@@ -279,9 +309,9 @@ export class Game {
       const id = this.world.object(tx + dx, ty + dy);
       if (!id) continue;
       const def = OBJ_BY_ID[id];
-      if (!def.sign && !def.waystone) continue;
-      const d = Math.hypot((tx + dx) * TILE + 8 - x, (ty + dy) * TILE + 8 - y);
-      if (d < 28 && d < bd) {
+      if (!def || (!def.sign && !def.waystone)) continue;
+      const d = Math.hypot((tx + dx) * TILE + 16 - x, (ty + dy) * TILE + 16 - y);
+      if (d < 52 && d < bd) {
         const t = this.world.tile(tx + dx, ty + dy);
         if (def.sign) {
           const s = t.c.signs.find((q) => q[0] === tx + dx && q[1] === ty + dy);
@@ -329,16 +359,34 @@ export class Game {
     return this.admin || Math.hypot(tx + 0.5 - this.me.x / TILE, ty + 0.5 - this.me.y / TILE) <= BUILD_RANGE;
   }
 
+  // can the selected object be placed with its anchor at (tx, ty)?
+  canPlace(def, tx, ty) {
+    for (const [dx, du] of occupiedOffsets(def)) {
+      const x = tx + dx, y = ty - du;
+      const t = this.world.tile(x, y);
+      if (!t || !this.canEdit(x, y)) return false;
+      const water = isWaterTerrain(t.g);
+      if (def.onWater ? t.g !== T.water : (!def.wet && water)) return false;
+      const cov = this.world.coverAt(x, y);
+      if (cov && !(cov.ax === tx && cov.ay === ty)) return false;
+    }
+    return true;
+  }
+
   buildScene(mx, my) {
     const b = this.build;
     const c = this.cursorTile();
     let cursor = null;
     if (c && !this.ui.pointerOverUi()) {
-      const size = b.sel.layer === 'g' && b.tool === 'paint' ? b.size * 2 - 1 : 1;
-      const ok = this.inRange(c.tx, c.ty) && this.canEdit(c.tx, c.ty);
-      let icon = null;
-      if (b.tool === 'paint') icon = b.sel.layer === 'g' ? terrainIcon(b.sel.id) : objectIcon(OBJ_BY_ID[b.sel.id]);
-      cursor = { ...c, size, ok, icon };
+      const inR = this.inRange(c.tx, c.ty);
+      if (b.tool === 'erase' || this.input.mouse.right) {
+        cursor = { ...c, mode: 'erase', target: this.world.coverAt(c.tx, c.ty) };
+      } else if (b.sel.layer === 'g') {
+        cursor = { ...c, mode: 'terrain', id: b.sel.id, size: b.size * 2 - 1, ok: inR && this.canEdit(c.tx, c.ty) };
+      } else {
+        const def = OBJ_BY_ID[b.sel.id];
+        cursor = { ...c, mode: 'object', def, ok: inR && this.canPlace(def, c.tx, c.ty) };
+      }
     }
     return { cursor, cx: mx, cy: my, range: BUILD_RANGE, me: this.myName, claimAt: (cx, cy) => this.claimAt(cx, cy) };
   }
@@ -348,9 +396,10 @@ export class Game {
     if (!c) return;
     const t = this.world.tile(c.tx, c.ty);
     if (!t) return;
-    if (t.o) this.select('o', t.o); else this.select('g', t.g);
+    const cov = this.world.coverAt(c.tx, c.ty);
+    if (cov) this.select('o', cov.id); else this.select('g', t.g);
     this.ui.updatePalette(this.build, true);
-    this.ui.toast(`Picked ${t.o ? OBJ_BY_ID[t.o].name : TERRAIN[t.g].name}`);
+    this.ui.toast(`Picked ${cov ? OBJ_BY_ID[cov.id].name : TERRAIN[t.g].name}`);
   }
 
   async buildPointer(down) {
@@ -383,9 +432,6 @@ export class Game {
     if (!erase && def && (def.sign || def.waystone)) return;
     const c = this.cursorTile();
     if (!c) return;
-    const size = b.sel.layer === 'g' && !erase ? b.size * 2 - 1 : 1;
-    const r = Math.floor(size / 2);
-    const edits = [];
     // fill every tile on the line since the last tick so fast drags leave no gaps
     const centers = [];
     const from = b.stroke.size && b.last ? b.last : c;
@@ -395,19 +441,28 @@ export class Game {
       centers.push({ tx: Math.round(from.tx + (c.tx - from.tx) * k), ty: Math.round(from.ty + (c.ty - from.ty) * k) });
     }
     b.last = c;
-    for (const cc of centers) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-      const tx = cc.tx + dx, ty = cc.ty + dy;
-      const k = `${tx},${ty}`;
-      if (b.stroke.has(k)) continue;
-      if (!this.inRange(tx, ty) || !this.canEdit(tx, ty)) continue;
-      const t = this.world.tile(tx, ty);
-      if (!t) continue;
-      b.stroke.add(k);
+    const edits = [];
+    const mark = (k) => { if (b.stroke.has(k)) return false; b.stroke.add(k); return true; };
+    for (const cc of centers) {
       if (erase) {
-        if (t.o) edits.push([tx, ty, 'o', 0]);
+        const cov = this.world.coverAt(cc.tx, cc.ty);
+        if (!cov || !this.inRange(cov.ax, cov.ay) || !this.canEdit(cov.ax, cov.ay) || !mark(`${cov.ax},${cov.ay}`)) continue;
+        edits.push([cov.ax, cov.ay, 'o', 0]);
       } else if (b.sel.layer === 'g') {
-        if (t.g !== b.sel.id) edits.push([tx, ty, 'g', b.sel.id]);
-      } else if (t.o !== b.sel.id) edits.push([tx, ty, 'o', b.sel.id]);
+        const r = b.size - 1;
+        for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+          const tx = cc.tx + dx, ty = cc.ty + dy;
+          const t = this.world.tile(tx, ty);
+          if (!t || t.g === b.sel.id || !this.inRange(tx, ty) || !this.canEdit(tx, ty) || !mark(`${tx},${ty}`)) continue;
+          edits.push([tx, ty, 'g', b.sel.id]);
+        }
+      } else {
+        if (!this.inRange(cc.tx, cc.ty) || !this.canPlace(def, cc.tx, cc.ty)) continue;
+        // multi-tile stamps: one per click, small things can be painted in strokes
+        if (def.w * def.h > 2 && b.stroke.size) continue;
+        if (!mark(`${cc.tx},${cc.ty}`)) continue;
+        edits.push([cc.tx, cc.ty, 'o', def.id]);
+      }
     }
     if (!edits.length) return;
     for (const [x, y, l, v] of edits) this.world.setTileLocal(x, y, l, v);
@@ -418,4 +473,3 @@ export class Game {
   undo() { this.net.send({ t: 'undo' }); this.audio.play('erase'); }
 }
 
-export { CLASSIC_BASE };

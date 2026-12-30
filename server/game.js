@@ -1,6 +1,7 @@
 import { TICK_RATE, BTN_MASK, makeState, stepPlayer } from '../shared/sim.js';
-import { CHUNK, TILE, AVATARS, CLASSIC_AVATARS, CLASSIC_BASE, OBJ_BY_ID } from '../shared/catalog.js';
+import { CHUNK, TILE, OBJ_BY_ID, sanitizeLook } from '../shared/catalog.js';
 import { BUILD_RANGE, cleanText } from './world.js';
+import { Creeps } from './creeps.js';
 
 const VIEW_CHUNKS = 2; // chunk radius streamed around each player
 const AOI = 46 * TILE; // players within this distance are in your snapshots
@@ -33,12 +34,20 @@ export class Game {
     this.tick = 0;
     this.rosterDirty = false;
     this.epoch = Date.now();
+    this.creeps = new Creeps(world);
   }
 
-  validAvatar(a) {
-    if (!Number.isInteger(a)) return false;
-    if (a >= 0 && a < AVATARS.length) return true;
-    return this.classic && a >= CLASSIC_BASE && a < CLASSIC_BASE + CLASSIC_AVATARS.length;
+  dayHour() {
+    const phase = ((Date.now() - this.epoch) % DAY_MS) / DAY_MS;
+    return (phase * 24 + 6) % 24;
+  }
+
+  isNight() { const h = this.dayHour(); return h >= 20.5 || h < 5; }
+
+  lookFor(user, raw) {
+    let saved = null;
+    try { saved = user.look ? JSON.parse(user.look) : null; } catch {}
+    return sanitizeLook(raw || saved, { classic: this.classic });
   }
 
   // ---- connection lifecycle ---------------------------------------------
@@ -63,7 +72,7 @@ export class Game {
     if (p.ws && p.ws.readyState === 1) p.ws.send(typeof obj === 'string' ? obj : JSON.stringify(obj));
   }
 
-  join(conn, user, avatar) {
+  join(conn, user, rawLook) {
     if (this.players.size >= MAX_PLAYERS && !this.players.has(user.id)) {
       conn.ws.send(JSON.stringify({ t: 'error', reason: 'Riverworlds is full right now. Try again soon!' }));
       conn.ws.close();
@@ -76,12 +85,12 @@ export class Game {
       this.leave(old, true);
     }
     if (!user.guest && this.admins.has(user.name.toLowerCase()) && !user.admin) { this.s.setAdmin.run(1, user.id); user.admin = 1; }
-    const av = this.validAvatar(avatar) ? avatar : (this.validAvatar(user.avatar) ? user.avatar : 0);
+    const look = this.lookFor(user, rawLook);
     let pos;
     if (user.x != null && !this.world.solid(Math.floor(user.x / TILE), Math.floor(user.y / TILE))) pos = { x: user.x, y: user.y };
     else pos = this.world.findOpen(0, 1);
     const p = {
-      id: user.id, user, ws: conn.ws, name: user.name, avatar: av,
+      id: user.id, user, ws: conn.ws, name: user.name, look, slashAt: 0,
       s: makeState(pos.x, pos.y), inputs: [], lastSeq: 0, starved: 0, lastB: 0,
       subs: new Set(), chunkKey: null, undone: new Set(),
       edits: bucket(25, 60), chat: bucket(0.8, 4), emotes: bucket(1, 3), travelAt: 0,
@@ -89,7 +98,7 @@ export class Game {
     conn.player = p;
     this.players.set(user.id, p);
     this.send(p, {
-      t: 'welcome', id: p.id, name: p.name, guest: !!user.guest, admin: !!user.admin, avatar: av,
+      t: 'welcome', id: p.id, name: p.name, guest: !!user.guest, admin: !!user.admin, look,
       x: p.s.x, y: p.s.y, tick: this.tick, tickRate: TICK_RATE, classic: this.classic,
       day: { len: DAY_MS, phase: ((Date.now() - this.epoch) % DAY_MS) / DAY_MS },
       claims: this.world.claimsList(),
@@ -103,7 +112,7 @@ export class Game {
   leave(p, replaced = false) {
     if (this.players.get(p.id) !== p) return;
     this.players.delete(p.id);
-    this.s.savePos.run(p.s.x, p.s.y, p.avatar, Date.now(), p.id);
+    this.s.savePos.run(p.s.x, p.s.y, JSON.stringify(p.look), Date.now(), p.id);
     this.rosterDirty = true;
     if (!replaced) this.system(`${p.name} left.`);
     console.log(`[leave] ${p.name} — ${this.players.size} online`);
@@ -130,7 +139,7 @@ export class Game {
         conn.ws.close();
         return;
       }
-      this.join(conn, user, msg.avatar);
+      this.join(conn, user, msg.look);
       return;
     }
     if (msg.t === 'ping') {
@@ -145,9 +154,20 @@ export class Game {
       case 'emote':
         if (Number.isInteger(msg.e) && msg.e >= 0 && msg.e < 8 && take(p.emotes)) this.broadcastNear(p, { t: 'emote', id: p.id, e: msg.e });
         return;
-      case 'avatar':
-        if (this.validAvatar(msg.a)) { p.avatar = msg.a; this.rosterDirty = true; }
+      case 'look':
+        p.look = this.lookFor(p.user, msg.look);
+        this.s.savePos.run(p.s.x, p.s.y, JSON.stringify(p.look), Date.now(), p.id);
+        this.rosterDirty = true;
         return;
+      case 'act': {
+        // sword swing: cosmetic for players, knocks creeps back
+        const now = Date.now();
+        if (msg.a !== 'slash' || !p.look.weapon || now - p.slashAt < 450) return;
+        p.slashAt = now;
+        this.creeps.slash(p.s.x, p.s.y, p.s.face, now);
+        this.broadcastNear(p, { t: 'act', id: p.id, a: 'slash', f: p.s.face });
+        return;
+      }
       case 'travel': return this.onTravel(p, msg);
       case 'waystones': this.send(p, { t: 'waystones', list: this.world.waystones() }); return;
       case 'upgrade': {
@@ -174,11 +194,7 @@ export class Game {
       if (Math.hypot(x + 0.5 - ptx, y + 0.5 - pty) > BUILD_RANGE + 1 && !p.user.admin) { err = 'Too far away — walk closer to build.'; rejected.push([x, y]); continue; }
       const r = this.world.edit(p.user, x, y, layer, v, { text: msg.text, name: msg.name });
       if (r.error) { err = r.error; rejected.push([x, y]); continue; }
-      if (r.change) {
-        const k = ckey(r.chunk.cx, r.chunk.cy);
-        if (!byChunk.has(k)) byChunk.set(k, { c: r.chunk, list: [] });
-        byChunk.get(k).list.push(r.change);
-      }
+      this.collect(byChunk, r.changes);
     }
     for (const { c, list } of byChunk.values()) this.broadcastTiles(c, list);
     // undo the sender's optimistic local edits that the server refused
@@ -212,7 +228,9 @@ export class Game {
     // the undo itself is logged as an edit; mark it so repeated undo walks further back
     const latest = this.s.editsByUserSince.all(p.id, since)[0];
     if (latest) p.undone.add(latest.id);
-    if (r.change) this.broadcastTiles(r.chunk, [r.change]);
+    const by = new Map();
+    this.collect(by, r.changes);
+    for (const { c, list } of by.values()) this.broadcastTiles(c, list);
   }
 
   onTravel(p, msg) {
@@ -319,6 +337,15 @@ export class Game {
     for (const p of this.players.values()) if (Math.hypot(p.s.x - src.s.x, p.s.y - src.s.y) < AOI * 1.5) this.send(p, m);
   }
 
+  collect(byChunk, changes) {
+    for (const ch of changes || []) {
+      const c = this.world.tile(ch[0], ch[1]).c;
+      const k = ckey(c.cx, c.cy);
+      if (!byChunk.has(k)) byChunk.set(k, { c, list: [] });
+      byChunk.get(k).list.push(ch);
+    }
+  }
+
   broadcastTiles(c, list) {
     const k = ckey(c.cx, c.cy);
     const m = JSON.stringify({ t: 'tiles', cx: c.cx, cy: c.cy, list, signs: c.signs, ways: c.ways });
@@ -374,13 +401,14 @@ export class Game {
       }
       this.updateSubscriptions(p);
     }
+    this.creeps.step(1 / TICK_RATE, [...this.players.values()], this.isNight());
     this.broadcastState();
   }
 
   broadcastState() {
     if (this.rosterDirty) {
       this.rosterDirty = false;
-      this.broadcastAll({ t: 'roster', list: [...this.players.values()].map((p) => [p.id, p.name, p.avatar, p.user.guest ? 1 : 0, p.user.admin ? 1 : 0]) });
+      this.broadcastAll({ t: 'roster', list: [...this.players.values()].map((p) => [p.id, p.name, p.look, p.user.guest ? 1 : 0, p.user.admin ? 1 : 0]) });
     }
     const all = [...this.players.values()];
     for (const p of all) {
@@ -390,12 +418,14 @@ export class Game {
         if (Math.abs(q.s.x - p.s.x) > AOI || Math.abs(q.s.y - p.s.y) > AOI) continue;
         others.push([q.id, Math.round(q.s.x * 10) / 10, Math.round(q.s.y * 10) / 10, q.s.face, q.s.moving ? 1 : 0]);
       }
-      this.send(p, JSON.stringify(['s', this.tick, p.lastSeq, [p.s.x, p.s.y, p.s.face, p.s.moving ? 1 : 0], others]));
+      const now = Date.now();
+      const creeps = this.creeps.snapshot(p.s.x, p.s.y, AOI).map((c) => { const cr = this.creeps.list.get(c[0]); c[6] = now - cr.hit < 300 ? 1 : 0; return c; });
+      this.send(p, JSON.stringify(['s', this.tick, p.lastSeq, [p.s.x, p.s.y, p.s.face, p.s.moving ? 1 : 0], others, creeps]));
     }
   }
 
   saveAll() {
-    for (const p of this.players.values()) this.s.savePos.run(p.s.x, p.s.y, p.avatar, Date.now(), p.id);
+    for (const p of this.players.values()) this.s.savePos.run(p.s.x, p.s.y, JSON.stringify(p.look), Date.now(), p.id);
   }
 
   keepChunks() {

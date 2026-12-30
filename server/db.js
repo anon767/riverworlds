@@ -57,6 +57,9 @@ export function openDb(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new DatabaseSync(file);
   db.exec(SCHEMA);
+  // migrations
+  const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!cols.includes('look')) db.exec('ALTER TABLE users ADD COLUMN look TEXT');
   const q = (sql) => db.prepare(sql);
   const st = {
     userByName: q('SELECT * FROM users WHERE name = ?'),
@@ -65,7 +68,7 @@ export function openDb(file) {
     upgradeUser: q('UPDATE users SET pass = ?, guest = 0 WHERE id = ?'),
     setAdmin: q('UPDATE users SET admin = ? WHERE id = ?'),
     setPass: q('UPDATE users SET pass = ? WHERE id = ?'),
-    savePos: q('UPDATE users SET x = ?, y = ?, avatar = ?, last_seen = ? WHERE id = ?'),
+    savePos: q('UPDATE users SET x = ?, y = ?, look = ?, last_seen = ? WHERE id = ?'),
     touchUser: q('UPDATE users SET last_seen = ? WHERE id = ?'),
     purgeGuests: q('DELETE FROM users WHERE guest = 1 AND last_seen < ?'),
     insertSession: q('INSERT INTO sessions (token_hash, user_id, created, last_used) VALUES (?, ?, ?, ?)'),

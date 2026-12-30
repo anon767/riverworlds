@@ -8,7 +8,7 @@ import { Auth } from './auth.js';
 import { World } from './world.js';
 import { Game } from './game.js';
 import { TICK_RATE } from '../shared/sim.js';
-import { AVATARS } from '../shared/catalog.js';
+import { OBJECTS, WARDROBE_ITEMS } from '../shared/catalog.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIME = {
@@ -87,14 +87,14 @@ export function createServer({ dbFile = path.join(ROOT, 'data', 'world.db'), cla
     if (limited(clientIp(req))) return json(res, 429, { error: 'Too many attempts — wait a minute.' });
     const body = await readBody(req);
     if (!body || typeof body !== 'object') return json(res, 400, { error: 'Bad request' });
-    const avatar = Number.isInteger(body.avatar) && game.validAvatar(body.avatar) ? body.avatar : 0;
+    const avatar = 0; // legacy column; looks are sent over the socket
     let r;
     if (route === 'register') r = auth.register(typeof body.name === 'string' ? body.name.trim() : '', body.pass, avatar);
     else if (route === 'login') r = auth.login(typeof body.name === 'string' ? body.name.trim() : '', body.pass);
     else if (route === 'guest') r = auth.guest(typeof body.name === 'string' ? body.name.trim() : '', avatar);
     else if (route === 'logout') { auth.logout(body.token); return json(res, 200, { ok: true }); } else return json(res, 404, { error: 'Not found' });
     if (r.error) return json(res, 400, { error: r.error });
-    return json(res, 200, { token: r.token, name: r.user.name, guest: !!r.user.guest, avatar: r.user.avatar });
+    return json(res, 200, { token: r.token, name: r.user.name, guest: !!r.user.guest });
   }
 
   function serveStatic(req, res) {
@@ -173,7 +173,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     seed: Number(process.env.SEED) || 1337,
   });
   app.start();
-  app.server.listen(port, () => console.log(`Riverworlds on http://localhost:${port} (classic avatars: ${process.env.CLASSIC_AVATARS === '1' ? 'on' : 'off'}, ${AVATARS.length} avatars)`));
+  app.server.listen(port, () => console.log(`Riverworlds on http://localhost:${port} (classic avatars: ${process.env.CLASSIC_AVATARS === '1' ? 'on' : 'off'}, ${OBJECTS.length} objects, ${Object.keys(WARDROBE_ITEMS).length} wardrobe items)`));
   const shutdown = () => { app.stop(); process.exit(0); };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
