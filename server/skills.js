@@ -34,6 +34,33 @@ export class Skills {
     return b;
   }
 
+  // Targeting that includes hostile players (PvP) wherever an attack lands on creeps.
+  targets(p) {
+    const g = this.game, cr = g.creeps;
+    return {
+      list: cr.list, world: cr.world,
+      firstOnRay: (...a) => cr.firstOnRay(...a),
+      damage: (...a) => cr.damage(...a),
+      area: (x, y, r, dmg, now, crit, opts = {}) => { g.pvpArea(p, x, y, r, dmg, { ...opts, crit }); return cr.area(x, y, r, dmg, now, crit, opts); },
+      ray: (x, y, ux, uy, range, dmg, now, crit, opts = {}) => {
+        const f = cr.firstOnRay(x, y, ux, uy, range);
+        const pd = g.pvpRay(p, x, y, ux, uy, range, dmg, { ...opts, crit }, { maxDist: f ? f.dist : Infinity });
+        return pd != null && (!f || pd < f.dist) ? null : cr.ray(x, y, ux, uy, range, dmg, now, crit, opts);
+      },
+    };
+  }
+
+  // nearest hostile player along a ray (no damage), for single-target shapes
+  playerOnRay(p, x, y, ux, uy, range, width = 18) {
+    let best = null;
+    for (const q of this.game.hostilesOf(p)) {
+      const rx = q.s.x - x, ry = q.s.y - 18 - y, along = rx * ux + ry * uy;
+      if (along < 0 || along > range || Math.abs(rx * uy - ry * ux) > width) continue;
+      if (!best || along < best.dist) best = { q, dist: along };
+    }
+    return best;
+  }
+
   // ---- rune skills (elemental, any class) ------------------------------------------
   useRune(p, key, ax, ay) {
     const g = this.game;
@@ -59,13 +86,17 @@ export class Skills {
     const st = treeOpts(p, R.el, { el: R.el, pid: p.id, burn: R.burn, chill: R.chill, shock: R.shock, poison: R.poison, curse: R.curse, freeze: R.freeze, root: R.root, silence: R.silence, fear: R.fear, blind: R.blind });
     const hit = (list) => g.creepHits(p, list);
     const fx = (extra) => g.broadcastNear(p, { t: 'rfx', k: key, s: R.shape, el: R.el, id: p.id, x: Math.round(ox), y: Math.round(oy), f: p.s.face, ...extra });
-    const cr = g.creeps;
+    const cr = this.targets(p);
+    const pv = (q, d, extra = {}) => g.pvpHit(p, q, d, { ...st, crit, ...extra });
     switch (R.shape) {
       case 'bolt': {
         const f = cr.firstOnRay(ox, oy, ux, uy, R.range);
-        const len = f ? f.dist : R.range;
-        fx({ ax: Math.round(ox + ux * len), ay: Math.round(oy + uy * len), hit: f ? 1 : 0 });
-        if (f) hit([cr.damage(f.c, dmg, t, crit, ox, oy, p.id, { knock: 160, ...st })]);
+        const pq = this.playerOnRay(p, ox, oy, ux, uy, R.range);
+        const usePlayer = pq && (!f || pq.dist < f.dist);
+        const len = usePlayer ? pq.dist : f ? f.dist : R.range;
+        fx({ ax: Math.round(ox + ux * len), ay: Math.round(oy + uy * len), hit: f || pq ? 1 : 0 });
+        if (usePlayer) pv(pq.q, dmg);
+        else if (f) hit([cr.damage(f.c, dmg, t, crit, ox, oy, p.id, { knock: 160, ...st })]);
         break;
       }
       case 'pierce': {
@@ -75,28 +106,31 @@ export class Skills {
           if (along < 0 || along > R.range || Math.abs(rx * uy - ry * ux) > 20) continue;
           hits.push(cr.damage(c, dmg, t, crit, ox, oy, p.id, { knock: 120, ...st }));
         }
+        g.pvpRay(p, ox, oy, ux, uy, R.range, dmg, { ...st, crit }, { pierce: true, width: 20 });
         fx({ ax: Math.round(ox + ux * R.range), ay: Math.round(oy + uy * R.range) });
         hit(hits);
         break;
       }
       case 'chain': {
-        let cur = cr.firstOnRay(ox, oy, ux, uy, R.range)?.c;
-        if (!cur) { // nearest to the cursor
-          let bd = 90;
-          for (const c of cr.list.values()) { const d = Math.hypot(c.x - tx, c.y - ty); if (d < bd) { bd = d; cur = c; } }
-        }
+        // creeps and hostile players are all fair game for the bolt to jump to
+        const all = () => [...[...cr.list.values()].map((c) => ({ x: c.x, y: c.y - 14, c })), ...g.hostilesOf(p).map((q) => ({ x: q.s.x, y: q.s.y - 20, q }))];
+        const key2 = (o) => (o.c ? `c${o.c.id}` : `p${o.q.id}`);
+        const f = cr.firstOnRay(ox, oy, ux, uy, R.range), pq = this.playerOnRay(p, ox, oy, ux, uy, R.range);
+        let cur = pq && (!f || pq.dist < f.dist) ? { x: pq.q.s.x, y: pq.q.s.y - 20, q: pq.q } : f ? { x: f.c.x, y: f.c.y - 14, c: f.c } : null;
+        if (!cur) { let bd = 90; for (const o of all()) { const d = Math.hypot(o.x - tx, o.y - ty); if (d < bd) { bd = d; cur = o; } } }
         const pts = [[Math.round(ox), Math.round(oy)]];
         const seen = new Set();
         let m = 1;
         const hits = [];
         const jumps = R.jumps + rank(p.prog, 'conductor');
         for (let j = 0; cur && j <= jumps; j++) {
-          seen.add(cur.id);
-          pts.push([Math.round(cur.x), Math.round(cur.y - 14)]);
-          hits.push(cr.damage(cur, dmg * m, t, crit, ox, oy, p.id, { knock: 60, ...st }));
+          seen.add(key2(cur));
+          pts.push([Math.round(cur.x), Math.round(cur.y)]);
+          if (cur.c) hits.push(cr.damage(cur.c, dmg * m, t, crit, ox, oy, p.id, { knock: 60, ...st }));
+          else pv(cur.q, dmg * m);
           m *= 0.85;
           let next = null, bd = 170;
-          for (const c of cr.list.values()) { if (seen.has(c.id)) continue; const d = Math.hypot(c.x - cur.x, c.y - cur.y); if (d < bd) { bd = d; next = c; } }
+          for (const o of all()) { if (seen.has(key2(o))) continue; const d = Math.hypot(o.x - cur.x, o.y - cur.y); if (d < bd) { bd = d; next = o; } }
           cur = next;
         }
         if (pts.length === 1) pts.push([Math.round(tx), Math.round(ty)]);
@@ -115,6 +149,7 @@ export class Skills {
           const pct = c.bossKey ? R.bossPct : R.pct;
           hits.push(cr.damage(c, c.hp * pct, t, 0, ox, oy, p.id, { knock: 0, shock: R.shock }));
         }
+        for (const q of g.hostilesOf(p)) if (Math.hypot(q.s.x - ox, q.s.y - 10 - oy) <= R.r) g.pvpHit(p, q, q.hp * 0.2 / 0.6 * 0.6, { shock: R.shock, crit: 0 });
         fx({ r: R.r });
         hit(hits);
         break;
@@ -128,6 +163,7 @@ export class Skills {
         }
         fx({ ax: Math.round(ox + ux * R.len), ay: Math.round(oy + 10 + uy * R.len), n });
         hit([...seen.values()].map((c) => cr.damage(c, dmg, t, crit, ox, oy, p.id, st)));
+        for (const q of g.hostilesOf(p)) for (let j = 1; j <= n; j++) if (Math.hypot(q.s.x - (ox + ux * j * 36), q.s.y - 10 - (oy + 10 + uy * j * 36)) < 34) { pv(q, dmg); break; }
         break;
       }
       case 'smite':
@@ -143,6 +179,13 @@ export class Skills {
         break;
       case 'beam': {
         let tgt = cr.firstOnRay(ox, oy, ux, uy, R.range)?.c;
+        const pq = this.playerOnRay(p, ox, oy, ux, uy, R.range);
+        if (pq && (!tgt || pq.dist < Math.hypot(tgt.x - ox, tgt.y - oy))) {
+          fx({ pid2: pq.q.id, ax: Math.round(pq.q.s.x), ay: Math.round(pq.q.s.y - 20) });
+          const r2 = pv(pq.q, dmg);
+          if (r2) { p.hp = Math.min(p.maxHp, p.hp + r2.amount * R.heal); g.stats(p); }
+          break;
+        }
         if (!tgt) { let bd = 100; for (const c of cr.list.values()) { const d = Math.hypot(c.x - tx, c.y - ty); if (d < bd) { bd = d; tgt = c; } } }
         if (!tgt) { fx({ ax: Math.round(tx), ay: Math.round(ty), miss: 1 }); break; }
         fx({ cid: tgt.id, ax: Math.round(tgt.x), ay: Math.round(tgt.y - 16) });
@@ -160,6 +203,12 @@ export class Skills {
           delete c.st.poison;
           pops.push([Math.round(c.x), Math.round(c.y - 12), stacks]);
           for (const o of [...cr.list.values()]) if (Math.hypot(o.x - c.x, o.y - c.y) < 50 + stacks * 8) hits.push(cr.damage(o, dmg * (0.6 + stacks * 0.5), t, crit, c.x, c.y, p.id, { el: 'poison', poison: o === c ? 0 : 1 }));
+        }
+        for (const q of g.hostilesOf(p)) {
+          if (Math.hypot(q.s.x - ox, q.s.y - oy) > R.r || !(q.st?.poison?.until > t)) continue;
+          const stacks = q.st.poison.stacks; delete q.st.poison; g.sendStatus(q);
+          pops.push([Math.round(q.s.x), Math.round(q.s.y - 20), stacks]);
+          pv(q, dmg * (0.6 + stacks * 0.5), { el: 'poison' });
         }
         fx({ pops });
         hit(hits);
@@ -195,13 +244,13 @@ export class Skills {
         break;
       }
       case 'missiles': {
-        const targets = [...cr.list.values()].filter((c) => Math.hypot(c.x - ox, c.y - oy) < R.range).sort((a, b) => Math.hypot(a.x - tx, a.y - ty) - Math.hypot(b.x - tx, b.y - ty)).slice(0, R.n);
+        const targets = [...[...cr.list.values()], ...g.hostilesOf(p).map((q) => ({ x: q.s.x, y: q.s.y - 6, q, id: `p${q.id}` }))].filter((c) => Math.hypot(c.x - ox, c.y - oy) < R.range).sort((a, b) => Math.hypot(a.x - tx, a.y - ty) - Math.hypot(b.x - tx, b.y - ty)).slice(0, R.n);
         const pts = [];
         for (let j = 0; j < R.n; j++) {
           const c = targets[j % Math.max(1, targets.length)];
           if (!c) { pts.push([Math.round(tx + (Math.random() - 0.5) * 60), Math.round(ty + (Math.random() - 0.5) * 60)]); continue; }
           pts.push([Math.round(c.x), Math.round(c.y - 14)]);
-          this.pending.push({ at: t + 250 + j * 70, pid: p.id, fn: (q) => { if (cr.list.has(c.id)) hit([cr.damage(c, dmg, now(), crit, ox, oy, q.id, { knock: 80 })]); } });
+          this.pending.push({ at: t + 250 + j * 70, pid: p.id, fn: (q) => { if (c.q) g.pvpHit(q, c.q, dmg, { crit, el: 'arcane' }); else if (cr.list.has(c.id)) hit([cr.damage(c, dmg, now(), crit, ox, oy, q.id, { knock: 80 })]); } });
         }
         fx({ pts });
         break;
@@ -209,7 +258,7 @@ export class Skills {
       case 'storm': {
         fx({ ax: Math.round(tx), ay: Math.round(ty + 10), r: R.r, n: R.strikes });
         for (let j = 0; j < R.strikes; j++) this.pending.push({ at: t + 200 + j * 150, pid: p.id, fn: (q) => {
-          const inside = [...cr.list.values()].filter((c) => Math.hypot(c.x - tx, c.y - ty - 10) < R.r);
+          const inside = [...[...cr.list.values()], ...g.hostilesOf(q).map((h) => ({ x: h.s.x, y: h.s.y }))].filter((c) => Math.hypot(c.x - tx, c.y - ty - 10) < R.r);
           const c = inside[Math.floor(Math.random() * inside.length)];
           const sx = c ? c.x : tx + (Math.random() - 0.5) * R.r, sy = c ? c.y : ty + 10 + (Math.random() - 0.5) * R.r;
           g.broadcastNear(q, { t: 'rfx', k: key, s: 'strike', el: 'shock', x: Math.round(sx), y: Math.round(sy) });
@@ -230,8 +279,19 @@ export class Skills {
       for (const k of p.auras) {
         const rk = rank(p.prog, k), R = auraRadius(k, rk);
         const near = [...cr.list.values()].filter((c) => Math.hypot(c.x - p.s.x, c.y - 8 - (p.s.y - 8)) < R);
-        if (!near.length) continue;
+        const foes = g.hostilesOf(p).filter((q) => Math.hypot(q.s.x - p.s.x, q.s.y - p.s.y) < R);
         const base = p.der.damage;
+        if (foes.length) {
+          if (k === 'aura_holyfire') for (const q of foes) g.pvpHit(p, q, base * (0.12 + 0.06 * rk), { el: 'fire', burn: 0.3, crit: 0, dot: true });
+          else if (k === 'aura_venom' && p.auraTick % 3 === 0) for (const q of foes) g.pvpHit(p, q, base * 0.05, { el: 'poison', poison: 1, crit: 0, dot: true });
+          else if (k === 'aura_veil' || k === 'aura_frost') for (const q of foes) { q.st ||= {}; const key3 = k === 'aura_veil' ? 'blind' : 'chill'; const had = q.st[key3] > t; q.st[key3] = Math.max(q.st[key3] || 0, t + 1200); if (!had) { if (key3 === 'chill') g.recompute(q); g.sendStatus(q); } }
+          else if (k === 'aura_static' && p.auraTick % 2 === 0 && !near.length) {
+            const q = foes[Math.floor(Math.random() * foes.length)];
+            g.broadcastNear(p, { t: 'rfx', k: 'aura_static', s: 'chain', el: 'shock', id: p.id, x: Math.round(p.s.x), y: Math.round(p.s.y - 20), pts: [[Math.round(p.s.x), Math.round(p.s.y - 20)], [Math.round(q.s.x), Math.round(q.s.y - 20)]] });
+            g.pvpHit(p, q, base * (0.4 + 0.2 * rk), { el: 'shock', shock: 2, crit: p.der.crit });
+          }
+        }
+        if (!near.length) continue;
         if (k === 'aura_holyfire') g.creepHits(p, near.map((c) => cr.damage(c, base * (0.12 + 0.06 * rk), t, 0, p.s.x, p.s.y, p.id, { el: 'fire', burn: 0.3, knock: 0 })));
         else if (k === 'aura_venom' && p.auraTick % 3 === 0) g.creepHits(p, near.map((c) => cr.damage(c, base * 0.05, t, 0, p.s.x, p.s.y, p.id, { el: 'poison', poison: rk, maxStacks: 5 + rank(p.prog, 'virulence'), knock: 0 })));
         else if (k === 'aura_veil') for (const c of near) { c.st ||= {}; c.st.blind = Math.max(c.st.blind || 0, t + 1200); }
@@ -255,7 +315,7 @@ export class Skills {
       if (z.follow) { z.x = p.s.x; z.y = p.s.y - 8; }
       if (t < z.next) continue;
       z.next = t + z.every;
-      g.creepHits(p, g.creeps.area(z.x, z.y, z.r, z.dmg, t, p.der.crit * 0.5, { ...z.st, knock: 0 }));
+      g.creepHits(p, this.targets(p).area(z.x, z.y, z.r, z.dmg, t, p.der.crit * 0.5, { ...z.st, knock: 0 }));
       if (z.heal && !p.dead) { p.hp = Math.min(p.maxHp, p.hp + p.maxHp * z.heal); g.stats(p); }
     }
   }
@@ -302,7 +362,8 @@ export class Skills {
     const crit = p.der.crit;
     const fx = (extra) => g.broadcastNear(p, { t: 'fx', k: s.key, id: p.id, x: ox, y: oy, f: p.s.face, ...extra });
     const EL = treeOpts(p, SKILL_EL[s.key], { el: SKILL_EL[s.key], pid: p.id });
-    const area = (x, y, r, opts = {}) => g.creepHits(p, g.creeps.area(x, y, r, dmg, t, crit, { ...EL, ...opts }));
+    const T = this.targets(p);
+    const area = (x, y, r, opts = {}) => g.creepHits(p, T.area(x, y, r, dmg, t, crit, { ...EL, ...opts }));
     switch (s.key) {
       case 'whirlwind': fx({ r: s.radius }); area(ox, oy + 4, s.radius); break;
       case 'quake': fx({ r: s.radius }); area(ox, oy + 10, s.radius, { stun: s.stun }); break;
@@ -328,7 +389,7 @@ export class Skills {
         const shots = [];
         for (let i = 0; i < s.arrows; i++) {
           const a = base + (i - (s.arrows - 1) / 2) * (s.spread / (s.arrows - 1));
-          const hit = g.creeps.ray(ox, oy, Math.cos(a), Math.sin(a), s.range, dmg, t, crit);
+          const hit = T.ray(ox, oy, Math.cos(a), Math.sin(a), s.range, dmg, t, crit);
           shots.push([Math.round(Math.cos(a) * 1000) / 1000, Math.round(Math.sin(a) * 1000) / 1000, hit ? Math.round(hit.dist) : s.range]);
           if (hit) g.creepHits(p, [hit]);
         }
@@ -343,12 +404,12 @@ export class Skills {
         const ex = ox + ux * len, ey = oy + uy * len;
         const at = t + (len / 520) * 1000;
         fx({ ax: ex, ay: ey, r: s.radius });
-        this.pending.push({ at, pid: p.id, fn: (q) => g.creepHits(q, g.creeps.area(ex, ey, s.radius, dmg, now(), crit, { ...EL, burn: 0.3 })) });
+        this.pending.push({ at, pid: p.id, fn: (q) => g.creepHits(q, T.area(ex, ey, s.radius, dmg, now(), crit, { ...EL, burn: 0.3 })) });
         break;
       }
       case 'meteor':
         fx({ ax: tx, ay: ty, r: s.radius, d: s.delay });
-        this.pending.push({ at: t + s.delay * 1000, pid: p.id, fn: (q) => g.creepHits(q, g.creeps.area(tx, ty, s.radius, dmg, now(), crit, { ...EL, stun: 1, burn: 0.5 })) });
+        this.pending.push({ at: t + s.delay * 1000, pid: p.id, fn: (q) => g.creepHits(q, T.area(tx, ty, s.radius, dmg, now(), crit, { ...EL, stun: 1, burn: 0.5 })) });
         break;
       case 'judgement': {
         const ang = Math.atan2(dy, dx);
@@ -361,6 +422,7 @@ export class Skills {
           hits.push(g.creeps.damage(c, dmg, t, crit, ox, oy, p.id, { ...EL, stun: s.stun }));
         }
         g.creepHits(p, hits);
+        g.pvpCone(p, ox, oy, ang, s.arc, s.len, dmg, { ...EL, stun: s.stun, crit });
         break;
       }
       case 'storm': {
@@ -368,19 +430,19 @@ export class Skills {
         for (let w = 0; w < 2; w++) for (let i = 0; i < s.arrows; i++) {
           const a = (i / s.arrows) * Math.PI * 2 + w * (Math.PI / s.arrows);
           const ux = Math.cos(a), uy = Math.sin(a);
-          if (w === 0) { const hit = g.creeps.ray(ox, oy, ux, uy, s.range, dmg, t, crit); shots.push([Math.round(ux * 1000) / 1000, Math.round(uy * 1000) / 1000, hit ? Math.round(hit.dist) : s.range]); if (hit) g.creepHits(p, [hit]); }
-          else this.pending.push({ at: t + 350, pid: p.id, fn: (q) => { const hit = g.creeps.ray(q.s.x, q.s.y - 18, ux, uy, s.range, dmg, now(), crit); if (hit) g.creepHits(q, [hit]); } });
+          if (w === 0) { const hit = T.ray(ox, oy, ux, uy, s.range, dmg, t, crit); shots.push([Math.round(ux * 1000) / 1000, Math.round(uy * 1000) / 1000, hit ? Math.round(hit.dist) : s.range]); if (hit) g.creepHits(p, [hit]); }
+          else this.pending.push({ at: t + 350, pid: p.id, fn: (q) => { const hit = T.ray(q.s.x, q.s.y - 18, ux, uy, s.range, dmg, now(), crit); if (hit) g.creepHits(q, [hit]); } });
         }
         fx({ shots, twice: 1 });
         break;
       }
       case 'blizzard':
         fx({ ax: tx, ay: ty, r: s.radius, n: s.waves });
-        for (let i = 0; i < s.waves; i++) this.pending.push({ at: t + 300 + i * 380, pid: p.id, fn: (q) => g.creepHits(q, g.creeps.area(tx, ty, s.radius, dmg, now(), crit, { ...EL, freeze: s.freeze, chill: 2 })) });
+        for (let i = 0; i < s.waves; i++) this.pending.push({ at: t + 300 + i * 380, pid: p.id, fn: (q) => g.creepHits(q, T.area(tx, ty, s.radius, dmg, now(), crit, { ...EL, freeze: s.freeze, chill: 2 })) });
         break;
       case 'rain':
         fx({ ax: tx, ay: ty, r: s.radius, n: s.waves });
-        for (let i = 0; i < s.waves; i++) this.pending.push({ at: t + 250 + i * 320, pid: p.id, fn: (q) => g.creepHits(q, g.creeps.area(tx, ty, s.radius, dmg, now(), crit)) });
+        for (let i = 0; i < s.waves; i++) this.pending.push({ at: t + 250 + i * 320, pid: p.id, fn: (q) => g.creepHits(q, T.area(tx, ty, s.radius, dmg, now(), crit)) });
         break;
     }
   }

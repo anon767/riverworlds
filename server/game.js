@@ -20,6 +20,7 @@ import { Creeps } from './creeps.js';
 import { ALL_QUESTS } from '../shared/quests.js';
 const ALL_STEPS_VISIT = (a) => ALL_QUESTS[a.id]?.steps[a.step]?.t === 'visit';
 const PARTY_MAX = 5;
+const PVP_MULT = 0.4; // player-vs-player damage scale
 export const BOOT_ID = Date.now().toString(36); // changes on every deploy
 const CREEP_KINDS_LIST = Object.keys(CREEPS);
 const RUNESMITH = { id: 300, key: 'ysolde', kind: 'runes', name: 'Ysolde the Runesmith', x: 4 * 32 + 16, y: 2 * 32 + 16, face: 0,
@@ -166,7 +167,7 @@ export class Game {
   stBits(p, now) {
     const st = p.st;
     if (!st) return 0;
-    return (st.burn?.until > now ? 128 : 0) | (st.chill > now ? 256 : 0) | (st.shock > now ? 512 : 0) | (st.poison?.until > now ? 1024 : 0) | (st.curse > now ? 2048 : 0) | (st.root > now ? 4096 : 0) | (st.silence > now ? 8192 : 0) | (st.freeze > now ? 65536 : 0);
+    return (st.burn?.until > now ? 128 : 0) | (st.chill > now ? 256 : 0) | (st.shock > now ? 512 : 0) | (st.poison?.until > now ? 1024 : 0) | (st.curse > now ? 2048 : 0) | (st.root > now ? 4096 : 0) | (st.silence > now ? 8192 : 0) | (st.blind > now ? 32768 : 0) | (st.freeze > now ? 65536 : 0);
   }
 
   sendStatus(p) {
@@ -174,7 +175,7 @@ export class Game {
     const out = {};
     if (st.burn?.until > now) out.burn = st.burn.until - now;
     if (st.poison?.until > now) { out.poison = st.poison.until - now; out.stacks = st.poison.stacks; }
-    for (const k of ['chill', 'shock', 'curse', 'root', 'freeze', 'silence']) if (st[k] > now) out[k] = st[k] - now;
+    for (const k of ['chill', 'shock', 'curse', 'root', 'freeze', 'silence', 'blind']) if (st[k] > now) out[k] = st[k] - now;
     this.send(p, { t: 'pst', st: out });
   }
 
@@ -187,7 +188,7 @@ export class Game {
       let dmg = 0, changed = false;
       if (st.burn) { if (st.burn.until > now) dmg += st.burn.dps * 0.5; else { delete st.burn; changed = true; } }
       if (st.poison) { if (st.poison.until > now) dmg += st.poison.per * st.poison.stacks * 0.5; else { delete st.poison; changed = true; } }
-      for (const k of ['chill', 'shock', 'curse', 'root', 'freeze', 'silence']) if (st[k] && st[k] <= now) { delete st[k]; changed = true; if (k === 'chill' || k === 'curse') this.recompute(p); }
+      for (const k of ['chill', 'shock', 'curse', 'root', 'freeze', 'silence', 'blind']) if (st[k] && st[k] <= now) { delete st[k]; changed = true; if (k === 'chill' || k === 'curse') this.recompute(p); }
       if (dmg > 0 && !this.playerSafe(p)) this.hurt(p, dmg, { name: st.burn ? 'burning' : 'poison', dot: true });
       if (changed) this.sendStatus(p);
     }
@@ -393,8 +394,9 @@ export class Game {
     const critChance = p.stepCrit ? 1 : p.der.crit;
     p.stepCrit = false;
     const proc = imb ? { burn: imb.burn, poison: imb.poison } : el && Math.random() < 0.3 ? { fire: { burn: 0.4 }, frost: { chill: 1.5 }, shock: { shock: 2 }, poison: { poison: 1 }, shadow: { curse: 3 }, holy: {} }[el] : {};
-    this.creepHits(p, this.creeps.slash(p, p.s.face, dmg * (el ? masteryMult(p, el) : 1) * (imb ? imb.mult : 1), now, critChance, treeOpts(p, el, { el, ...proc })));
-    this.pvpSlash(p, dmg, now);
+    if (p.st?.blind > now && Math.random() < 0.5) this.broadcastNear(p, { t: 'miss', x: Math.round(p.s.x + [0, -30, 30, 0][p.s.face]), y: Math.round(p.s.y - 40 + [20, 0, 0, -20][p.s.face]) });
+    else this.creepHits(p, this.creeps.slash(p, p.s.face, dmg * (el ? masteryMult(p, el) : 1) * (imb ? imb.mult : 1), now, critChance, treeOpts(p, el, { el, ...proc })));
+    this.pvpSlash(p, dmg * (el ? masteryMult(p, el) : 1) * (imb ? imb.mult : 1), now, { el, crit: critChance, ...proc });
   }
 
   // Everything that happens when a player's attack or skill lands on creeps.
@@ -484,29 +486,95 @@ export class Game {
     this.sendInv(p);
   }
 
-  pvpSlash(p, dmg, now) {
-    // PvP: outside safe zones, both level 5+, not in the same party
+  // ---- PvP: anywhere outside safe areas (Riverhub, claimed land), both level 5+, never your own party ---------------------
+  hostile(p, q) {
+    return q && q !== p && !q.dead && !p.dead && p.prog.level >= PVP_LEVEL && q.prog.level >= PVP_LEVEL
+      && !this.playerSafe(p) && !this.playerSafe(q) && !(p.party && p.party === q.party);
+  }
+
+  hostilesOf(p) {
+    if (p.prog.level < PVP_LEVEL || this.playerSafe(p)) return [];
+    return [...this.players.values()].filter((q) => this.hostile(p, q));
+  }
+
+  // One attack (sword, skill, rune, aura) landing on another player.
+  // opts: { el, crit (chance), burn/chill/shock/poison/curse, root/freeze/stun/silence/fear/blind }
+  pvpHit(p, q, dmg, opts = {}) {
+    if (!this.hostile(p, q)) return null;
+    const crit = Math.random() < Math.min(0.5, opts.crit ?? 0.1);
+    const amount = Math.max(1, Math.round(dmg * PVP_MULT * (crit ? 1.8 : 1)));
+    // crowd control is shorter against players (and capped) so fights stay fun
+    const cc = {};
+    const cap = (s, max) => Math.min(max, s * 0.5);
+    if (opts.root) cc.root = cap(opts.root, 1.5);
+    if (opts.freeze || opts.stun) cc.freeze = cap(opts.freeze || opts.stun, 1);
+    if (opts.fear) cc.root = Math.max(cc.root || 0, cap(opts.fear, 1));
+    if (opts.silence) cc.silence = cap(opts.silence, 2.5);
+    if (opts.blind) cc.blind = cap(opts.blind, 3);
+    if (opts.chill) cc.chill = cap(opts.chill, 3);
+    if (opts.curse) cc.curse = cap(opts.curse, 3);
+    if (opts.shock) cc.shock = cap(opts.shock, 3);
+    this.broadcastNear(p, { t: 'hit', pid: q.id, a: amount, c: crit ? 1 : 0, x: q.s.x, y: q.s.y - 20, by: p.id, el: opts.el || null });
+    this.hurt(q, amount, { name: p.name, player: true, el: opts.el, status: Object.keys(cc).length ? cc : null, dot: opts.dot });
+    // element hits already leave their status via hurt(); only add DoTs the element wouldn't
+    if ((opts.burn && opts.el !== 'fire') || (opts.poison && opts.el !== 'poison')) {
+      const now = Date.now(); q.st ||= {};
+      if (opts.burn) q.st.burn = { until: now + 3000, dps: Math.max(q.st.burn?.until > now ? q.st.burn.dps : 0, amount * 0.15) };
+      if (opts.poison) { const s0 = q.st.poison?.until > now ? q.st.poison.stacks : 0; q.st.poison = { stacks: Math.min(5, s0 + opts.poison), until: now + 4000, per: Math.max(q.st.poison?.per || 0, amount * 0.05) }; }
+      this.sendStatus(q);
+    }
+    if (q.dead) this.pvpKill(p, q);
+    return { amount, crit };
+  }
+
+  pvpKill(p, q) {
+    const now = Date.now();
+    const last = (p.pvpKills ||= new Map()).get(q.id) || 0;
+    if (now - last <= 5 * 60000) return; // no farming the same player
+    p.pvpKills.set(q.id, now);
+    const xp = 30 + q.prog.level * 12;
+    this.giveXp(p, xp, `Defeated ${q.name} (PvP)`, { x: q.s.x, y: q.s.y });
+    for (const m of this.partyMembers(p)) if (m !== p && !m.dead && Math.hypot(m.s.x - p.s.x, m.s.y - p.s.y) < SHARE_RANGE) this.giveXp(m, xp * 0.5, `Party: ${p.name} defeated ${q.name}`);
+    this.broadcastAll({ t: 'sys', m: `⚔ ${p.name} defeated ${q.name}!` });
+  }
+
+  // shapes used by skills/runes/auras (x, y = attack centre in world px; players are hit at their chest)
+  pvpArea(p, x, y, r, dmg, opts = {}) {
+    const out = [];
+    for (const q of this.hostilesOf(p)) if (Math.hypot(q.s.x - x, q.s.y - 10 - y) <= r) out.push([q, this.pvpHit(p, q, dmg, opts)]);
+    return out;
+  }
+
+  pvpCone(p, x, y, ang, arc, len, dmg, opts = {}) {
+    for (const q of this.hostilesOf(p)) {
+      const dx = q.s.x - x, dy = q.s.y - 10 - y, d = Math.hypot(dx, dy);
+      if (d > len || (d > 16 && Math.acos(Math.max(-1, Math.min(1, (dx * Math.cos(ang) + dy * Math.sin(ang)) / d))) > arc / 2)) continue;
+      this.pvpHit(p, q, dmg, opts);
+    }
+  }
+
+  // players along a ray: first one (or all with pierce); returns the first hit distance or null
+  pvpRay(p, x, y, ux, uy, range, dmg, opts = {}, { pierce = false, width = 18, maxDist = Infinity } = {}) {
+    const hits = [];
+    for (const q of this.hostilesOf(p)) {
+      const rx = q.s.x - x, ry = q.s.y - 18 - y, along = rx * ux + ry * uy;
+      if (along < 0 || along > Math.min(range, maxDist) || Math.abs(rx * uy - ry * ux) > width) continue;
+      hits.push([along, q]);
+    }
+    hits.sort((a, b) => a[0] - b[0]);
+    for (const [, q] of pierce ? hits : hits.slice(0, 1)) this.pvpHit(p, q, dmg, opts);
+    return hits.length ? hits[0][0] : null;
+  }
+
+  pvpSlash(p, dmg, now, opts = {}) {
     if (p.prog.level < PVP_LEVEL || this.playerSafe(p)) return;
     const dirs = [[0, 1], [-1, 0], [1, 0], [0, -1]];
     const [fx, fy] = dirs[p.s.face];
-    for (const q of this.players.values()) {
-      if (q === p || q.dead || q.prog.level < PVP_LEVEL || this.playerSafe(q) || (p.party && p.party === q.party)) continue;
+    for (const q of this.hostilesOf(p)) {
       const dx = q.s.x - p.s.x, dy = q.s.y - p.s.y, d = Math.hypot(dx, dy);
       if (d > 52 || (d > 12 && (dx * fx + dy * fy) / d < 0.15)) continue;
-      const crit = Math.random() < 0.1;
-      const amount = Math.round(dmg * 0.6 * (crit ? 1.8 : 1));
-      void crit;
-      this.broadcastNear(p, { t: 'hit', pid: q.id, a: amount, c: crit ? 1 : 0, x: q.s.x, y: q.s.y - 20, by: p.id });
-      this.hurt(q, amount, { name: p.name, player: true });
-      if (q.dead) {
-        const last = (p.pvpKills ||= new Map()).get(q.id) || 0;
-        if (now - last > 5 * 60000) {
-          p.pvpKills.set(q.id, now);
-          const xp = 30 + q.prog.level * 12;
-          this.giveXp(p, xp, `Won a duel against ${q.name}`, { x: q.s.x, y: q.s.y });
-          for (const m of this.partyMembers(p)) if (m !== p && !m.dead && Math.hypot(m.s.x - p.s.x, m.s.y - p.s.y) < SHARE_RANGE) this.giveXp(m, xp * 0.5, `Party: ${p.name} won a duel`);
-        }
-      }
+      if (p.st?.blind > now && Math.random() < 0.5) { this.broadcastNear(p, { t: 'miss', x: Math.round(q.s.x), y: Math.round(q.s.y - 40) }); continue; }
+      this.pvpHit(p, q, dmg, { crit: opts.crit ?? 0.1, ...opts });
     }
   }
 
@@ -949,6 +1017,7 @@ export class Game {
       case 'setlevel': {
         if (!p.user.admin) return reply('Admins only.', true);
         const n = Math.max(1, Math.min(MAX_LEVEL, parseInt(args[0], 10) || 1));
+        if (args[1]) { const who = [...this.players.values()].find((x) => x.name.toLowerCase() === args[1].toLowerCase()); if (!who) return reply('No such player.', true); p = who; }
         p.prog.level = n; p.prog.xp = 0;
         this.ensureTree(p);
         p.prog.sp = Math.max(0, n - 1 - Object.values(p.prog.tree).reduce((x, y) => x + y, 0));
@@ -1034,6 +1103,12 @@ export class Game {
       case 'me':
         if (args.length) this.broadcastAll({ t: 'chat', id: p.id, m: args.join(' '), action: true });
         return;
+      case 'bring': {
+        if (!p.user.admin) return reply('Admins only.', true);
+        const q = [...this.players.values()].find((x) => x.name.toLowerCase() === args.join(' ').toLowerCase());
+        if (!q) return reply('No such player online.', true);
+        return this.teleport(q, Math.floor(p.s.x / TILE) + 3, Math.floor(p.s.y / TILE), `${p.name} brought you here.`);
+      }
       case 'tp': {
         if (!p.user.admin) return reply('Admins only.', true);
         const q = [...this.players.values()].find((x) => x.name.toLowerCase() === args.join(' ').toLowerCase());

@@ -561,7 +561,7 @@ export class WorldFx {
         }
         case 'r_beam': {
           if (e.t > 0.6) { this.misc.splice(i, 1); break; }
-          const src = players.get(e.id) || { x: e.x, y: e.y + 18 }, dst = byId.get(e.cid) || { x: e.ax, y: e.ay + 16 };
+          const src = players.get(e.id) || { x: e.x, y: e.y + 18 }, dst = byId.get(e.cid) || players.get(e.pid2) || { x: e.ax, y: e.ay + 16 };
           const k = e.t / 0.6;
           ctx.globalCompositeOperation = 'lighter';
           for (let w = 0; w < 2; w++) {

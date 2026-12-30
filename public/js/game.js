@@ -5,7 +5,7 @@ import { RPG } from './rpg.js';
 import { WorldFx } from './worldfx.js';
 import { ELEMENTS } from '/shared/spells.js';
 import { ALL_NODES } from '/shared/tree.js';
-const stFlags = (b) => ({ burn: !!(b & 128), chill: !!(b & 256), shock: !!(b & 512), poison: !!(b & 1024), curse: !!(b & 2048), root: !!(b & 4096), silence: !!(b & 8192), frozenSt: !!(b & 65536) });
+const stFlags = (b) => ({ burn: !!(b & 128), chill: !!(b & 256), shock: !!(b & 512), poison: !!(b & 1024), curse: !!(b & 2048), root: !!(b & 4096), silence: !!(b & 8192), blind: !!(b & 32768), frozenSt: !!(b & 65536) });
 const RUNE_SOUND = { bolt: 'fireball', pierce: 'volley', chain: 'zap', nova: 'nova', field: 'zap', ground: 'cast', storm: 'zap', strike: 'zap', line: 'blizzard', orb: 'nova', beam: 'cast', detonate: 'boom', smite: 'judgement' };
 import { BOSSES } from '/shared/bosses.js';
 import { CLASSES, skillsFor } from '/shared/classes.js';
@@ -467,7 +467,7 @@ export class Game {
 
   myStatus() {
     const s = this.ui.pst || {};
-    return { burn: s.burn > 0, chill: s.chill > 0, shock: s.shock > 0, poison: s.poison > 0, curse: s.curse > 0, root: s.root > 0, silence: s.silence > 0, frozenSt: s.freeze > 0 };
+    return { burn: s.burn > 0, chill: s.chill > 0, shock: s.shock > 0, poison: s.poison > 0, curse: s.curse > 0, root: s.root > 0, silence: s.silence > 0, blind: s.blind > 0, frozenSt: s.freeze > 0 };
   }
 
   // ---- touch: tap = attack toward the finger (or talk/use when tapping something you can use),

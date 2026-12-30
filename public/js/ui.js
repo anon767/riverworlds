@@ -432,7 +432,7 @@ export class UI {
   setStatus(st) {
     const box = $('status');
     box.textContent = '';
-    const keys = ['burn', 'poison', 'chill', 'shock', 'curse', 'root', 'freeze', 'silence'];
+    const keys = ['burn', 'poison', 'chill', 'shock', 'curse', 'root', 'freeze', 'silence', 'blind'];
     this.pst = st;
     for (const k of keys) {
       if (!st[k]) continue;

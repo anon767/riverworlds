@@ -265,9 +265,20 @@ export class Renderer {
       ctx.globalAlpha = 1;
       return;
     }
-    if (p.flash) ctx.filter = 'brightness(2.4)';
-    drawCharacter(ctx, p.look, p.x, p.y, { anim: p.anim, t: p.animT, face: p.face, moving: p.moving });
-    if (p.flash) ctx.filter = 'none';
+    // the character itself shows what's afflicting it (filters are baked per variant, so this stays cheap)
+    const tm = this.time;
+    let filter = 'none';
+    if (p.flash) filter = 'brightness(2.4)';
+    else if (p.frozenSt) filter = 'grayscale(1) sepia(1) hue-rotate(160deg) saturate(3) brightness(1.25)';
+    else if (p.shock && Math.floor(tm * 12) % 3 === 0) filter = 'brightness(1.9) saturate(0.4)';
+    else if (p.burn) filter = Math.floor(tm * 8) % 2 ? 'sepia(0.7) saturate(2.6) hue-rotate(-25deg) brightness(1.15)' : 'sepia(0.5) saturate(2) hue-rotate(-15deg) brightness(1.05)';
+    else if (p.poison) filter = 'sepia(0.6) saturate(2.2) hue-rotate(50deg)';
+    else if (p.chill) filter = 'sepia(0.4) saturate(1.6) hue-rotate(160deg) brightness(1.1)';
+    else if (p.curse) filter = 'sepia(0.5) saturate(1.8) hue-rotate(220deg) brightness(0.8)';
+    else if (p.silence) filter = 'grayscale(0.7) brightness(0.95)';
+    const still = p.frozenSt; // frozen solid: no animation
+    const jit = p.shock && Math.random() < 0.3 ? (Math.random() - 0.5) * 2 : 0;
+    drawCharacter(ctx, p.look, p.x + jit, p.y, { anim: still ? null : p.anim, t: still ? 0 : p.animT, face: p.face, moving: still ? false : p.moving, filter });
     if (p.moving && Math.random() < 0.15) this.particles.push({ kind: 'dust', x: p.x + rand(-5, 5), y: p.y, life: 0.4, max: 0.4 });
   }
 

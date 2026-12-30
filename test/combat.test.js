@@ -663,3 +663,55 @@ test('party rules: equal XP split, shared coins, round-robin loot, leader-only s
   assert.equal(b.party, 0, 'kicked');
   app.stop();
 });
+
+test('PvP: skills, runes, crowd control and auras hit hostile players — never party members, safe zones or low levels', async () => {
+  const { app, g, join, wild } = harness();
+  const a = join('Mage', { account: true }), b = join('Knight', { account: true });
+  for (const [p, cls] of [[a, 'mage'], [b, 'knight']]) { p.prog.q.done.push('m1', 'm2', 'm3'); p.prog.level = 25; p.prog.cls = cls; g.ensureTree(p); g.recompute(p); p.hp = p.maxHp; }
+  wild(a); wild(b);
+  b.s.x = a.s.x + 120; b.s.y = a.s.y;
+  const ca = { ws: a.ws, player: a };
+  const reset = () => { b.hp = b.maxHp = 1e6; b.dead = false; b.st = {}; a.skillCd = {}; a.runeCd = {}; };
+  // class skill: fireball (projectile + explosion)
+  reset();
+  g.onMessage(ca, { t: 'skill', i: 0, x: b.s.x, y: b.s.y - 10 });
+  await new Promise((r) => setTimeout(r, 350)); g.skills.step();
+  assert.ok(b.hp < 1e6, 'fireball hurt the knight');
+  // runes: chain lightning, entangle (hold), hex (mute)
+  a.prog.runes = ['chainlight', 'entangle', 'hex'];
+  reset();
+  g.onMessage(ca, { t: 'rune', k: 'chainlight', x: b.s.x, y: b.s.y - 18 });
+  assert.ok(b.hp < 1e6 && b.st.shock > Date.now(), 'chain lightning shocks players');
+  reset();
+  g.onMessage(ca, { t: 'rune', k: 'hex', x: b.s.x, y: b.s.y - 18 });
+  assert.ok(b.st.silence > Date.now(), 'hexed player is muted');
+  assert.ok(b.st.silence - Date.now() <= 2600, 'crowd control is shorter in PvP');
+  reset();
+  g.onMessage(ca, { t: 'rune', k: 'entangle', x: b.s.x, y: b.s.y - 18 });
+  for (const z of g.skills.zones) z.next = 0;
+  g.skills.step();
+  assert.ok(b.st.root > Date.now(), 'vines hold players');
+  g.skills.zones = [];
+  // auras
+  reset();
+  a.prog.tree.aura_static = 1; g.recompute(a); a.auraNext = 0; a.auraTick = 1;
+  b.s.x = a.s.x + 60;
+  g.skills.stepAuras(Date.now());
+  assert.ok(b.hp < 1e6, 'static aura zaps nearby enemies players');
+  // party members are safe
+  reset();
+  g.invite(a, b); g.onMessage({ ws: b.ws, player: b }, { t: 'accept', id: a.id });
+  g.onMessage(ca, { t: 'rune', k: 'chainlight', x: b.s.x, y: b.s.y - 18 });
+  a.auraNext = 0; g.skills.stepAuras(Date.now());
+  assert.equal(b.hp, 1e6, 'party members are never hurt');
+  g.leaveParty(b);
+  // safe zone + low level
+  reset();
+  b.s.x = 16; b.s.y = 16; // Riverhub
+  g.onMessage(ca, { t: 'rune', k: 'chainlight', x: b.s.x, y: b.s.y - 18 });
+  assert.equal(b.hp, 1e6, 'no PvP inside Riverhub');
+  wild(b); b.s.x = a.s.x + 120; b.prog.level = 3; reset();
+  g.onMessage(ca, { t: 'rune', k: 'chainlight', x: b.s.x, y: b.s.y - 18 });
+  assert.equal(b.hp, 1e6, 'no PvP below level 5');
+  app.stop();
+});
