@@ -115,7 +115,17 @@ export class Game {
     if (!amount) return;
     // the home gate: past its level, XP is stored until the quest is done
     const gate = this.quests.gateLevel(p);
-    if (gate && p.prog.level >= gate) {
+    if (gate && p.prog.level < gate) {
+      // stop exactly at the gate level; the rest is stored
+      let need = -p.prog.xp;
+      for (let l = p.prog.level; l < gate; l++) need += xpForLevel(l);
+      const mult = 1 + (p.der?.xpBonus || 0) + (p.tonicUntil > Date.now() ? 0.25 : 0);
+      const extra = Math.round(amount * mult) - need;
+      if (extra > 0) {
+        p.prog.banked = (p.prog.banked || 0) + extra;
+        amount = (need + 0.2) / mult;
+      }
+    } else if (gate && p.prog.level >= gate) {
       p.prog.banked = (p.prog.banked || 0) + Math.round(amount);
       this.send(p, { t: 'xp', n: Math.round(amount), reason: 'stored', banked: p.prog.banked, x: at?.x, y: at?.y, ...extra });
       return;

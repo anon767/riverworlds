@@ -139,6 +139,7 @@ test('parties share XP; PvP needs level 5, wild land, and different parties', ()
   const { app, g, join, wild } = harness();
   const a = join('Alpha'), b = join('Beta');
   wild(a); wild(b);
+  for (const q of [a, b]) q.prog.q.done.push('m1', 'm2', 'm3'); // past the home tutorial
   b.s.x = a.s.x + 24;
   g.invite(a, b);
   g.onMessage({ ws: b.ws, player: b }, { t: 'accept', id: a.id });
@@ -167,6 +168,7 @@ test('invite-a-friend: starter boost + party, inviter rewarded at friend level 5
   const friend = join('Newbie', { account: true, ref: inviter.id });
   assert.ok(friend.party && friend.party === inviter.party, 'auto-party with inviter');
   assert.ok(friend.msgs.some((m) => m.t === 'xp' && /starter/.test(m.reason)));
+  for (const q of [friend, inviter]) q.prog.q.done.push('m1', 'm2', 'm3'); // finished the home tutorial
   const before = inviter.prog.xpTotal;
   g.giveXp(friend, xpForLevel(1) + xpForLevel(2) + xpForLevel(3) + xpForLevel(4), 'grind');
   assert.equal(friend.prog.level, 5);
@@ -244,10 +246,11 @@ test('tutorial: building locked below level 3, XP gated at 3 until you claim lan
   p.prog.q.done.push('m1', 'm2');
   g.giveXp(p, 40 + 117, 'test');
   assert.equal(p.prog.level, 3);
+  assert.equal(p.prog.xp, 0, 'stopped exactly at level 3');
   // more XP is banked, not applied
   g.giveXp(p, 500, 'test');
   assert.equal(p.prog.level, 3);
-  assert.equal(p.prog.banked, 500);
+  assert.ok(p.prog.banked >= 500);
   // talk to Rowan (teleport next to him) → accept "A Place to Call Home"
   const rp = g.quests.npcPos.rowan;
   p.s.x = rp.x; p.s.y = rp.y + 20;
