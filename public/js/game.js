@@ -210,6 +210,7 @@ export class Game {
         this.bossKills = m.bossKills;
         this.cls = m.cls; this.runes = m.runes || []; this.tree = m.tree || {}; this.sp = m.sp || 0;
         if (m.bar) { this.bar = m.bar; this.ui.setBar(m.bar, m.cls, m.level); }
+        this.primary = m.primary ?? null; this.ui.setPrimary(this.primary, m.cls);
         if (this.ui.modal === 'tree') this.ui.openTree(this.ui.treeShop);
         if (this.ui.modal === 'forge') this.ui.openForge();
         break;
@@ -378,7 +379,7 @@ export class Game {
       if (this.holdAttack && this.input.mouse.left && !this.build.on) this.attackAtCursor();
       if (!this.input.mouse.left) this.holdAttack = false;
       const it = this.interact, btn = document.getElementById('act-btn');
-      const label = it && !this.build.on && !this.ui.blocking() ? (it.kind === 'npc' ? (it.npc.kind === 'runes' ? '💠 Forge' : it.npc.kind === 'quest' || it.npc.kind === 'moth' ? '💬 Talk' : '🪙 Trade') : it.kind === 'way' ? '🧭 Travel' : it.kind === 'statue' ? '🗿 Look' : it.kind === 'shrine' ? '🕯️ Pray' : '📜 Read') : '';
+      const label = it && !this.build.on && !this.ui.blocking() ? (it.kind === 'npc' ? (it.npc.kind === 'runes' ? '💠 Forge' : it.npc.kind === 'quest' || it.npc.kind === 'moth' ? '💬 Talk' : it.npc.kind === 'stylist' ? '✂️ Restyle' : '🪙 Trade') : it.kind === 'way' ? '🧭 Travel' : it.kind === 'statue' ? '🗿 Look' : it.kind === 'shrine' ? '🕯️ Pray' : '📜 Read') : '';
       if (btn && btn.dataset.l !== label) { btn.dataset.l = label; btn.textContent = label; btn.hidden = !label; }
     }
     let dt = Math.max(0, (now - this.last) / 1000);
@@ -427,7 +428,7 @@ export class Game {
       world: this.world, players, creeps, fx: this.fx, me: this.myRender, night: day.night, dusk: day.dusk, rain: day.rain, rustle: this.rustle,
       build: this.build.on ? this.buildScene(mx, my) : null,
       signPopup: !this.build.on && interact && interact.kind === 'sign' ? interact : null,
-      hint: this.build.on || !interact ? null : interact.kind === 'way' ? { x: interact.x * TILE + 16, y: (interact.y - 1) * TILE - 4, text: `Travel from ${interact.name}` } : interact.kind === 'statue' ? { x: (interact.x + 1) * TILE, y: (interact.y - 5) * TILE, text: 'The Statue of Vael' } : interact.kind === 'shrine' ? { x: (interact.x + 0.5) * TILE, y: (interact.y - 3) * TILE, text: 'The Shrine of Waking' } : interact.kind === 'npc' ? { x: interact.npc.x, y: interact.npc.y - (interact.npc.kind === 'moth' ? 44 : 70), text: interact.npc.kind === 'moth' ? 'Talk to Moth' : interact.npc.kind === 'quest' ? `Talk to ${interact.npc.name}` : interact.npc.kind === 'runes' ? `${interact.npc.name}: rune forge` : `Trade with ${interact.npc.name}` } : null,
+      hint: this.build.on || !interact ? null : interact.kind === 'way' ? { x: interact.x * TILE + 16, y: (interact.y - 1) * TILE - 4, text: `Travel from ${interact.name}` } : interact.kind === 'statue' ? { x: (interact.x + 1) * TILE, y: (interact.y - 5) * TILE, text: 'The Statue of Vael' } : interact.kind === 'shrine' ? { x: (interact.x + 0.5) * TILE, y: (interact.y - 3) * TILE, text: 'The Shrine of Waking' } : interact.kind === 'npc' ? { x: interact.npc.x, y: interact.npc.y - (interact.npc.kind === 'moth' ? 44 : 70), text: interact.npc.kind === 'moth' ? 'Talk to Moth' : interact.npc.kind === 'stylist' ? `${interact.npc.name}: new look` : interact.npc.kind === 'quest' ? `Talk to ${interact.npc.name}` : interact.npc.kind === 'runes' ? `${interact.npc.name}: rune forge` : `Trade with ${interact.npc.name}` } : null,
       markers: this.markers(),
       npcs: this.npcs,
     };
@@ -437,7 +438,11 @@ export class Game {
     let boss = null, bd = 760;
     for (const c of creeps) if (BOSSES[c.kind]) { const d = Math.hypot(c.x - this.me.x, c.y - this.me.y); if (d < bd) { bd = d; boss = c; } }
     this.ui.setBoss(boss, boss && { name: BOSSES[boss.kind].name, level: BOSSES[boss.kind].level });
-    this.r.draw(scene, this.fxDt ?? dt);
+    // a single broken effect must never freeze the game: log it once and keep drawing
+    try { this.r.draw(scene, this.fxDt ?? dt); } catch (err) {
+      try { this.r.ctx.restore(); this.r.ctx.globalAlpha = 1; this.r.ctx.globalCompositeOperation = 'source-over'; } catch {}
+      if (!this.drawErr) { this.drawErr = true; console.warn('draw error (game keeps running):', err); }
+    }
 
     this.audio.listener(this.world, mx, my, day.night, this.me.moving);
     if (this.music) this.music.setRain(day.rain);
@@ -548,6 +553,7 @@ export class Game {
     const e = this.bar?.[i];
     if (!e) return false;
     if (e === 'potion') this.rpg.usePotion();
+    if (e === 'mpotion') this.rpg.useManaPotion();
     else if (e.startsWith('c:')) this.useSkill(+e.slice(2));
     else if (e.startsWith('r:')) this.useRune(e.slice(2));
     return true;
@@ -604,6 +610,18 @@ export class Game {
     const w = this.r.screenToWorld(m.x, m.y);
     const dx = w.x - this.me.x, dy = w.y - (this.me.y - 20);
     const face = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 0);
+    this.primaryAttack(face);
+  }
+
+  // the standard attack (click / tap / F): a weapon swing, or the skill chosen for it.
+  // A skill on cooldown or short of mana falls back to a swing, so clicking never feels dead.
+  primaryAttack(face = null) {
+    const e = this.primary;
+    if (e && !this.ui.blocking() && !this.dead) {
+      const E = this.ui.barEntry(e, this.cls);
+      const ready = E && !((this.skillCd[E.cd?.key] || 0) > performance.now()) && (this.ui.mana ?? 999) >= (E.mana || 0) && !(E.level && E.level > (this.st?.level || 1));
+      if (ready) { if (e.startsWith('c:')) this.useSkill(+e.slice(2)); else this.useRune(e.slice(2)); return; }
+    }
     this.slash(face);
   }
 
@@ -726,6 +744,7 @@ export class Game {
     if (this.interact && this.interact.kind === 'statue') this.net.send({ t: 'statue' });
     if (this.interact && this.interact.kind === 'shrine') this.net.send({ t: 'shrine' });
     if (this.interact?.kind === 'npc' && this.interact.npc.kind === 'moth') return this.net.send({ t: 'moth' });
+    if (this.interact?.kind === 'npc' && this.interact.npc.kind === 'stylist') return this.ui.openStylist(this.interact.npc);
     if (this.interact && this.interact.kind === 'npc') {
       if (this.interact.npc.kind === 'runes') { this.ui.openForge(); this.audio.babble && [...'hello traveller'].forEach((ch, i) => { if (ch !== ' ' && i % 2 === 0) setTimeout(() => this.audio.babble(ch, { base: 300, wobble: 1.2, type: 'triangle' }), i * 70); }); }
       else this.net.send(this.interact.npc.kind === 'quest' ? { t: 'talk', npc: this.interact.npc.key } : { t: 'shop', id: this.interact.npc.id });

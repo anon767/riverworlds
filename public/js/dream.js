@@ -60,7 +60,7 @@ export class DreamRoom {
       e.stopPropagation();
       if (['Space', 'Enter', 'KeyE', 'NumpadEnter'].includes(e.code)) { e.preventDefault(); this.advance?.(); }
       const n = parseInt(e.key, 10);
-      if (n >= 1 && n <= 4 && this.pick) this.pick(n - 1);
+      if (n >= 1 && n <= 5 && this.pick) this.pick(n - 1);
     };
     addEventListener('keydown', this.onKey, true);
     root.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; this.advance?.(); });

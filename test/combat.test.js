@@ -11,6 +11,7 @@ function harness() {
   const app = createServer({ dbFile: ':memory:' });
   const g = app.game;
   g.creeps.noRandomElite = true; // deterministic: no surprise champion packs
+  g.freeMana = true; // most tests fire skills back to back; the mana test turns this off
   const join = (name, opts = {}) => {
     const r = opts.account ? app.auth.register(name, 'secret12') : app.auth.guest(name);
     if (opts.ref) app.store.st.setRef.run(opts.ref, r.user.id);
@@ -222,7 +223,7 @@ test('economy: starter kit, origin story, stat points, loot, equip, shop buy/sel
   g.onMessage(conn, { t: 'origin', answers: [3, 0, 0, 0] }); // quarry, wrestling, pitchfork, glory
   assert.equal(p.dreaming, false);
   assert.ok(p.prog.woke && p.msgs.some((m) => m.t === 'teleport'));
-  assert.deepEqual(p.prog.attrs, { str: 6, agi: 0, vit: 1, luk: 0 });
+  assert.deepEqual(p.prog.attrs, { str: 6, agi: 0, vit: 1, luk: 0, int: 0 });
   assert.ok(p.inv.bag.some((i) => i.base === 'bronze_sword'));
   g.onMessage(conn, { t: 'origin', answers: [1, 1, 1, 1] });
   assert.equal(p.prog.attrs.str, 6, 'origin can only be chosen once');
@@ -683,7 +684,7 @@ test('party rules: equal XP split, shared coins, round-robin loot, leader-only s
   const xa = a.prog.xpTotal, xb = b.prog.xpTotal, ca = a.inv.coins, cb = b.inv.coins;
   const c = g.creeps.spawn('slime', 0, 0, false, { minion: true });
   c.x = a.s.x + 20; c.y = a.s.y; c.hp = 1; c.xp = 100; c.elite = false;
-  a.der.lootBonus = 1; // force an item drop
+  a.der.lootBonus = 1000; // force an item drop
   const count = (p) => p.inv.bag.reduce((t, i) => t + (i.qty || 1), 0); // potions stack
   const bagB = count(b), bagA = count(a);
   a.slashAt = 0; g.onSlash(a, 2);
@@ -800,6 +801,7 @@ test('rune forge: inscribe a super-rare elemental rune into a weapon at Ysolde',
   assert.ok(w.runed && w.el === 'frost' && / of Frost$/.test(w.name), w.name);
   assert.ok(!p.inv.bag.includes(rune), 'rune used up');
   assert.equal(p.der.el, 'frost'); assert.ok(p.der.runed);
+  assert.equal(p.look.weaponGlow, 'frost', 'the runed weapon glows for everyone');
   // reset the tree from anywhere now
   wild(p); p.prog.tree = { flamebolt: 1 }; p.prog.sp = 0;
   g.onMessage(conn, { t: 'resetTree' });
@@ -962,4 +964,87 @@ test('trading: ask, offer items and coins, changes reset accepts, swap happens a
   send(a, { t: 'tradeReq', id: b.id }); send(b, { t: 'tradeAccept', id: a.id });
   send(a, { t: 'tradeOffer', uids: [], coins: 99999 });
   assert.equal(g.trades.of(a).offer[a.id].coins, a.inv.coins);
+});
+
+test('appearance: a character keeps its look; Liora the Stylist changes it for coins', () => {
+  const { g, join } = harness();
+  const p = join('Vain');
+  const conn = { ws: p.ws, player: p };
+  const hair0 = p.baseLook.hair;
+  const other = hair0 === 'afro' ? 'bob' : 'afro';
+  // the old free "look" message is refused
+  g.onMessage(conn, { t: 'look', look: { ...p.baseLook, hair: other } });
+  assert.equal(p.baseLook.hair, hair0);
+  // logging in again with a different look from the title screen doesn't change it
+  const user = g.s.userById.get(p.id);
+  assert.equal(g.lookFor(user, { ...p.baseLook, hair: other }).hair, hair0);
+  // Liora: needs to be near, needs coins
+  p.inv.coins = 1000;
+  g.onMessage(conn, { t: 'restyle', look: { ...p.baseLook, hair: other } });
+  assert.equal(p.baseLook.hair, hair0, 'too far from Liora');
+  p.s = makeState(-10 * TILE + 16, -1 * TILE + 8);
+  g.onMessage(conn, { t: 'restyle', look: { ...p.baseLook, hair: other } });
+  assert.equal(p.baseLook.hair, other);
+  assert.equal(p.inv.coins, 1000 - (40 + 10 * p.prog.level));
+  p.inv.coins = 0;
+  g.onMessage(conn, { t: 'restyle', look: { ...p.baseLook, hair: hair0 } });
+  assert.equal(p.baseLook.hair, other, 'no coins, no new look');
+});
+
+test('intelligence and mana: spells cost mana and scale with intelligence, weapon skills with strength; mana regenerates; mana potions', () => {
+  const { g, join, wild } = harness();
+  g.freeMana = false;
+  const conn = (p) => ({ ws: p.ws, player: p });
+  const m = join('Sage'); wild(m);
+  m.prog.level = 20; m.prog.cls = 'mage'; m.prog.runes = ['flamebolt']; g.recompute(m);
+  // spell power follows intelligence, weapon damage follows strength
+  const sp0 = m.der.spell, dm0 = m.der.damage, mana0 = m.der.maxMana;
+  m.prog.attrs.int += 10; g.recompute(m);
+  assert.ok(m.der.spell > sp0 && m.der.damage === dm0 && m.der.maxMana === mana0 + 80);
+  // casting costs mana; with too little it fails
+  m.mana = m.maxMana;
+  const before = m.mana;
+  g.skills.useRune(m, 'flamebolt', m.s.x + 100, m.s.y);
+  assert.ok(m.mana < before, 'flamebolt cost mana');
+  m.mana = 1; m.runeCd = {};
+  m.msgs.length = 0;
+  g.skills.useRune(m, 'flamebolt', m.s.x + 100, m.s.y);
+  assert.ok(m.msgs.some((x) => x.t === 'toast' && x.mana), 'not enough mana');
+  // mana flows back over time
+  m.mana = 0;
+  for (let i = 0; i < 60; i++) g.step();
+  assert.ok(m.mana > 1, `mana regenerates (${m.mana.toFixed(1)})`);
+  // mana potion
+  m.mana = 0;
+  m.inv.bag.push({ uid: 'mp1', base: 'mpotion', name: 'Mana Potion', rarity: 0, qty: 1 });
+  g.onMessage(conn(m), { t: 'use', uid: 'mp1' });
+  assert.ok(m.mana >= m.maxMana * 0.5 - 1, 'mana potion restores half');
+  // knights can't wield staffs; a staff already in hand goes back to the bag
+  const k = join('Squire'); k.prog.level = 12; k.prog.cls = 'knight';
+  const staff = { uid: 'st1', base: 'oak_staff', name: 'Oak Staff', rarity: 0, req: 3, stats: {} };
+  k.inv.bag.push(staff);
+  k.msgs.length = 0;
+  g.onMessage(conn(k), { t: 'equip', uid: 'st1' });
+  assert.notEqual(k.inv.eq.weapon?.uid, 'st1');
+  k.inv.eq.weapon = staff; k.inv.bag = k.inv.bag.filter((x) => x.uid !== 'st1');
+  g.dropForbidden(k);
+  assert.ok(!k.inv.eq.weapon || k.inv.eq.weapon.uid !== 'st1');
+  assert.ok(k.inv.bag.some((x) => x.uid === 'st1'));
+});
+
+test('standard attack: defaults to a swing, can be set to a learned skill only', () => {
+  const { g, join } = harness();
+  const p = join('Clicker');
+  const conn = { ws: p.ws, player: p };
+  assert.equal(p.prog.primary ?? null, null);
+  g.onMessage(conn, { t: 'setPrimary', e: 'r:flamebolt' });
+  assert.equal(p.prog.primary ?? null, null, 'not learned yet');
+  p.prog.runes = ['flamebolt'];
+  g.onMessage(conn, { t: 'setPrimary', e: 'r:flamebolt' });
+  assert.equal(p.prog.primary, 'r:flamebolt');
+  assert.ok(p.msgs.some((m) => m.t === 'inv' && m.primary === 'r:flamebolt'));
+  g.onMessage(conn, { t: 'setPrimary', e: 'c:0' });
+  assert.equal(p.prog.primary, 'r:flamebolt', 'no class skills without a class');
+  g.onMessage(conn, { t: 'setPrimary', e: null });
+  assert.equal(p.prog.primary, null);
 });

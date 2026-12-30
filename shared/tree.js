@@ -141,5 +141,6 @@ export function canLearn(prog, id) {
 export const rank = (prog, id) => prog.tree?.[id] || 0;
 
 // aura passives: radius grows with rank
-export const AURAS = { aura_devotion: { el: 'holy', r: 150 }, aura_holyfire: { el: 'fire', r: 90 }, aura_venom: { el: 'poison', r: 95 }, aura_veil: { el: 'shadow', r: 95 }, aura_static: { el: 'shock', r: 150 }, aura_frost: { el: 'frost', r: 100 } };
-export const auraRadius = (k, rk) => AURAS[k].r + (rk - 1) * 18;
+// radii in px (32 px = 1 tile): auras hug their owner rather than covering the screen
+export const AURAS = { aura_devotion: { el: 'holy', r: 90 }, aura_holyfire: { el: 'fire', r: 70 }, aura_venom: { el: 'poison', r: 75 }, aura_veil: { el: 'shadow', r: 75 }, aura_static: { el: 'shock', r: 110 }, aura_frost: { el: 'frost', r: 80 } };
+export const auraRadius = (k, rk) => AURAS[k].r + (rk - 1) * 12;

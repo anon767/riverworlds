@@ -98,7 +98,7 @@ async function boot() {
     mode = m;
     for (const t of document.querySelectorAll('#auth-tabs button')) t.classList.toggle('on', t.dataset.mode === m);
     $('pass-row').hidden = m === 'guest';
-    $('avatar-row').hidden = false;
+    $('avatar-row').hidden = m === 'login'; // existing characters keep their look (Liora the Stylist can change it)
     $('auth-go').textContent = { guest: 'Start exploring', login: 'Log in', register: 'Create account' }[m];
     $('pass').autocomplete = m === 'register' ? 'new-password' : 'current-password';
     $('auth-note').textContent = {
@@ -208,9 +208,10 @@ async function boot() {
     if (code === 'Escape') { if (game.build.on) game.toggleBuild(false); else ui.openMenu(); return; }
     if (code === 'KeyB') game.toggleBuild();
     else if (code === 'KeyE') game.interactKey();
-    else if (code === 'KeyF') game.slash();
+    else if (code === 'KeyF') game.primaryAttack();
     else if (code === 'KeyC' || code === 'KeyI') game.rpg.openChar();
     else if (code === 'KeyR') game.rpg.usePotion();
+    else if (code === 'KeyQ' && !game.build.on) game.rpg.useManaPotion();
     else if (code === 'KeyK') game.ui.openBosses();
     else if (code === 'KeyJ') game.ui.openJournal();
     else if (code === 'KeyP') game.ui.openParty();

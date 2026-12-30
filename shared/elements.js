@@ -68,10 +68,10 @@ export const RUNES = {
   terror: { name: 'Terror', el: 'shadow', shape: 'nova', level: 13, cost: 800, cd: 15, mult: 0.6, r: 130, fear: 3, text: 'A wave of dread: enemies around you FLEE for 3 seconds.' },
   blindinglight: { name: 'Blinding Light', el: 'holy', shape: 'nova', level: 11, cost: 600, cd: 13, mult: 0.8, r: 120, blind: 5, text: 'A flash of light BLINDS enemies around you: they miss half their attacks.' },
   // class signature skills (learned in the class column of the skill tree)
-  flamingsword: { name: 'Flaming Sword', el: 'fire', shape: 'imbue', cls: 'knight', level: 12, cd: 24, dur: 12, mult: 1.3, burn: 0.5, text: 'Your blade bursts into flame for 12 s: +30% damage and every hit burns.' },
-  bulwark: { name: 'Holy Bulwark', el: 'holy', shape: 'shield', cls: 'knight', level: 16, cd: 22, dur: 6, guard: 0.5, text: 'A wall of light blocks 50% of all damage for 6 s.' },
-  venomblades: { name: 'Venom Blades', el: 'poison', shape: 'imbue', cls: 'ranger', level: 12, cd: 24, dur: 12, mult: 1.2, poison: 1, text: 'Coat your blade in venom for 12 s: +20% damage and every hit poisons.' },
-  shadowstep: { name: 'Shadow Step', el: 'shadow', shape: 'step', cls: 'ranger', level: 16, cd: 9, range: 230, text: 'Melt into shadow and reappear at the cursor. Your next swing is a guaranteed critical hit.' },
+  flamingsword: { scale: 'str', name: 'Flaming Sword', el: 'fire', shape: 'imbue', cls: 'knight', level: 12, cd: 24, dur: 12, mult: 1.3, burn: 0.5, text: 'Your blade bursts into flame for 12 s: +30% damage and every hit burns.' },
+  bulwark: { scale: 'str', name: 'Holy Bulwark', el: 'holy', shape: 'shield', cls: 'knight', level: 16, cd: 22, dur: 6, guard: 0.5, text: 'A wall of light blocks 50% of all damage for 6 s.' },
+  venomblades: { scale: 'str', name: 'Venom Blades', el: 'poison', shape: 'imbue', cls: 'ranger', level: 12, cd: 24, dur: 12, mult: 1.2, poison: 1, text: 'Coat your blade in venom for 12 s: +20% damage and every hit poisons.' },
+  shadowstep: { scale: 'str', name: 'Shadow Step', el: 'shadow', shape: 'step', cls: 'ranger', level: 16, cd: 9, range: 230, text: 'Melt into shadow and reappear at the cursor. Your next swing is a guaranteed critical hit.' },
   arcanemissiles: { name: 'Arcane Missiles', el: 'arcane', shape: 'missiles', cls: 'mage', level: 12, cd: 4, mult: 0.9, n: 5, range: 320, text: 'Five homing bolts seek out the nearest enemies.' },
   frostarmor: { name: 'Frost Armor', el: 'frost', shape: 'shield', cls: 'mage', level: 16, cd: 26, dur: 8, guard: 0.3, chillBack: 2, text: 'Ice armor blocks 30% of damage for 8 s and chills anything that hits you.' },
   consecrate: { name: 'Consecration', el: 'holy', shape: 'ground', level: 15, cost: 1200, cd: 14, mult: 0.35, r: 115, dur: 4, self: true, heal: 0.04, text: 'Blesses the ground around you: damages enemies and heals you every tick.' },
@@ -80,3 +80,8 @@ export const RUNE_KEYS = Object.keys(RUNES);
 
 // Elements of the player's class skills
 export const SKILL_EL = { fireball: 'fire', meteor: 'fire', nova: 'frost', blizzard: 'frost', judgement: 'holy', rally: 'holy', quake: 'earth' };
+
+// mana: every rune costs some (longer cooldowns cost more); class weapon runes scale with
+// strength, everything else with intelligence
+export const runeScale = (key) => RUNES[key]?.scale || 'int';
+export const runeMana = (key) => { const R = RUNES[key]; return R ? (R.mana ?? Math.round(6 + (R.cd || 4) * 1.6)) : 0; };

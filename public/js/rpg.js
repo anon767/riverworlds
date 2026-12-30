@@ -186,6 +186,8 @@ export function itemCard(it, { price, sell, level, cls } = {}) {
   if (it.req > 1) { const r = el('div', `ir${level && it.req > level ? ' bad' : ''}`, `Requires level ${it.req}`); card.append(r); }
   const cr = BASES[it.base].cls;
   if (cr) card.append(el('div', `ir${cls !== undefined && cls !== cr ? ' bad' : ''}`, `${CLASSES[cr].icon} ${CLASSES[cr].name} only`));
+  const fb = BASES[it.base].forbid;
+  if (fb) card.append(el('div', `ir${cls && fb.includes(cls) ? ' bad' : ''}`, `Not for ${fb.map((k) => `${CLASSES[k].name}s`).join(' or ')}`));
   if (price != null) card.append(el('div', 'ip', `🪙 ${price}`));
   if (sell) card.append(el('div', 'ip', `Sells for 🪙 ${Math.max(1, Math.round(itemValue(it) * SELL_RATE)) * (it.qty || 1)}`));
   return card;
@@ -226,7 +228,7 @@ export class RPG {
       col1.append(r, el('small', 'ad', ATTRS[k].desc));
     }
     col1.append(el('h3', '', 'Stats'));
-    const stats = [['Damage', d.damage], ['Swings / s', (1000 / d.cooldown).toFixed(2)], ['Max HP', d.maxHp], ['Defence', `${d.def} (−${Math.round(d.reduction * 100)}%)`], ['Crit', `${Math.round(d.crit * 100)}%`], ['XP bonus', `+${Math.round(d.xpBonus * 100)}%`], ['Coin bonus', `+${Math.round(d.coinBonus * 100)}%`], ...(inv.cls ? [['Skill damage', `+${Math.round((d.skillMult - 1) * 100)}%`]] : []), ...(d.el ? [['Weapon element', `${EL_ICON[d.el]} ${EL_NAME[d.el]}`]] : []), ...Object.entries(d.res || {}).filter(([, v]) => v > 0).map(([k, v]) => [`${EL_ICON[k]} ${EL_NAME[k]} resist`, `${Math.round(v * 100)}%`])];
+    const stats = [['Damage', d.damage], ['Spell power', d.spell], ['Max mana', `${d.maxMana} (+${d.manaRegen}/s)`], ['Swings / s', (1000 / d.cooldown).toFixed(2)], ['Max HP', d.maxHp], ['Defence', `${d.def} (−${Math.round(d.reduction * 100)}%)`], ['Crit', `${Math.round(d.crit * 100)}%`], ['XP bonus', `+${Math.round(d.xpBonus * 100)}%`], ['Coin bonus', `+${Math.round(d.coinBonus * 100)}%`], ...(inv.cls ? [['Skill damage', `+${Math.round((d.skillMult - 1) * 100)}%`]] : []), ...(d.el ? [['Weapon element', `${EL_ICON[d.el]} ${EL_NAME[d.el]}`]] : []), ...Object.entries(d.res || {}).filter(([, v]) => v > 0).map(([k, v]) => [`${EL_ICON[k]} ${EL_NAME[k]} resist`, `${Math.round(v * 100)}%`])];
     for (const [k, v] of stats) { const r = el('div', 'stat'); r.append(el('span', '', k), el('b', '', `${v}`)); col1.append(r); }
     // equipment
     const col2 = el('div', 'cs-col');
@@ -274,7 +276,7 @@ export class RPG {
         cell.append(itemIcon(it));
         cell.style.borderColor = RARITIES[it.rarity].color;
         if (it.qty > 1) cell.append(el('i', 'qty', `${it.qty}`));
-        if (it.req > this.level || (BASES[it.base].cls && BASES[it.base].cls !== inv.cls)) cell.classList.add('locked');
+        if (it.req > this.level || (BASES[it.base].cls && BASES[it.base].cls !== inv.cls) || (inv.cls && BASES[it.base].forbid?.includes(inv.cls))) cell.classList.add('locked');
         cell.onclick = () => this.showItem(it, 'bag');
       }
       bag.append(cell);
@@ -297,7 +299,7 @@ export class RPG {
     const b = BASES[it.base];
     if (where === 'eq') { const u = el('button', '', 'Unequip'); u.onclick = () => this.send({ t: 'unequip', slot }); acts.append(u); } else if (b.slot === 'use') { const u = el('button', 'primary', 'Use'); u.onclick = () => this.send({ t: 'use', uid: it.uid }); acts.append(u); } else {
       const e = el('button', 'primary', 'Equip');
-      e.disabled = it.req > this.level || (b.cls && b.cls !== this.inv.cls);
+      e.disabled = it.req > this.level || (b.cls && b.cls !== this.inv.cls) || !!(this.inv.cls && b.forbid?.includes(this.inv.cls));
       e.onclick = () => this.send({ t: 'equip', uid: it.uid });
       const cur = this.inv.eq[b.slot];
       acts.append(e);
@@ -305,6 +307,12 @@ export class RPG {
     }
     if (where === 'bag') { const tr = el('button', 'ghost', 'Discard'); tr.onclick = () => { if (tr.dataset.sure) this.send({ t: 'trash', uid: it.uid }); else { tr.dataset.sure = 1; tr.textContent = 'Really discard?'; } }; acts.append(tr); }
     d.prepend(acts);
+  }
+
+  useManaPotion() {
+    const p = this.inv?.bag.find((i) => i.base === 'mpotion');
+    if (p) this.send({ t: 'use', uid: p.uid });
+    else this.ui.toast('No mana potions. Marta sells them!', true);
   }
 
   usePotion() {

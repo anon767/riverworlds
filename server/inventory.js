@@ -51,6 +51,7 @@ export function equip(inv, uid, level, cls = null) {
   if (!SLOTS.includes(slot)) return 'That can’t be equipped.';
   if (it.req > level) return `Requires level ${it.req}.`;
   if (BASES[it.base].cls && BASES[it.base].cls !== cls) return `Only ${CLASSES[BASES[it.base].cls].name}s can wear that.`;
+  if (cls && BASES[it.base].forbid?.includes(cls)) return `${CLASSES[cls].name}s can’t use ${BASES[it.base].family === 'shield' ? 'shields' : `${BASES[it.base].family}s`}.`;
   // two-handed weapons and shields don't mix
   if (slot === 'offhand' && inv.eq.weapon && BASES[inv.eq.weapon.base].twoHanded) return 'Your weapon needs both hands.';
   takeFromBag(inv, uid);
@@ -84,6 +85,7 @@ export function lookFromGear(base, eq) {
   const wb = eq.weapon && BASES[eq.weapon.base];
   L.weapon = wb ? wb.ward : null;
   L.weaponMetal = wb ? wb.metal || 'steel' : undefined;
+  L.weaponGlow = eq.weapon?.runed && eq.weapon.el ? eq.weapon.el : undefined; // inscribed weapons glow
   const ob = eq.offhand && BASES[eq.offhand.base];
   L.offhand = ob ? ob.ward : null;
   L.offhandColor = eq.offhand?.color2 || undefined;
@@ -94,11 +96,12 @@ export function lookFromGear(base, eq) {
 export function rollLoot(creep, der, cls = null, rand = Math.random) {
   const coins = Math.round((3 + creep.level * 2 + rand() * creep.level * 2) * (creep.elite ? 5 : 1) * (1 + der.coinBonus));
   const boss = CREEPS[creep.kind]?.boss;
-  const chance = (creep.elite || boss ? 1 : 0.08) + der.lootBonus;
+  // items are a treat, not a flood: 4% from normal creatures, half of champions, a quarter as often from summoned minions
+  const chance = (boss ? 1 : creep.elite ? 0.5 : 0.04 * (creep.minion ? 0.25 : 1)) * (boss ? 1 : 1 + der.lootBonus * 2);
   let item = null;
   if (rand() < chance) {
     const rarity = Math.max(boss ? 2 : creep.elite ? 1 : 0, rollRarity(rand, creep.elite || boss ? 0.5 : 0));
-    const base = rand() < 0.12 ? 'potion' : randomBase(creep.level, rand, undefined, cls);
+    const base = rand() < 0.12 ? (rand() < 0.4 ? 'mpotion' : 'potion') : randomBase(creep.level, rand, undefined, cls);
     item = makeItem(base, { rarity: BASES[base].stack ? 0 : rarity, ilvl: creep.level, rand });
   }
   return { coins, item };
@@ -108,7 +111,7 @@ export function rollLoot(creep, der, cls = null, rand = Math.random) {
 export function shopStock(playerId, level, window, { rare = false, count = 6, cls = null } = {}) {
   const r = rng((playerId * 7919 + window * 104729) >>> 0);
   const out = [];
-  if (!rare) { out.push(makeItem('potion', { uid: `p${window}`, rand: r })); out.push(makeItem('tonic', { uid: `t${window}`, rand: r })); }
+  if (!rare) { out.push(makeItem('potion', { uid: `p${window}`, rand: r })); out.push(makeItem('mpotion', { uid: `m${window}`, rand: r })); out.push(makeItem('tonic', { uid: `t${window}`, rand: r })); }
   for (let i = 0; i < count; i++) {
     const base = randomBase(level + (rare ? 3 : 0), r, undefined, cls);
     const rarity = rare ? 2 + (r() < 0.3 ? 1 : 0) + (r() < 0.06 ? 1 : 0) : (r() < 0.25 ? 1 : 0);

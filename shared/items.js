@@ -9,6 +9,7 @@ export const ATTRS = {
   agi: { name: 'Agility', desc: 'Faster swings, +0.8% crit per point' },
   vit: { name: 'Vitality', desc: '+9 max HP and faster healing per point' },
   luk: { name: 'Luck', desc: 'More crits, coins and loot' },
+  int: { name: 'Intelligence', desc: 'More spell damage, +8 max mana and faster mana per point' },
 };
 export const ATTR_KEYS = Object.keys(ATTRS);
 
@@ -153,14 +154,15 @@ export const BASES = {
   // super rare: inscribe into a weapon at Ysolde the Runesmith
   elrune: { slot: 'use', name: 'Elemental Rune', icon: 'elrune', req: 1, value: 2500, weight: 0 },
   potion: { slot: 'use', name: 'Health Potion', icon: 'potion', gem: '#ff5d6c', heal: 0.5, req: 1, value: 15, weight: 0, stack: true },
+  mpotion: { slot: 'use', name: 'Mana Potion', icon: 'potion', gem: '#5d8cff', mana: 0.5, req: 1, value: 15, weight: 0, stack: true },
   tonic: { slot: 'use', name: 'XP Tonic', icon: 'potion', gem: '#9fe6ff', buff: 'xp', req: 1, value: 60, weight: 0, stack: true },
 };
 
 // Affixes added by rarity: [stat, base amount, name prefix]
-const AFFIXES = [['str', 1, 'Mighty'], ['agi', 1, 'Swift'], ['vit', 1, 'Sturdy'], ['luk', 1, 'Lucky'], ['crit', 2, 'Keen'], ['hp', 8, 'Hale'], ['xp', 4, 'Wise'], ['coin', 5, 'Gilded'], ['fireRes', 6, 'Fireproof'], ['frostRes', 6, 'Fur-lined'], ['shockRes', 6, 'Grounded'], ['poisonRes', 6, 'Antivenom'], ['shadowRes', 6, 'Hallowed']];
+const AFFIXES = [['str', 1, 'Mighty'], ['agi', 1, 'Swift'], ['vit', 1, 'Sturdy'], ['luk', 1, 'Lucky'], ['crit', 2, 'Keen'], ['hp', 8, 'Hale'], ['xp', 4, 'Wise'], ['coin', 5, 'Gilded'], ['fireRes', 6, 'Fireproof'], ['frostRes', 6, 'Fur-lined'], ['shockRes', 6, 'Grounded'], ['poisonRes', 6, 'Antivenom'], ['shadowRes', 6, 'Hallowed'], ['int', 1, 'Clever'], ['mana', 8, 'Arcane']];
 export const WEAPON_EL = { fire: 'of Embers', frost: 'of Frost', shock: 'of Storms', poison: 'of Venom', shadow: 'of Shadows', holy: 'of Light' };
-const STAT_KEYS = ['dmg', 'def', 'hp', 'str', 'agi', 'vit', 'luk', 'crit', 'xp', 'coin', 'dmgPct', 'regen', 'skill', 'speedPct', 'stun', 'reach', 'fireRes', 'frostRes', 'shockRes', 'poisonRes', 'shadowRes'];
-export const STAT_NAMES = { dmg: 'Damage', def: 'Defence', hp: 'Max HP', str: 'Strength', agi: 'Agility', vit: 'Vitality', luk: 'Luck', crit: 'Crit %', xp: 'XP %', coin: 'Coins %', dmgPct: 'Damage %', regen: 'Regen %', skill: 'Skill dmg %', speedPct: 'Swing speed %', stun: 'Stun chance %', reach: 'Reach', speed: 'Swing speed', fireRes: '🔥 Fire resist %', frostRes: '❄️ Frost resist %', shockRes: '⚡ Lightning resist %', poisonRes: '☠️ Poison resist %', shadowRes: '🌑 Shadow resist %' };
+const STAT_KEYS = ['dmg', 'def', 'hp', 'mana', 'str', 'agi', 'vit', 'luk', 'int', 'crit', 'xp', 'coin', 'dmgPct', 'regen', 'skill', 'speedPct', 'stun', 'reach', 'fireRes', 'frostRes', 'shockRes', 'poisonRes', 'shadowRes'];
+export const STAT_NAMES = { dmg: 'Damage', def: 'Defence', hp: 'Max HP', mana: 'Max mana', str: 'Strength', agi: 'Agility', vit: 'Vitality', luk: 'Luck', int: 'Intelligence', crit: 'Crit %', xp: 'XP %', coin: 'Coins %', dmgPct: 'Damage %', regen: 'Regen %', skill: 'Skill dmg %', speedPct: 'Swing speed %', stun: 'Stun chance %', reach: 'Reach', speed: 'Swing speed', fireRes: '🔥 Fire resist %', frostRes: '❄️ Frost resist %', shockRes: '⚡ Lightning resist %', poisonRes: '☠️ Poison resist %', shadowRes: '🌑 Shadow resist %' };
 
 function rng(seed) {
   let s = seed >>> 0 || 1;
@@ -205,8 +207,15 @@ export function itemValue(it) {
 }
 
 // Weighted random base suitable for a level
+// weapons some classes can't use: staffs and wands are for mages (and apprentices without a class), shields aren't
+for (const b of Object.values(BASES)) {
+  if (b.family === 'staff' || b.family === 'wand') b.forbid = ['knight', 'ranger'];
+  if (b.family === 'shield') b.forbid = ['mage'];
+}
+export const canUseBase = (b, cls) => (!b.cls || b.cls === cls) && !(cls && b.forbid?.includes(cls));
+
 export function randomBase(level, rand = Math.random, filter = () => true, cls = null) {
-  const list = Object.entries(BASES).filter(([k, b]) => b.req <= level + 2 && b.slot !== 'use' && !b.unique && (!b.cls || b.cls === cls) && filter(k, b));
+  const list = Object.entries(BASES).filter(([k, b]) => b.req <= level + 2 && b.slot !== 'use' && !b.unique && canUseBase(b, cls) && filter(k, b));
   const total = list.reduce((s, [, b]) => s + b.weight, 0);
   let r = rand() * total;
   for (const [k, b] of list) { r -= b.weight; if (r <= 0) return k; }
@@ -243,10 +252,16 @@ export function derive(level, attrs, eq, cls = null, buffs = {}) {
   // strength counts for more as you level (keeps the first levels from being one-hit kills)
   const dmg = (swordDamage(level) + (g.dmg || 0) + a.str * (0.5 + level / 20)) * (1 + (g.dmgPct || 0) / 100) * (1 - (buffs.curse || 0));
   const maxHp = (maxHpFor(level) + a.vit * 9 + (g.hp || 0)) * (1 + (P.hpPct || 0) / 100);
+  // spells grow with intelligence the way weapon skills grow with strength
+  const spell = (swordDamage(level) + (g.dmg || 0) * 0.6 + a.int * (0.55 + level / 20)) * (1 + (g.dmgPct || 0) / 100) * (1 - (buffs.curse || 0));
+  const maxMana = 50 + level * 5 + a.int * 8 + (g.mana || 0);
   const def = (g.def || 0) + (P.def || 0);
   return {
     attrs: a,
     damage: Math.round(dmg * 10) / 10,
+    spell: Math.round(spell * 10) / 10,
+    maxMana: Math.round(maxMana),
+    manaRegen: Math.round((1.5 + level * 0.05 + a.int * 0.15) * 100) / 100, // per second
     cooldown: Math.round(460 / speed), // ms between swings
     speed: Math.round(speed * 100) / 100,
     maxHp: Math.round(maxHp),
@@ -275,6 +290,7 @@ export const ORIGIN = [
       { t: 'Above a bakery in a busy market town', luk: 2, coins: 40 },
       { t: 'In a hunters’ camp deep in the pines', agi: 2 },
       { t: 'In a quarry village, among stonecutters', str: 2 },
+      { t: 'In a crooked tower full of dusty books', int: 2 },
     ],
   },
   {
@@ -284,6 +300,7 @@ export const ORIGIN = [
       { t: 'Climbing every tree in sight', agi: 2 },
       { t: 'Haggling at the market with the grown-ups', luk: 1, coins: 25 },
       { t: 'Nursing hurt animals back to health', vit: 2 },
+      { t: 'Reading everything I could get my hands on', int: 2 },
     ],
   },
   {
@@ -293,6 +310,7 @@ export const ORIGIN = [
       { t: 'Slipped away unseen to fetch help', agi: 1, luk: 1 },
       { t: 'Hid the village children and kept them safe', vit: 2 },
       { t: 'Talked the bandit leader into leaving', luk: 2 },
+      { t: 'Set a clever trap and caught their leader', int: 1, agi: 1 },
     ],
   },
   {
@@ -302,13 +320,14 @@ export const ORIGIN = [
       { t: 'To make my fortune', luk: 1, coins: 60 },
       { t: 'To build a home by the water', vit: 1, gift: 'boots' },
       { t: 'For the adventure, obviously', agi: 1, gift: 'clover' },
+      { t: 'To learn the river’s magic', int: 1, gift: 'mpotion' },
     ],
   },
 ];
 
 // answers: array of indices → { attrs, coins, gifts }
 export function originResult(answers) {
-  const attrs = { str: 0, agi: 0, vit: 0, luk: 0 };
+  const attrs = { str: 0, agi: 0, vit: 0, luk: 0, int: 0 };
   let coins = 0;
   const gifts = [];
   if (!Array.isArray(answers) || answers.length !== ORIGIN.length) return null;

@@ -45,3 +45,7 @@ export const CLASSES = {
 export const CLASS_KEYS = Object.keys(CLASSES);
 export const skillsFor = (cls, level) => (CLASSES[cls]?.skills || []).filter((s) => s.level <= level);
 export const cooldownOf = (cls, s) => s.cd * (1 - (CLASSES[cls]?.passive.cdr || 0) / 100);
+
+// knights and rangers fight with strength, mages with intelligence
+export const classScale = (cls) => (cls === 'mage' ? 'int' : 'str');
+export const skillMana = (s) => s.mana ?? Math.round(8 + (s.cd || 4) * 1.6);

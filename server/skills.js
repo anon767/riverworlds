@@ -1,6 +1,6 @@
 // Class skills: validated + resolved on the server; clients only draw the effects.
-import { CLASSES, skillsFor, cooldownOf } from '../shared/classes.js';
-import { RUNES, SKILL_EL } from '../shared/elements.js';
+import { CLASSES, skillsFor, cooldownOf, classScale, skillMana } from '../shared/classes.js';
+import { RUNES, SKILL_EL, runeMana, runeScale } from '../shared/elements.js';
 import { MASTERY, rank, AURAS, auraRadius } from '../shared/tree.js';
 
 // tree passives that shape every elemental hit a player makes
@@ -71,6 +71,10 @@ export class Skills {
     const t = now();
     if ((p.runeCd[key] || 0) > t + 80) return;
     if (g.playerSafe(p)) return g.send(p, { t: 'toast', m: 'No fighting in the village.', bad: true });
+    const cost = g.freeMana ? 0 : runeMana(key); // freeMana: test harness only
+    if ((p.mana || 0) < cost) return g.send(p, { t: 'toast', m: `Not enough mana (${R.name} needs ${cost}).`, bad: true, mana: 1 });
+    p.mana -= cost;
+    g.stats(p);
     const rr = Math.max(1, rank(p.prog, key)); // rune rank 1–3
     const cd = R.cd * 1000 * (p.prog.cls === 'mage' ? 0.85 : 1) * (1 - 0.06 * rank(p.prog, 'm_flow')) * (1 - 0.08 * (rr - 1));
     p.runeCd[key] = t + cd;
@@ -82,7 +86,7 @@ export class Skills {
     const ux = dx / dist, uy = dy / dist;
     if (R.range && dist > R.range) { dist = R.range; }
     const tx = ox + ux * dist, ty = oy + uy * dist;
-    const dmg = p.der.damage * (R.mult || 1) * p.der.skillMult * masteryMult(p, R.el) * (1 + 0.2 * (rr - 1));
+    const dmg = (runeScale(key) === 'str' ? p.der.damage : p.der.spell) * (R.mult || 1) * p.der.skillMult * masteryMult(p, R.el) * (1 + 0.2 * (rr - 1));
     const crit = p.der.crit;
     const st = treeOpts(p, R.el, { el: R.el, pid: p.id, burn: R.burn, chill: R.chill, shock: R.shock, poison: R.poison, curse: R.curse, freeze: R.freeze, root: R.root, silence: R.silence, fear: R.fear, blind: R.blind });
     const hit = (list) => g.creepHits(p, list);
@@ -347,6 +351,10 @@ export class Skills {
     const t = now();
     if ((p.skillCd[s.key] || 0) > t + 80) return;
     if (g.playerSafe(p) && !['rally', 'mark'].includes(s.key)) return g.send(p, { t: 'toast', m: 'No fighting in the village.', bad: true });
+    const cost = g.freeMana ? 0 : skillMana(s);
+    if ((p.mana || 0) < cost) return g.send(p, { t: 'toast', m: `Not enough mana (${s.name} needs ${cost}).`, bad: true, mana: 1 });
+    p.mana -= cost;
+    g.stats(p);
     const rk = rank(p.prog, `cls_${s.key}`);
     const cd = cooldownOf(p.prog.cls, s) * 1000 * (1 - 0.08 * rk);
     p.skillCd[s.key] = t + cd;
@@ -359,7 +367,7 @@ export class Skills {
     const range = s.range || 0;
     if (range && dist > range) { dx *= range / dist; dy *= range / dist; dist = range; }
     const tx = ox + dx, ty = oy + dy;
-    const dmg = p.der.damage * (s.mult || 1) * p.der.skillMult * (1 + 0.15 * rk) * masteryMult(p, SKILL_EL[s.key]);
+    const dmg = (classScale(p.prog.cls) === 'int' ? p.der.spell : p.der.damage) * (s.mult || 1) * p.der.skillMult * (1 + 0.15 * rk) * masteryMult(p, SKILL_EL[s.key]);
     const crit = p.der.crit;
     const fx = (extra) => g.broadcastNear(p, { t: 'fx', k: s.key, id: p.id, x: ox, y: oy, f: p.s.face, ...extra });
     const EL = treeOpts(p, SKILL_EL[s.key], { el: SKILL_EL[s.key], pid: p.id });

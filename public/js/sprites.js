@@ -235,8 +235,14 @@ async function composeLook(look) {
       if (!big) { for (let r = 0; r < rows; r++) for (let f = 0; f < spec.frames; f++) g.drawImage(img, (f % cols) * 64, r * 64, 64, 64, f * 64, r * 64, 64, 64); return; }
       for (let r = 0; r < rows; r++) for (let f = 0; f < spec.frames; f++) g.drawImage(img, (f % cols) * 64, r * 64, 64, 64, f * cell + off, r * cell + off, 64, 64);
     };
+    const glowCol = { fire: '#ff8a3c', frost: '#7fe7ff', shock: '#fff27a', poison: '#7cff5a', shadow: '#b07aff', holy: '#ffd23f' }[look.weaponGlow];
     const drawWeapon = (img) => {
       if (!img) return;
+      // inscribed weapons: bake a coloured glow around the blade (once, at composition time)
+      if (glowCol) { g.save(); g.filter = `drop-shadow(0 0 1px ${glowCol}) drop-shadow(0 0 2px ${glowCol}) drop-shadow(0 0 3px ${glowCol})`; drawWeaponRaw(img); g.restore(); return; }
+      drawWeaponRaw(img);
+    };
+    const drawWeaponRaw = (img) => {
       if (weapon.slashCols && anim === 'slash') { drawCells(img, weapon.slashCols); return; } // wand: wider sheet, first frames
       if (big || img.width === spec.frames * 64 || img.width === ANIM.idle.frames * 64) { if (big) g.drawImage(img, 0, 0); else drawCells(img); return; }
       drawCells(img);

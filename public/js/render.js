@@ -7,6 +7,7 @@ import { CHUNK_PX } from './chunks.js';
 import { drawObject, drawCharacter, drawCreep, objectGhost, terrainIcon, sheets } from './sprites.js';
 import TERRAIN_LAYOUT from '/shared/terrain.gen.js';
 import { drawVael, vaelLight, drawMoth, drawShrine, shrineLights, drawBanner } from './vael.js';
+const GLOW_COLORS = { fire: '#ff8a3c', frost: '#7fe7ff', shock: '#fff27a', poison: '#7cff5a', shadow: '#b07aff', holy: '#ffd23f' };
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 
@@ -292,6 +293,7 @@ export class Renderer {
     const still = p.frozenSt; // frozen solid: no animation
     const jit = p.shock && Math.random() < 0.3 ? (Math.random() - 0.5) * 2 : 0;
     drawCharacter(ctx, p.look, p.x + jit, p.y, { anim: still ? null : p.anim, t: still ? 0 : p.animT, face: p.face, moving: still ? false : p.moving, filter });
+    if (p.look?.weaponGlow) this.drawWeaponGlow(ctx, p);
     if (p.moving && Math.random() < 0.15) this.particles.push({ kind: 'dust', x: p.x + rand(-5, 5), y: p.y, life: 0.4, max: 0.4 });
   }
 
@@ -591,6 +593,22 @@ export class Renderer {
     ctx.restore();
   }
 
+  // an inscribed weapon glows in its element's colour, flaring when it swings
+  drawWeaponGlow(ctx, p) {
+    const col = GLOW_COLORS[p.look.weaponGlow] || '#ffffff';
+    // the blade itself glows (baked into the sprite); here: a soft light around the weapon hand and rising sparks
+    const [hx, hy] = [[2, -12], [-10, -16], [10, -16], [-2, -20]][p.face || 0];
+    const swing = p.anim === 'slash' || p.anim === 'thrust' ? Math.max(0, 1 - (p.animT || 0) * 3) : 0;
+    const pulse = 0.35 + 0.2 * Math.sin(this.time * 4 + p.x * 0.01);
+    const x = p.x + hx, y = p.y + hy;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = pulse + swing * 0.5;
+    const r = 14 + swing * 18;
+    ctx.drawImage(this.glowSprite(col), x - r, y - r, r * 2, r * 2);
+    ctx.restore();
+    if (Math.random() < 0.2 + swing) this.particles.push({ kind: 'spark', x: x + (Math.random() - 0.5) * 10, y: y + (Math.random() - 0.5) * 10, vx: (Math.random() - 0.5) * 16, vy: -14 - Math.random() * 18, life: 0.5, max: 0.5, color: col });
+  }
+
   drawRain(scene, o, dt) {
     const ctx = this.ctx;
     const r = scene.rain;
@@ -787,7 +805,7 @@ export class Renderer {
     ctx.fillText(n.name, s.x, s.y - 2);
     const bob = Math.sin(this.time * 3 + n.id) * 3;
     ctx.font = '700 22px Pixelify, monospace';
-    const icon = n.kind === 'quest' ? (n.marker || '') : n.kind === 'wanderer' ? '🎒' : n.kind === 'runes' ? '💠' : n.kind === 'moth' ? '' : '🪙';
+    const icon = n.kind === 'quest' ? (n.marker || '') : n.kind === 'wanderer' ? '🎒' : n.kind === 'runes' ? '💠' : n.kind === 'stylist' ? '✂️' : n.kind === 'moth' ? '' : '🪙';
     if (icon) { ctx.strokeText(icon, s.x, s.y - 18 + bob); ctx.fillStyle = n.kind === 'quest' ? '#ffd23f' : '#fff'; ctx.fillText(icon, s.x, s.y - 18 + bob); }
   }
 
@@ -845,6 +863,7 @@ export class Renderer {
     // bursts: ring + sparkles (gold for elites / level ups)
     for (let i = fx.bursts.length - 1; i >= 0; i--) {
       const b = fx.bursts[i];
+      if (b.t < 0) { b.t += dt; continue; } // staggered bursts wait for their turn
       if (!b.init) {
         b.init = true;
         for (let k = 0; k < (b.gold ? 28 : 14); k++) {
@@ -857,7 +876,7 @@ export class Renderer {
       const k = b.t / b.max;
       ctx.strokeStyle = b.gold ? `rgba(255,210,63,${1 - k})` : `rgba(255,255,255,${0.8 - k * 0.8})`;
       ctx.lineWidth = 3 * (1 - k) + 1;
-      ctx.beginPath(); ctx.arc(b.x, b.y, 6 + k * (b.gold ? 60 : 34), 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(0, 6 + k * (b.gold ? 60 : 34)), 0, Math.PI * 2); ctx.stroke();
     }
   }
 

@@ -109,6 +109,7 @@ export function sanitizeLook(raw, ctx = {}) {
   if (L.hat) L.hatColor = pal(mat('hat'), raw.hatColor, mat('hat') === 'metal' ? 'iron' : 'forest');
   L.feetColor = pal(mat('feet'), raw.feetColor, L.feetColor);
   L.weaponMetal = pal('metal', raw.weaponMetal, 'steel');
+  if (L.weapon && ['fire', 'frost', 'shock', 'poison', 'shadow', 'holy'].includes(raw.weaponGlow)) L.weaponGlow = raw.weaponGlow;
   if (L.offhand) { const vs = WARDROBE_ITEMS[L.offhand].variants || []; L.offhandColor = vs.includes(raw.offhandColor) ? raw.offhandColor : vs[0]; }
   if (Number.isInteger(raw.classic) && raw.classic >= 0 && raw.classic < CLASSIC_AVATARS.length && ctx.classic) L.classic = raw.classic;
   return L;

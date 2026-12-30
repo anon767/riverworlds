@@ -31,6 +31,10 @@ const RUNESMITH = { id: 300, key: 'ysolde', kind: 'runes', name: 'Ysolde the Run
   look: { bt: 'female', skin: 'bronze', head: 'human_f', hair: 'bob', hairColor: 'platinum', hat: 'hood', hatColor: 'purple', torso: 'cardigan', torsoColor: 'purple', legs: 'skirt', legsColor: 'black', feet: 'boots', feetColor: 'black', weapon: null } };
 // Moth, the cat from the Dreaming Room, in its small form beside the statue
 const MOTH = { id: 301, key: 'moth', kind: 'moth', name: 'Moth', x: MOTH_AT[0] * 32 + 16, y: MOTH_AT[1] * 32 + 20, face: 0 };
+// Liora changes your look for a fee (characters otherwise keep the look they were created with)
+const STYLIST = { id: 302, key: 'stylist', kind: 'stylist', name: 'Liora the Stylist', x: -10 * 32 + 16, y: -1 * 32 + 20, face: 0,
+  look: { bt: 'female', skin: 'olive', head: 'human_f', hair: 'curly', hairColor: 'rose', torso: 'cardigan', torsoColor: 'pink', legs: 'skirt', legsColor: 'lavender', feet: 'shoes', feetColor: 'white', weapon: null } };
+export const restyleCost = (level) => 40 + 10 * level;
 const SHARE_RANGE = 30 * TILE;
 export const PVP_LEVEL = 5;
 const REF_LEVEL = 5; // friend must reach this level before the inviter is rewarded
@@ -111,6 +115,8 @@ export class Game {
       if (r('r_deadly')) p.der.damage = Math.round(p.der.damage * (1 + 0.08 * r('r_deadly')) * 10) / 10; }
     const frac = p.maxHp ? p.hp / p.maxHp : 1;
     p.maxHp = p.der.maxHp;
+    p.maxMana = p.der.maxMana;
+    p.mana = Math.min(p.maxMana, p.mana ?? p.maxMana);
     p.hp = Math.min(p.maxHp, Math.max(1, Math.round(p.maxHp * frac)));
     const look = sanitizeLook(lookFromGear(p.baseLook, p.inv.eq), { classic: this.classic });
     if (JSON.stringify(look) !== JSON.stringify(p.look)) { p.look = look; this.rosterDirty = true; }
@@ -118,10 +124,20 @@ export class Game {
   }
 
   sendInv(p) {
-    this.send(p, { t: 'inv', coins: p.inv.coins, bag: p.inv.bag, eq: p.inv.eq, attrs: p.prog.attrs, points: p.prog.points || 0, der: p.der, origin: !!p.prog.origin, cls: p.prog.cls || null, level: p.prog.level, bossKills: p.prog.bossKills || {}, runes: p.prog.runes || [], tree: p.prog.tree, sp: p.prog.sp, bar: p.prog.bar });
+    this.send(p, { t: 'inv', coins: p.inv.coins, bag: p.inv.bag, eq: p.inv.eq, attrs: p.prog.attrs, points: p.prog.points || 0, der: p.der, origin: !!p.prog.origin, cls: p.prog.cls || null, level: p.prog.level, bossKills: p.prog.bossKills || {}, runes: p.prog.runes || [], tree: p.prog.tree, sp: p.prog.sp, bar: p.prog.bar, primary: p.prog.primary || null });
   }
 
   gearChanged(p) { this.recompute(p); this.sendInv(p); this.stats(p); }
+
+  // take off anything your class can't use (staffs on a knight, a shield on a mage…)
+  dropForbidden(p) {
+    const cls = p.prog.cls;
+    if (!cls) return;
+    for (const slot of ['weapon', 'offhand']) {
+      const it = p.inv.eq[slot];
+      if (it && BASES[it.base]?.forbid?.includes(cls) && !unequip(p.inv, slot)) this.send(p, { t: 'toast', m: `${CLASSES[cls].name}s can’t use the ${it.name || BASES[it.base].name}: it went back into your bag.`, bad: true });
+    }
+  }
 
   giveItem(p, item, why) {
     if (addItem(p.inv, item)) { this.send(p, { t: 'loot', item, why }); return true; }
@@ -134,13 +150,13 @@ export class Game {
   // ---- progression helpers ------------------------------------------------
   stats(p) {
     const pr = p.prog;
-    const key = `${Math.round(p.hp)}|${p.maxHp}|${pr.level}|${pr.xp}|${p.dead ? 1 : 0}`;
+    const key = `${Math.round(p.hp)}|${p.maxHp}|${Math.floor(p.mana || 0)}|${p.maxMana}|${pr.level}|${pr.xp}|${p.dead ? 1 : 0}`;
     if (key === p.statsKey) return;
     p.statsKey = key;
-    this.send(p, { t: 'stats', hp: Math.round(p.hp), maxHp: p.maxHp, level: pr.level, xp: pr.xp, next: xpForLevel(pr.level), dead: p.dead, respawn: p.dead ? Math.max(0, p.respawnAt - Date.now()) : 0 });
+    this.send(p, { t: 'stats', hp: Math.round(p.hp), maxHp: p.maxHp, mana: Math.floor(p.mana || 0), maxMana: p.maxMana || 0, level: pr.level, xp: pr.xp, next: xpForLevel(pr.level), dead: p.dead, respawn: p.dead ? Math.max(0, p.respawnAt - Date.now()) : 0 });
   }
 
-  npcList() { return [...this.merchants.list(), ...this.quests.npcs(), RUNESMITH, MOTH]; }
+  npcList() { return [...this.merchants.list(), ...this.quests.npcs(), RUNESMITH, MOTH, STYLIST]; }
 
   // the super-rare elemental runes (they take after the creature that dropped them)
   dropElRune(p, el, at) {
@@ -429,6 +445,7 @@ export class Game {
   respawn(p) {
     p.dead = false;
     p.hp = p.maxHp;
+    p.mana = p.maxMana;
     this.teleport(p, RESPAWN_AT[0], RESPAWN_AT[1], 'You wake at the Shrine of Waking, dripping wet. Somewhere, a cat sighs.');
     this.creeps.fx.push({ t: 'summon', x: Math.round(p.s.x), y: Math.round(p.s.y), col: 'frost' });
     this.stats(p);
@@ -656,10 +673,11 @@ export class Game {
     }
   }
 
+  // a character keeps the look it was created with; only Liora the Stylist changes it later
   lookFor(user, raw) {
     let saved = null;
     try { saved = user.look ? JSON.parse(user.look) : null; } catch {}
-    return sanitizeLook(raw || saved, { classic: this.classic });
+    return sanitizeLook(saved || raw, { classic: this.classic });
   }
 
   // ---- connection lifecycle ---------------------------------------------
@@ -702,6 +720,16 @@ export class Game {
     let pos;
     if (user.x != null && !this.world.solid(Math.floor(user.x / TILE), Math.floor(user.y / TILE))) pos = { x: user.x, y: user.y };
     else pos = this.world.findOpen(ARRIVE_AT[0], ARRIVE_AT[1]);
+    // Intelligence arrived: give everyone their spent attribute points back once, to spend again
+    if (!prog.attrV2) {
+      const base = (prog.origin && originResult(prog.origin)?.attrs) || {};
+      let spent = 0;
+      for (const k of ATTR_KEYS) { const extra = Math.max(0, (prog.attrs[k] || 0) - (base[k] || 0)); spent += extra; prog.attrs[k] = base[k] || 0; }
+      prog.points = (prog.points || 0) + spent;
+      prog.attrV2 = 1;
+      if (spent) setTimeout(() => this.send(p, { t: 'toast', m: `🧠 New attribute: Intelligence! Your ${spent} attribute points were refunded so you can spend them again (C).` }), 3000);
+    }
+    if (!user.look) { user.look = JSON.stringify(look); this.s.savePos.run(pos.x, pos.y, user.look, Date.now(), user.id); } // the look is chosen once, at creation
     const p = {
       id: user.id, user, ws: conn.ws, name: user.name, look, baseLook: look, slashAt: 0, prog, inv: loadInv(user), maxHp: maxHpFor(prog.level), hp: maxHpFor(prog.level), dead: false, hurtAt: 0, party: 0, invites: new Set(), tonicUntil: 0,
       s: makeState(pos.x, pos.y), inputs: [], lastSeq: 0, starved: 0, lastB: 0,
@@ -717,6 +745,7 @@ export class Game {
       for (const it of starterKit()) p.inv.eq[BASES[it.base].slot] = it;
       addItem(p.inv, makeItem('potion'));
     }
+    this.dropForbidden(p);
     this.recompute(p);
     p.hp = p.maxHp;
     this.send(p, {
@@ -801,7 +830,14 @@ export class Game {
       case 'emote':
         if (Number.isInteger(msg.e) && msg.e >= 0 && msg.e < 8 && take(p.emotes)) this.broadcastNear(p, { t: 'emote', id: p.id, e: msg.e });
         return;
-      case 'look': {
+      case 'look': return this.send(p, { t: 'toast', m: 'Visit Liora the Stylist in Riverhub to change your look.', bad: true });
+      case 'restyle': {
+        if (Math.hypot(p.s.x - STYLIST.x, p.s.y - STYLIST.y) > 3 * TILE) return this.send(p, { t: 'toast', m: 'Walk closer to Liora.', bad: true });
+        const cost = restyleCost(p.prog.level);
+        if (p.inv.coins < cost) return this.send(p, { t: 'toast', m: `A new look costs ${cost} coins.`, bad: true });
+        p.inv.coins -= cost;
+        this.sendInv(p);
+        this.send(p, { t: 'toast', m: `✂️ Liora works her magic. (−${cost} coins)` });
         const L = sanitizeLook(msg.look, { classic: this.classic });
         p.baseLook = { ...p.baseLook, bt: L.bt, skin: L.skin, head: L.head, hair: L.hair, hairColor: L.hairColor, classic: L.classic };
         this.recompute(p);
@@ -823,6 +859,7 @@ export class Game {
         if (!it || BASES[it.base].slot !== 'use' || p.dead) return;
         const b = BASES[it.base];
         if (b.heal) { if (p.hp >= p.maxHp) return this.send(p, { t: 'toast', m: 'Already at full health.' }); p.hp = Math.min(p.maxHp, p.hp + p.maxHp * b.heal); }
+        if (b.mana) { if (p.mana >= p.maxMana) return this.send(p, { t: 'toast', m: 'Your mana is already full.' }); p.mana = Math.min(p.maxMana, p.mana + p.maxMana * b.mana); }
         if (b.buff === 'xp') { p.tonicUntil = Date.now() + 10 * 60000; this.send(p, { t: 'toast', m: 'XP Tonic: +25% XP for 10 minutes!' }); }
         if (it.base === 'elrune') return this.send(p, { t: 'toast', m: `Bring the ${it.name} to Ysolde the Runesmith in Riverhub to inscribe it into a weapon.` });
         if (it.base === 'rune') { p.prog.sp = (p.prog.sp || 0) + 1; this.send(p, { t: 'toast', m: 'The rune dissolves into light: +1 skill point! (T to open the skill tree)' }); this.send(p, { t: 'used', base: 'rune' }); }
@@ -983,9 +1020,16 @@ export class Game {
         this.gearChanged(p);
         return this.send(p, { t: 'toast', m: `Your skill tree is reset: ${spent} points back. ✨` });
       }
+      case 'setPrimary': { // the click / tap / F attack: a weapon swing (null) or a learned skill
+        const e = msg.e ?? null;
+        const ok = e === null || (/^c:[0-3]$/.test(e) && p.prog.cls) || (/^r:\w+$/.test(e) && (p.prog.runes || []).includes(e.slice(2)));
+        if (!ok) return;
+        p.prog.primary = e;
+        return this.sendInv(p);
+      }
       case 'setBar': {
         if (!Array.isArray(msg.bar) || msg.bar.length !== 8) return;
-        const ok = (e) => e === null || e === 'potion' || (/^c:[0-3]$/.test(e) && p.prog.cls) || (/^r:\w+$/.test(e) && p.prog.runes.includes(e.slice(2)));
+        const ok = (e) => e === null || e === 'potion' || e === 'mpotion' || (/^c:[0-3]$/.test(e) && p.prog.cls) || (/^r:\w+$/.test(e) && p.prog.runes.includes(e.slice(2)));
         if (!msg.bar.every(ok)) return;
         p.prog.bar = msg.bar;
         return this.sendInv(p);
@@ -996,6 +1040,7 @@ export class Game {
         const pos = this.quests.npcPos[c.trainer];
         if (!pos || Math.hypot(pos.x - p.s.x, pos.y - p.s.y) > 3 * TILE) return this.send(p, { t: 'toast', m: `Talk to your trainer to become a ${c.name}.`, bad: true });
         p.prog.cls = msg.cls;
+        this.dropForbidden(p);
         for (let i = 0; i < 4; i++) this.barAdd(p, `c:${i}`);
         this.gearChanged(p);
         this.rosterDirty = true;
@@ -1148,6 +1193,13 @@ export class Game {
     switch (cmd.toLowerCase()) {
       case 'help':
         return reply('/who · /trade <name> · /invite <name> · /accept · /leave · /p <msg> · /top · /stats · /claim · /unclaim · /spawn · /me' + (p.user.admin ? ' · admin: /tp <name> · /rollback <name> <minutes>' : ''));
+      case 'weaken': { // admin: bring the nearest awake world boss to 1 HP (testing boss deaths)
+        if (!p.user.admin) return reply('Admins only.', true);
+        const b = [...this.creeps.list.values()].filter((c) => CREEPS[c.kind]?.worldBoss).sort((x, y) => Math.hypot(x.x - p.s.x, x.y - p.s.y) - Math.hypot(y.x - p.s.x, y.y - p.s.y))[0];
+        if (!b) return reply('No world boss awake nearby.', true);
+        b.hp = 1;
+        return reply(`${CREEPS[b.kind].name} is at 1 HP.`);
+      }
       case 'die': { // admin: test the fall and the Shrine of Waking
         if (!p.user.admin) return reply('Admins only.', true);
         if (!p.dead) { p.hp = 0; this.knockOut(p, { name: 'the river' }); this.stats(p); }
@@ -1399,6 +1451,11 @@ export class Game {
       if (p.hp < p.maxHp && now - p.hurtAt > 5000) {
         p.hp = Math.min(p.maxHp, p.hp + p.maxHp * (this.playerSafe(p) ? 0.08 : 0.025) * (p.der?.regen || 1) * dt);
         if (this.tick % 15 === 0) this.stats(p);
+      }
+      // mana flows back on its own (three times as fast in town and on your land)
+      if (p.mana < p.maxMana) {
+        p.mana = Math.min(p.maxMana, p.mana + (p.der?.manaRegen || 1.5) * (this.playerSafe(p) ? 3 : 1) * dt);
+        if (this.tick % 10 === 0) this.stats(p);
       }
     }
     this.broadcastState();

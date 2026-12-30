@@ -63,10 +63,10 @@ export const REVISIT = [
 
 // Moth asks the origin questions in its own voice and reacts to each answer
 export const ASK = [
-  { q: 'Where did you come from, before the river took you?', r: ['A river child. Vael will like you.', 'You smell faintly of bread. I approve.', 'Quiet feet. Good. Some things here shouldn’t hear you coming.', 'Stone hands. Riverhub could use those.'] },
-  { q: 'And when you were small, what did you do all day?', r: ['So you’ve been hit before. Useful.', 'I climb things too. We’re practically related.', 'A haggler. Marta will hate you. Wonderful.', '…You were kind to animals. I’ll remember that.'] },
-  { q: 'Once, trouble came to your home. What did you do?', r: ['Brave or foolish. Usually both.', 'Clever. Clever lives longer.', 'Then you know what it is to keep others safe. Good.', 'A silver tongue. Careful, the river listens to promises.'] },
-  { q: 'Last one. Everyone who washes up here is looking for something. What are you looking for?', r: ['Glory. The monsters will be delighted to oblige.', 'Fortune. There is plenty buried here. Mostly under monsters.', 'A home. Build one, and the river may let you keep it.', 'Adventure. Obviously. You’ll get more than you asked for.'] },
+  { q: 'Where did you come from, before the river took you?', r: ['A river child. Vael will like you.', 'You smell faintly of bread. I approve.', 'Quiet feet. Good. Some things here shouldn’t hear you coming.', 'Stone hands. Riverhub could use those.', 'A bookworm. Good. Somebody here should read the old signs.'] },
+  { q: 'And when you were small, what did you do all day?', r: ['So you’ve been hit before. Useful.', 'I climb things too. We’re practically related.', 'A haggler. Marta will hate you. Wonderful.', '…You were kind to animals. I’ll remember that.', 'Reading. I like reading too. Mostly I sit on the books.'] },
+  { q: 'Once, trouble came to your home. What did you do?', r: ['Brave or foolish. Usually both.', 'Clever. Clever lives longer.', 'Then you know what it is to keep others safe. Good.', 'A silver tongue. Careful, the river listens to promises.', 'Clever and quick. Traps are just patience with teeth.'] },
+  { q: 'Last one. Everyone who washes up here is looking for something. What are you looking for?', r: ['Glory. The monsters will be delighted to oblige.', 'Fortune. There is plenty buried here. Mostly under monsters.', 'A home. Build one, and the river may let you keep it.', 'Adventure. Obviously. You’ll get more than you asked for.', 'Magic. The river has plenty, and it doesn’t like to share. You’ll do well.'] },
 ];
 
 // ---- the statue ---------------------------------------------------------------------
