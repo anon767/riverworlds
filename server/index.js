@@ -1,6 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { BOOT_ID } from './game.js';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { openDb } from './db.js';
@@ -102,20 +103,38 @@ export function createServer({ dbFile = path.join(ROOT, 'data', 'world.db'), cla
     return json(res, 200, { token: r.token, name: r.user.name, guest: !!r.user.guest });
   }
 
+  // the page itself: point every script/style at this build's versioned path
+  let indexCache = null;
+  function serveIndex(file, res) {
+    if (!indexCache) {
+      const V = `/v/${BOOT_ID}`;
+      indexCache = fs.readFileSync(file, 'utf8')
+        .replace('href="/style.css"', `href="${V}/style.css"`)
+        .replace('<script type="module" src="/js/main.js"></script>', `<script>window.__RW_V = '${BOOT_ID}';</script>\n  <script type="importmap">{ "imports": { "/shared/": "${V}/shared/", "/js/": "${V}/js/" } }</script>\n  <script type="module" src="${V}/js/main.js"></script>`);
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }).end(indexCache);
+  }
+
   function serveStatic(req, res) {
     let urlPath;
     try { urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
     if (urlPath.startsWith('/api/')) { api(req, res, urlPath.slice(5)).catch(() => json(res, 500, { error: 'Server error' })); return; }
+    // versioned code paths (/v/<build>/js/...): a new URL on every deploy, so no proxy or browser
+    // can ever serve stale code; they can be cached forever
+    const vm = urlPath.match(/^\/v\/[a-z0-9]+(\/.*)$/);
+    const versioned = !!vm;
+    if (vm) urlPath = vm[1];
     const [prefix, base] = statics.find(([p]) => urlPath.startsWith(p));
     let file = path.normalize(path.join(base, urlPath.slice(prefix.length)));
     if (file !== base && !file.startsWith(base + path.sep)) { res.writeHead(403).end(); return; }
     if (urlPath.endsWith('/')) file = path.join(file, 'index.html');
     fs.stat(file, (err, st) => {
       if (err || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain' }).end('not found'); return; }
+      if (path.basename(file) === 'index.html' && path.dirname(file) === statics[statics.length - 1][1]) return serveIndex(file, res);
       const etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
       const headers = {
         'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
-        'Cache-Control': /\.(woff2|png|jpg|ico)$/.test(file) ? 'public, max-age=604800' : 'no-cache',
+        'Cache-Control': versioned ? 'public, max-age=31536000, immutable' : /\.(woff2|png|jpg|ico)$/.test(file) ? 'public, max-age=604800' : 'no-cache',
         ETag: etag, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin',
       };
       if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers).end(); return; }

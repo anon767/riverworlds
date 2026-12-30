@@ -2,6 +2,7 @@
 // pools, lightning, buffs, champion auras, death bursts and loot beams.
 import { ELEMENTS, CHAMPS } from '/shared/spells.js';
 import { CREEPS } from '/shared/catalog.js';
+import { AURAS, auraRadius } from '/shared/tree.js';
 
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -36,6 +37,8 @@ export class WorldFx {
     this.misc = [];
     this.casts = new Map(); // creep id → cast circle
     this.pools = [];
+    this.imbues = new Map();
+    this.shields = new Map();
   }
 
   // player rune skills
@@ -43,6 +46,8 @@ export class WorldFx {
     const E = elc(m.el) || ELEMENTS.arcane;
     const e = { ...m, t: 0, E, k: `r_${m.s}` };
     if (m.s === 'ground') { this.pools.push({ x: m.ax, y: m.ay, r: m.r, dur: m.dur, t: 0, col: m.el, E, follow: m.key === 'consecrate' || m.k === 'consecrate' ? m.id : null, rune: m.k }); return; }
+    if (m.s === 'imbue') { this.imbues.set(m.id, { until: performance.now() + m.dur * 1000, E }); return; }
+    if (m.s === 'shield') { this.shields.set(m.id, { until: performance.now() + m.dur * 1000, E, t: 0 }); return; }
     if (m.s === 'strike') { this.misc.push({ k: 'fall', kind: 'bolt', x: m.x, y: m.y, d: 0.05, t: 0, E }); return; }
     this.misc.push(e);
     if (m.s === 'nova' || m.s === 'field') r.shake(3);
@@ -153,10 +158,84 @@ export class WorldFx {
       if (Math.random() < dt * 14) r.particles.push({ kind: 'spark', x: c.x + rand(-14, 14) * sc, y: c.y - rand(0, 36) * sc, vx: rand(-10, 10), vy: rand(-60, -20), life: 0.6, max: 0.7, color: Math.random() < 0.6 ? E.color : E.light });
     }
 
-    // status effects on creatures
-    for (const c of scene.creeps || []) {
-      if (!(c.burn || c.chill || c.shock || c.poison || c.curse)) continue;
-      const sc = CREEPS[c.kind]?.scale || 1, h = 30 * sc;
+    // passive auras on players
+    for (const pl of scene.players || []) {
+      if (!pl.auras?.length || pl.dead) continue;
+      pl.auras.forEach(([k, rk], j) => {
+        const A = AURAS[k];
+        if (!A) return;
+        const E = elc(A.el), R = auraRadius(k, +rk || 1);
+        ctx.save(); ctx.translate(pl.x, pl.y); ctx.scale(1, 0.5);
+        ctx.globalCompositeOperation = 'lighter';
+        const g2 = ctx.createRadialGradient(0, 0, R * 0.5, 0, 0, R);
+        g2.addColorStop(0, rgba(E.color, 0)); g2.addColorStop(0.85, rgba(E.color, 0.12)); g2.addColorStop(1, rgba(E.color, 0));
+        ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill();
+        ctx.rotate(t0 * (j % 2 ? -0.6 : 0.6));
+        ctx.strokeStyle = rgba(E.color, 0.45); ctx.lineWidth = 2; ctx.setLineDash([6, 10]);
+        ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
+        ctx.restore();
+        ctx.globalCompositeOperation = 'source-over';
+        if (Math.random() < dt * 10) {
+          const a = Math.random() * TAU, d = Math.sqrt(Math.random()) * R;
+          const fire = A.el === 'fire', snow = A.el === 'frost';
+          r.particles.push({ kind: 'spark', x: pl.x + Math.cos(a) * d, y: pl.y + Math.sin(a) * d * 0.5, vx: rand(-8, 8), vy: snow ? 20 : fire ? -60 : -25, life: 0.8, max: 0.8, color: Math.random() < 0.5 ? E.color : E.light });
+        }
+      });
+    }
+
+    // weapon imbues (flaming sword...) and shields
+    const tnow = performance.now();
+    for (const [id, im] of this.imbues) {
+      if (tnow > im.until) { this.imbues.delete(id); continue; }
+      const pl = players.get(id);
+      if (!pl || pl.dead) continue;
+      const side = [0, -1, 1, 0][pl.face ?? 0], hx = pl.x + side * 14 + (pl.face === 0 ? 10 : pl.face === 3 ? -10 : 0), hy = pl.y - 26;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(r.glowSprite(im.E.color), hx - 22, hy - 26, 44, 44);
+      ctx.globalCompositeOperation = 'source-over';
+      for (let j = 0; j < 3; j++) r.particles.push({ kind: 'spark', x: hx + rand(-6, 6), y: hy + rand(-14, 6), vx: rand(-15, 15), vy: rand(-90, -40), life: 0.4, max: 0.5, color: Math.random() < 0.5 ? im.E.color : im.E.light });
+    }
+    for (const [id, sh] of this.shields) {
+      if (tnow > sh.until) { this.shields.delete(id); continue; }
+      const pl = players.get(id);
+      if (!pl || pl.dead) continue;
+      sh.t += dt;
+      ctx.save(); ctx.globalAlpha = 0.35 + Math.sin(sh.t * 6) * 0.08;
+      ctx.fillStyle = rgba(sh.E.color, 0.25); ctx.strokeStyle = sh.E.light; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(pl.x, pl.y - 22, 22, 30, 0, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+
+    // status effects on creatures and players
+    for (const c of [...(scene.creeps || []), ...(scene.players || [])]) {
+      if (!(c.burn || c.chill || c.shock || c.poison || c.curse || c.root || c.silence || c.fear || c.blind || c.frozenSt) || c.dead) continue;
+      const sc = (c.kind && CREEPS[c.kind]?.scale) || 1, h = 30 * sc;
+      if (c.root) {
+        // vines curling around the feet
+        ctx.save(); ctx.translate(c.x, c.y);
+        ctx.strokeStyle = '#3f8a2a'; ctx.lineWidth = 3;
+        for (let k = 0; k < 4; k++) {
+          const a0 = (k / 4) * TAU + t0 * 0.5;
+          ctx.beginPath(); ctx.moveTo(Math.cos(a0) * 14 * sc, Math.sin(a0) * 5);
+          ctx.quadraticCurveTo(Math.cos(a0 + 0.8) * 4, -10 * sc, Math.cos(a0 + 1.6) * 8 * sc, -18 * sc + Math.sin(t0 * 3 + k) * 2); ctx.stroke();
+        }
+        ctx.fillStyle = '#7cd65a'; for (let k = 0; k < 4; k++) { const a0 = (k / 4) * TAU + t0 * 0.5; ctx.beginPath(); ctx.ellipse(Math.cos(a0 + 1.6) * 8 * sc, -18 * sc, 3, 2, a0, 0, TAU); ctx.fill(); }
+        ctx.restore();
+      }
+      if (c.frozenSt) {
+        ctx.save(); ctx.globalAlpha = 0.55; ctx.fillStyle = '#bff4ff'; ctx.strokeStyle = '#5fc8e8'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(c.x - 14, c.y + 2); ctx.lineTo(c.x - 16, c.y - 44); ctx.lineTo(c.x - 4, c.y - 54); ctx.lineTo(c.x + 14, c.y - 46); ctx.lineTo(c.x + 15, c.y + 2); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      if (c.silence || c.fear) {
+        ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+        ctx.fillText(c.silence ? '🔇' : '😱', c.x + (c.fear ? Math.sin(t0 * 30) * 2 : 0), c.y - h - 26 + Math.sin(t0 * 4) * 2);
+      }
+      if (c.blind) {
+        ctx.save(); ctx.globalAlpha = 0.5;
+        for (let k = 0; k < 3; k++) ctx.drawImage(r.glowSprite('#c8c0d8'), c.x - 18 + Math.sin(t0 * 2 + k * 2) * 8, c.y - h - 10 + k * 4, 36, 18);
+        ctx.restore();
+      }
       if (c.burn && Math.random() < dt * 25) r.particles.push({ kind: 'spark', x: c.x + rand(-10, 10) * sc, y: c.y - rand(0, h), vx: rand(-10, 10), vy: rand(-90, -40), life: 0.5, max: 0.6, color: Math.random() < 0.5 ? '#ff8a3c' : '#ffe08a' });
       if (c.poison && Math.random() < dt * 10) r.particles.push({ kind: 'spark', x: c.x + rand(-10, 10) * sc, y: c.y - rand(0, h), vx: 0, vy: -25, life: 0.8, max: 0.8, color: '#7cff5a' });
       if (c.chill) {
@@ -523,6 +602,31 @@ export class WorldFx {
           ctx.beginPath(); for (let j = 0; j < 8; j++) { const a = (j / 8) * TAU, rr = j % 2 ? 6 : 13; ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); ctx.stroke();
           ctx.restore();
           for (let j = 0; j < 3; j++) { const a = Math.random() * TAU; r.particles.push({ kind: 'spark', x, y, vx: Math.cos(a) * 260, vy: Math.sin(a) * 260, life: 0.3, max: 0.3, color: Math.random() < 0.5 ? e.E.light : '#ffffff' }); }
+          break;
+        }
+        case 'r_step': {
+          if (e.t > 0.5) { this.misc.splice(i, 1); break; }
+          const k = e.t / 0.5;
+          ctx.globalCompositeOperation = 'lighter';
+          for (const [x, y] of [[e.x, e.y + 18], [e.ax, e.ay]]) { ctx.globalAlpha = 1 - k; ctx.drawImage(r.glowSprite('#a55aff'), x - 34, y - 54, 68, 68); }
+          ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+          if (!e.init) { e.init = true; for (let j = 0; j < 24; j++) { const q = Math.random(); r.particles.push({ kind: 'spark', x: e.x + (e.ax - e.x) * q, y: e.y + 18 + (e.ay - e.y - 18) * q - 20, vx: rand(-20, 20), vy: rand(-60, -10), life: 0.6, max: 0.6, color: Math.random() < 0.5 ? '#a55aff' : '#2a1040' }); } }
+          break;
+        }
+        case 'r_missiles': {
+          if (e.t > 0.9) { this.misc.splice(i, 1); break; }
+          e.pts.forEach(([x, y], j) => {
+            const k = Math.min(1, Math.max(0, (e.t - j * 0.07) / 0.3));
+            if (k <= 0 || k >= 1) return;
+            const side = (j % 2 ? 1 : -1) * (40 + j * 8);
+            const mx = (e.x + x) / 2 - (y - e.y) * side / 300, my = (e.y + y) / 2 + (x - e.x) * side / 300 - 40;
+            const px = (1 - k) * (1 - k) * e.x + 2 * (1 - k) * k * mx + k * k * x, py = (1 - k) * (1 - k) * e.y + 2 * (1 - k) * k * my + k * k * y;
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.drawImage(r.glowSprite('#ff5ad8'), px - 14, py - 14, 28, 28);
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.fillStyle = '#ffe0f8'; ctx.beginPath(); ctx.arc(px, py, 3, 0, TAU); ctx.fill();
+            r.particles.push({ kind: 'spark', x: px, y: py, vx: 0, vy: 0, life: 0.25, max: 0.25, color: '#ff5ad8' });
+          });
           break;
         }
         case 'r_storm': {

@@ -126,12 +126,12 @@ export const CLASSIC_AVATARS = [
 export const CREEPS = {
   // hp/dmg/xp are level-1 values; creeps scale with distance from Riverhub.
   // aggro: tiles at which they start chasing (0 = only fight back when hit).
-  slime: { name: 'Slime', sheet: 'slime', fw: 32, fh: 32, frames: 3, speed: 34, chase: 52, ai: 'wander', hop: true, where: ['grass', 'meadow'], density: 0.5, hp: 22, dmg: 6, xp: 8, aggro: 0, reach: 26 },
-  bee: { name: 'Bee', sheet: 'bee', fw: 32, fh: 32, frames: 3, speed: 60, chase: 95, ai: 'flutter', fly: true, where: ['meadow'], density: 0.7, day: true, hp: 10, dmg: 4, xp: 6, aggro: 0, reach: 24 },
-  bat: { name: 'Bat', sheet: 'bat', fw: 32, fh: 32, frames: 3, speed: 80, chase: 105, ai: 'flutter', fly: true, where: ['grass', 'meadow', 'dirt'], density: 0.6, night: true, hp: 14, dmg: 7, xp: 12, aggro: 5, reach: 24 },
-  snake: { name: 'Snake', sheet: 'snake', fw: 32, fh: 32, frames: 3, speed: 40, chase: 70, ai: 'wander', where: ['sand', 'dirt', 'mud'], density: 0.35, hp: 26, dmg: 9, xp: 14, aggro: 3.5, reach: 26 },
+  slime: { name: 'Slime', sheet: 'slime', fw: 32, fh: 32, frames: 3, speed: 34, chase: 52, ai: 'wander', hop: true, where: ['grass', 'meadow'], density: 0.5, hp: 30, dmg: 6, xp: 8, aggro: 0, reach: 26 },
+  bee: { name: 'Bee', sheet: 'bee', fw: 32, fh: 32, frames: 3, speed: 60, chase: 95, ai: 'flutter', fly: true, where: ['meadow'], density: 0.7, day: true, hp: 14, dmg: 4, xp: 6, aggro: 0, reach: 24 },
+  bat: { name: 'Bat', sheet: 'bat', fw: 32, fh: 32, frames: 3, speed: 80, chase: 105, ai: 'flutter', fly: true, where: ['grass', 'meadow', 'dirt'], density: 0.6, night: true, hp: 20, dmg: 7, xp: 12, aggro: 5, reach: 24 },
+  snake: { name: 'Snake', sheet: 'snake', fw: 32, fh: 32, frames: 3, speed: 40, chase: 70, ai: 'wander', where: ['sand', 'dirt', 'mud'], density: 0.35, hp: 34, dmg: 9, xp: 14, aggro: 3.5, reach: 26 },
   ghost: { name: 'Ghost', sheet: 'ghost', fw: 40, fh: 46, frames: 3, speed: 30, chase: 62, ai: 'flutter', fly: true, spells: ['frostbolt'], where: ['grass', 'dirt', 'mud'], density: 0.18, night: true, hp: 45, dmg: 12, xp: 30, aggro: 6, reach: 30 },
-  worm: { name: 'Worm', sheet: 'small_worm', fw: 32, fh: 32, frames: 3, speed: 22, chase: 40, ai: 'wander', where: ['sand', 'dirt', 'mud', 'grass'], density: 0.45, hp: 12, dmg: 4, xp: 6, aggro: 0, reach: 24 },
+  worm: { name: 'Worm', sheet: 'small_worm', fw: 32, fh: 32, frames: 3, speed: 22, chase: 40, ai: 'wander', where: ['sand', 'dirt', 'mud', 'grass'], density: 0.45, hp: 17, dmg: 4, xp: 6, aggro: 0, reach: 24 },
   sandworm: { name: 'Big Worm', sheet: 'big_worm', fw: 35, fh: 50, frames: 3, speed: 20, chase: 48, ai: 'wander', where: ['sand', 'mud'], density: 0.14, hp: 70, dmg: 15, xp: 38, aggro: 3, reach: 32 },
   flower: { name: 'Man-eater', sheet: 'man_eater_flower', fw: 60, fh: 76, frames: 3, speed: 0, chase: 0, ai: 'root', where: ['meadow', 'grass'], density: 0.1, hp: 55, dmg: 16, xp: 34, aggro: 2.6, reach: 46, dormantRow: true },
   eyeball: { name: 'Eyeball', sheet: 'eyeball', fw: 32, fh: 38, frames: 3, speed: 45, chase: 80, ai: 'flutter', fly: true, where: ['grass', 'dirt', 'mud', 'sand'], density: 0.35, night: true, hp: 22, dmg: 8, xp: 16, aggro: 5, reach: 26 },
@@ -181,7 +181,7 @@ export const MAX_LEVEL = 40;
 // xp needed to go from L to L+1. The early levels are padded so level 3 (building, the home quest) takes a little while.
 export const xpForLevel = (L) => Math.round(40 * Math.pow(L, 1.55) + 150 * Math.max(0, 5 - L) / 4);
 export const maxHpFor = (L) => 100 + (L - 1) * 12;
-export const swordDamage = (L) => 10 + (L - 1) * 2.5;
+export const swordDamage = (L) => 6 + (L - 1) * 2.6;
 export const claimsFor = (L) => Math.min(4, 1 + Math.floor(L / 5));
 export const creepLevelAt = (x, y) => 1 + Math.floor(Math.hypot(x, y) / 45); // x, y in tiles
 

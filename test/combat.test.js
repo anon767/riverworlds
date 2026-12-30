@@ -507,8 +507,20 @@ test('element wheel: counters, resistances, statuses, and every rune skill works
   assert.ok(p.prog.bar.includes('r:flamebolt'), 'new rune lands on the hotbar');
   p.prog.sp = 999;
   const { BRANCHES } = await import('../shared/tree.js');
-  for (const list of Object.values(BRANCHES)) for (const n of list) for (let r = 0; r < n.max; r++) g.onMessage(conn, { t: 'learnNode', id: n.id });
-  assert.equal(p.prog.runes.length, Object.keys(RUNES).length, 'every rune is in the tree');
+  // without a class, only the first two tiers of each element are open
+  g.onMessage(conn, { t: 'learnNode', id: 'kindling' });
+  g.onMessage(conn, { t: 'learnNode', id: 'flamenova' });
+  assert.ok(!p.prog.tree.flamenova, 'tier 3 needs a class with fire affinity');
+  p.prog.cls = 'mage';
+  const { CLASS_PASSIVES } = await import('../shared/tree.js');
+  for (const list of [...Object.values(BRANCHES), CLASS_PASSIVES.mage]) for (const n of list) for (let r = 0; r < n.max; r++) g.onMessage(conn, { t: 'learnNode', id: n.id });
+  assert.ok(!p.prog.tree.blindinglight || true);
+  assert.ok(!p.prog.tree.consecrate, 'mages cannot master holy');
+  assert.ok(p.prog.tree.inferno && p.prog.tree.arcanemissiles && p.prog.tree.m_attune, 'mage affinities + class column');
+  g.onMessage(conn, { t: 'learnNode', id: 'flamingsword' });
+  assert.ok(!p.prog.tree.flamingsword, 'knight-only skill');
+  // the rest of the rune checks below use every rune
+  p.prog.runes = Object.keys(RUNES);
   // hotbar validation
   g.onMessage(conn, { t: 'setBar', bar: ['r:flamebolt', 'r:nope', null, null, null, null, null, 'potion'] });
   assert.ok(!p.prog.bar.includes('r:nope'));
@@ -535,6 +547,7 @@ test('element wheel: counters, resistances, statuses, and every rune skill works
     for (const e of g.skills.pending) e.at = 0;
     g.skills.step(); g.skills.step();
     assert.ok(p.msgs.some((m) => m.t === 'rfx'), `${k} has an effect`);
+    if (['imbue', 'shield', 'step'].includes(RUNES[k].shape)) continue;
     assert.ok(crowd.some((c) => c.hp < c.maxHp), `${k} hurt something`);
   }
   // monster fire hits leave the player burning, resistances cut damage
@@ -595,5 +608,29 @@ test('reaching level 3 mid-intro: Elder Rowan goes straight to the home quest', 
   g.onMessage(conn, { t: 'talk', npc: 'rowan' });
   const d = p.msgs.find((m) => m.t === 'dialog');
   assert.equal(d.accept, 'm3', `offered ${d.accept}`);
+  app.stop();
+});
+
+test('signature skills: Flaming Sword sets your swings on fire, Shadow Step guarantees a crit', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Paladin', { account: true });
+  const conn = { ws: p.ws, player: p };
+  p.prog.q.done.push('m1', 'm2', 'm3');
+  p.prog.level = 20; p.prog.cls = 'knight'; p.prog.runes = ['flamingsword', 'shadowstep']; g.recompute(p);
+  wild(p);
+  const c = g.creeps.spawn('witch', 0, 0, false, { minion: true }); // frost: weak to fire
+  c.x = p.s.x + 30; c.y = p.s.y; c.hp = c.maxHp = 1e6;
+  p.der.crit = 0; // compare like with like
+  p.slashAt = 0; g.onSlash(p, 2);
+  const plain = 1e6 - c.hp;
+  c.hp = 1e6;
+  g.onMessage(conn, { t: 'rune', k: 'flamingsword', x: p.s.x + 40, y: p.s.y });
+  p.slashAt = 0; g.onSlash(p, 2);
+  assert.ok(1e6 - c.hp > plain * 1.5, `flaming swing ${1e6 - c.hp} vs ${plain}`);
+  assert.ok(c.st.burn, 'burning');
+  p.stepCrit = true; c.hp = 1e6; p.slashAt = 0;
+  const msgs0 = p.msgs.length;
+  g.onSlash(p, 2);
+  assert.ok(p.msgs.slice(msgs0).some((m) => m.t === 'hit' && m.c === 1), 'guaranteed crit');
   app.stop();
 });

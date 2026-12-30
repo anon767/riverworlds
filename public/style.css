@@ -378,3 +378,13 @@ body.has-guest-cta #guest-cta { top: calc(max(12px, env(safe-area-inset-top)) + 
 .tnode:not(:last-child)::after { content: ''; position: absolute; left: 50%; bottom: -9px; width: 3px; height: 9px; background: #d8c8a8; }
 @media (max-width: 700px) { #status { top: 150px; } }
 .tcol h3 { text-shadow: 0 1px 0 #3e2731, 0 0 2px #3e2731; }
+
+/* ---- responsive HUD fixes ---- */
+#vitals .bar.xp { height: 14px; }
+#vitals .bar span { line-height: 1; font-size: 9.5px; letter-spacing: .02em; }
+#vitals .bar.hp span { font-size: 10px; }
+@media (max-width: 1350px) { #hint { display: none; } }
+@media (max-width: 1250px) { #skillbar { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 70px); } }
+@media (max-width: 620px) { #skillbar { gap: 4px; } #skillbar .skill { width: 40px; height: 40px; border-width: 2px; } #skillbar .skill .ico { font-size: 18px; line-height: 36px; } }
+
+.tnode.gated { opacity: .45; filter: grayscale(.6); }

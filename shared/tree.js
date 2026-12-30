@@ -57,15 +57,49 @@ export const BRANCHES = {
   ],
 };
 
-// class column: ranks on your class skills
+// Each class can master some elements; everyone can learn tiers 1–2 of every element.
+export const AFFINITY = { knight: ['holy', 'fire', 'shock'], ranger: ['poison', 'frost', 'shadow'], mage: ['fire', 'frost', 'shock', 'poison', 'shadow'] };
+export const OPEN_TIERS = 2;
+
+// class-only passives at the bottom of the class column
+export const CLASS_PASSIVES = {
+  knight: [
+    rune('flamingsword', 5),
+    rune('bulwark', 6),
+    passive('k_ironskin', 7, 12, 3, 'Iron Skin', '🛡️', '+8% max health per rank.'),
+    passive('aura_devotion', 9, 14, 3, 'Aura of Devotion', '✨', 'Aura: you and party members near you take 6% less damage per rank.'),
+    passive('aura_holyfire', 10, 20, 3, 'Holy Fire', '🔥', 'Aura: enemies near you burn with holy fire (stronger and wider per rank).'),
+    passive('k_fury', 8, 18, 3, 'Battle Fury', '⚔️', '+6% swing speed per rank.'),
+  ],
+  ranger: [
+    rune('venomblades', 5),
+    rune('shadowstep', 6),
+    passive('r_eagle', 7, 12, 3, 'Eagle Eye', '🦅', '+4% critical chance per rank.'),
+    passive('aura_venom', 9, 14, 3, 'Venom Mist', '☁️', 'Aura: enemies near you are poisoned every 1.5 s (more stacks per rank).'),
+    passive('aura_veil', 10, 20, 3, 'Shadow Veil', '🌫️', 'Aura: enemies near you are blinded and miss half their attacks (wider per rank).'),
+    passive('r_deadly', 8, 18, 3, 'Deadly Aim', '🎯', '+8% weapon damage per rank.'),
+  ],
+  mage: [
+    rune('arcanemissiles', 5),
+    rune('frostarmor', 6),
+    passive('m_flow', 7, 12, 3, 'Arcane Flow', '🔮', 'Rune cooldowns 6% shorter per rank.'),
+    passive('aura_static', 9, 14, 3, 'Static Aura', '⚡', 'Aura: every second a nearby enemy is zapped by lightning (harder per rank).'),
+    passive('aura_frost', 10, 20, 3, 'Frost Aura', '❄️', 'Aura: enemies near you are chilled (wider per rank).'),
+    passive('m_attune', 8, 18, 3, 'Elemental Attunement', '🌈', '+6% damage with every element per rank.'),
+  ],
+};
+
+// class column: ranks on your class skills, then the class passives
 export function classNodes(cls) {
   const C = CLASSES[cls];
   if (!C) return [];
-  return C.skills.map((s, i) => ({ id: `cls_${s.key}`, tier: i + 1, kind: 'class', skill: i, max: 3, level: s.level, name: s.name, text: `${s.text} Each rank: +15% damage, −8% cooldown.` }));
+  const skills = C.skills.map((s, i) => ({ id: `cls_${s.key}`, tier: i + 1, kind: 'class', skill: i, max: 3, level: s.level, name: s.name, text: `${s.text} Each rank: +15% damage, −8% cooldown.` }));
+  return [...skills, ...CLASS_PASSIVES[cls].map((n) => ({ ...n, cls }))].sort((a, b) => a.tier - b.tier);
 }
 
 export const ALL_NODES = Object.fromEntries(Object.entries(BRANCHES).flatMap(([br, list]) => list.map((n, i) => [n.id, { ...n, br, prev: i ? list[i - 1].id : null }])));
 for (const C of Object.values(CLASSES)) C.skills.forEach((s, i) => { ALL_NODES[`cls_${s.key}`] = { id: `cls_${s.key}`, tier: i + 1, kind: 'class', skill: i, max: 3, level: s.level, name: s.name, br: 'class', prev: null }; });
+for (const [cls, list] of Object.entries(CLASS_PASSIVES)) for (const n of list) ALL_NODES[n.id] = { ...n, br: 'class', cls, prev: null };
 
 export const MASTERY = { fire: 'firemastery', frost: 'frostmastery', shock: 'stormmastery', poison: 'toxinmastery', shadow: 'darkmastery', holy: 'holymastery' };
 
@@ -78,8 +112,17 @@ export function canLearn(prog, id) {
   if ((tree[id] || 0) >= n.max) return 'Already maxed.';
   if (prog.level < n.level) return `Needs level ${n.level}.`;
   if (n.kind === 'class' && !id.endsWith(CLASSES[prog.cls]?.skills[n.skill]?.key)) return 'That belongs to another class.';
+  if (n.cls && n.cls !== prog.cls) return `Only ${CLASSES[n.cls].name}s can learn that.`;
+  if (n.br !== 'class' && n.tier > OPEN_TIERS && !(AFFINITY[prog.cls] || []).includes(n.br)) {
+    const who = Object.entries(AFFINITY).filter(([, els]) => els.includes(n.br)).map(([k]) => CLASSES[k].name).join(' and ');
+    return prog.cls ? `Your class can't go this deep into this element (${who} can).` : `Choose a class at level 10 to go deeper (${who} can).`;
+  }
   if (n.prev && !(tree[n.prev] > 0)) return `Learn ${ALL_NODES[n.prev].name} first.`;
   return null;
 }
 
 export const rank = (prog, id) => prog.tree?.[id] || 0;
+
+// aura passives: radius grows with rank
+export const AURAS = { aura_devotion: { el: 'holy', r: 150 }, aura_holyfire: { el: 'fire', r: 90 }, aura_venom: { el: 'poison', r: 95 }, aura_veil: { el: 'shadow', r: 95 }, aura_static: { el: 'shock', r: 150 }, aura_frost: { el: 'frost', r: 100 } };
+export const auraRadius = (k, rk) => AURAS[k].r + (rk - 1) * 18;

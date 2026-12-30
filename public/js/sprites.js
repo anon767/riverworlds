@@ -4,6 +4,8 @@ import TERRAIN_LAYOUT from '/shared/terrain.gen.js';
 export const sheets = { terrain: null, objects: null, creeps: {}, classic: [] };
 
 export function loadImage(src) {
+  // bust image caches per build (proxies may hold assets for hours)
+  if (window.__RW_V && src.startsWith('/assets/')) src += `${src.includes('?') ? '&' : '?'}v=${window.__RW_V}`;
   return new Promise((res, rej) => {
     const i = new Image();
     i.onload = () => res(i);

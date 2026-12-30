@@ -9,7 +9,7 @@ import { Skills, treeOpts, masteryMult } from './skills.js';
 import { Bosses } from './bosses.js';
 import { CHAMPS } from '../shared/spells.js';
 import { RUNES, EL_STATUS } from '../shared/elements.js';
-import { ALL_NODES, canLearn, rank } from '../shared/tree.js';
+import { ALL_NODES, canLearn, rank, AURAS, auraRadius } from '../shared/tree.js';
 import { BOSSES } from '../shared/bosses.js';
 import { CLASSES, CLASS_LEVEL } from '../shared/classes.js';
 import { BUILD_LEVEL, QUEST_NPCS } from '../shared/quests.js';
@@ -20,7 +20,7 @@ import { Creeps } from './creeps.js';
 import { ALL_QUESTS } from '../shared/quests.js';
 const ALL_STEPS_VISIT = (a) => ALL_QUESTS[a.id]?.steps[a.step]?.t === 'visit';
 const PARTY_MAX = 5;
-const BOOT_ID = Date.now().toString(36); // changes on every deploy
+export const BOOT_ID = Date.now().toString(36); // changes on every deploy
 const CREEP_KINDS_LIST = Object.keys(CREEPS);
 const RUNESMITH = { id: 300, key: 'ysolde', kind: 'runes', name: 'Ysolde the Runesmith', x: 4 * 32 + 16, y: 2 * 32 + 16, face: 0,
   look: { bt: 'female', skin: 'bronze', head: 'human_f', hair: 'bob', hairColor: 'platinum', hat: 'hood', hatColor: 'purple', torso: 'cardigan', torsoColor: 'purple', legs: 'skirt', legsColor: 'black', feet: 'boots', feetColor: 'black', weapon: null } };
@@ -90,6 +90,13 @@ export class Game {
   recompute(p) {
     p.der = derive(p.prog.level, p.prog.attrs, p.inv.eq, p.prog.cls, this.skills.buffs(p));
     p.der.reduction = Math.min(0.85, p.der.reduction + 0.05 * rank(p.prog, 'divineshield'));
+    const auras = Object.keys(AURAS).filter((k) => rank(p.prog, k) > 0).map((k) => `${k}:${rank(p.prog, k)}`);
+    if (auras.join() !== (p.auraKey || '')) { p.auraKey = auras.join(); p.auras = auras.map((a) => a.split(':')[0]); this.rosterDirty = true; }
+    { const r = (k) => rank(p.prog, k);
+      if (r('k_ironskin')) p.der.maxHp = Math.round(p.der.maxHp * (1 + 0.08 * r('k_ironskin')));
+      if (r('k_fury')) p.der.cooldown = Math.round(p.der.cooldown / (1 + 0.06 * r('k_fury')));
+      if (r('r_eagle')) p.der.crit = Math.min(0.9, p.der.crit + 0.04 * r('r_eagle'));
+      if (r('r_deadly')) p.der.damage = Math.round(p.der.damage * (1 + 0.08 * r('r_deadly')) * 10) / 10; }
     const frac = p.maxHp ? p.hp / p.maxHp : 1;
     p.maxHp = p.der.maxHp;
     p.hp = Math.min(p.maxHp, Math.max(1, Math.round(p.maxHp * frac)));
@@ -153,6 +160,13 @@ export class Game {
     pr.tree ||= {};
     if (!pr.bar) { pr.bar = [null, null, null, null, null, null, null, 'potion']; if (pr.cls) for (let i = 0; i < 4; i++) this.barAdd(p, `c:${i}`); for (const r of pr.runes) this.barAdd(p, `r:${r}`); }
     delete pr.rslots;
+  }
+
+  // statuses as bits for other players' visuals (same bits as creeps)
+  stBits(p, now) {
+    const st = p.st;
+    if (!st) return 0;
+    return (st.burn?.until > now ? 128 : 0) | (st.chill > now ? 256 : 0) | (st.shock > now ? 512 : 0) | (st.poison?.until > now ? 1024 : 0) | (st.curse > now ? 2048 : 0) | (st.root > now ? 4096 : 0) | (st.silence > now ? 8192 : 0) | (st.freeze > now ? 65536 : 0);
   }
 
   sendStatus(p) {
@@ -321,6 +335,10 @@ export class Game {
     p.st ||= {};
     if (el && p.der?.res?.[el]) dmg *= 1 - p.der.res[el];
     if (p.st.shock > now) dmg *= 1.25;
+    for (const q of this.players.values()) {
+      if (!q.auras?.includes('aura_devotion') || q.dead || (q !== p && (!p.party || q.party !== p.party))) continue;
+      if (Math.hypot(q.s.x - p.s.x, q.s.y - p.s.y) < auraRadius('aura_devotion', rank(q.prog, 'aura_devotion'))) { dmg *= 1 - 0.06 * rank(q.prog, 'aura_devotion'); break; }
+    }
     dmg = Math.max(1, Math.round(dmg * (1 - (p.der?.reduction || 0))));
     // elemental hits leave a status behind (damage over time ticks don't)
     const sk = !source.dot && EL_STATUS[el];
@@ -331,6 +349,7 @@ export class Game {
       if (sk === 'chill' || sk === 'curse') this.recompute(p);
       this.sendStatus(p);
     }
+    if (p.frostArmorUntil > now && source.cid) { const c = this.creeps.list.get(source.cid); if (c) { c.st ||= {}; c.st.chill = Math.max(c.st.chill || 0, now + 2000); } }
     if (source.status) {
       for (const [k, secs] of Object.entries(source.status)) p.st[k] = Math.max(p.st[k] || 0, now + secs * 1000 * (1 - (p.der?.res?.[el] || 0)));
       this.sendStatus(p);
@@ -369,9 +388,12 @@ export class Game {
     if (Number.isInteger(face) && face >= 0 && face < 4) p.s.face = face;
     this.broadcastNear(p, { t: 'act', id: p.id, a: 'slash', f: p.s.face });
     const dmg = p.der.damage;
-    const el = p.der.el;
-    const proc = el && Math.random() < 0.3 ? { fire: { burn: 0.4 }, frost: { chill: 1.5 }, shock: { shock: 2 }, poison: { poison: 1 }, shadow: { curse: 3 }, holy: {} }[el] : {};
-    this.creepHits(p, this.creeps.slash(p, p.s.face, dmg * (el ? masteryMult(p, el) : 1), now, p.der.crit, treeOpts(p, el, { el, ...proc })));
+    const imb = p.imbue?.until > now ? p.imbue : null;
+    const el = imb ? imb.el : p.der.el;
+    const critChance = p.stepCrit ? 1 : p.der.crit;
+    p.stepCrit = false;
+    const proc = imb ? { burn: imb.burn, poison: imb.poison } : el && Math.random() < 0.3 ? { fire: { burn: 0.4 }, frost: { chill: 1.5 }, shock: { shock: 2 }, poison: { poison: 1 }, shadow: { curse: 3 }, holy: {} }[el] : {};
+    this.creepHits(p, this.creeps.slash(p, p.s.face, dmg * (el ? masteryMult(p, el) : 1) * (imb ? imb.mult : 1), now, critChance, treeOpts(p, el, { el, ...proc })));
     this.pvpSlash(p, dmg, now);
   }
 
@@ -1087,7 +1109,7 @@ export class Game {
       const p = this.players.get(ev.pid);
       const c = this.creeps.list.get(ev.cid);
       if (ev.type === 'dot') { if (p) this.creepHits(p, ev.hits); else for (const h of ev.hits) if (h.killed && CREEPS[h.kind]?.worldBoss) this.bosses.killed(h); continue; }
-      if (p) this.hurt(p, ev.dmg, { name: ev.src || (c ? `a level ${c.level} ${CREEPS[c.kind]?.name || c.kind}` : 'a creature'), el: ev.el, dot: ev.dot, status: ev.status });
+      if (p) this.hurt(p, ev.dmg, { name: ev.src || (c ? `a level ${c.level} ${CREEPS[c.kind]?.name || c.kind}` : 'a creature'), el: ev.el, dot: ev.dot, status: ev.status, cid: ev.cid });
     }
     this.stepPlayerStatus(now);
     this.skills.step();
@@ -1115,17 +1137,17 @@ export class Game {
   broadcastState() {
     if (this.rosterDirty) {
       this.rosterDirty = false;
-      this.broadcastAll({ t: 'roster', list: [...this.players.values()].map((p) => [p.id, p.name, p.look, p.user.guest ? 1 : 0, p.user.admin ? 1 : 0, p.prog.level, p.party, p.prog.cls || null, p.prog.title || null]) });
+      this.broadcastAll({ t: 'roster', list: [...this.players.values()].map((p) => [p.id, p.name, p.look, p.user.guest ? 1 : 0, p.user.admin ? 1 : 0, p.prog.level, p.party, p.prog.cls || null, p.prog.title || null, p.auraKey || '']) });
     }
     const all = [...this.players.values()];
+    const now = Date.now();
     for (const p of all) {
       const others = [];
       for (const q of all) {
         if (q === p) continue;
         if (Math.abs(q.s.x - p.s.x) > AOI || Math.abs(q.s.y - p.s.y) > AOI) continue;
-        others.push([q.id, Math.round(q.s.x * 10) / 10, Math.round(q.s.y * 10) / 10, q.s.face, q.s.moving ? 1 : 0, Math.round((q.hp / q.maxHp) * 100), q.dead ? 1 : 0]);
+        others.push([q.id, Math.round(q.s.x * 10) / 10, Math.round(q.s.y * 10) / 10, q.s.face, q.s.moving ? 1 : 0, Math.round((q.hp / q.maxHp) * 100), q.dead ? 1 : 0, this.stBits(q, now)]);
       }
-      const now = Date.now();
       const creeps = this.creeps.snapshot(p.s.x, p.s.y, AOI, now);
       this.send(p, JSON.stringify(['s', this.tick, p.lastSeq, [p.s.x, p.s.y, p.s.face, p.s.moving ? 1 : 0], others, creeps]));
     }

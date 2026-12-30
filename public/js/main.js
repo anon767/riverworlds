@@ -185,7 +185,7 @@ async function boot() {
   input.on('press', (code, e) => {
     if (!game) return;
     if (ui.modal) { if (code === 'Escape') ui.closeModal(); return; }
-    if (code === 'Enter' || code === 'KeyT') { e.preventDefault(); ui.openChat(); input.keys.clear(); return; }
+    if (code === 'Enter') { e.preventDefault(); ui.openChat(); input.keys.clear(); return; }
     if (code === 'Slash') { e.preventDefault(); ui.openChat('/'); input.keys.clear(); return; }
     if (code === 'Escape') { if (game.build.on) game.toggleBuild(false); else ui.openMenu(); return; }
     if (code === 'KeyB') game.toggleBuild();

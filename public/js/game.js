@@ -5,6 +5,7 @@ import { RPG } from './rpg.js';
 import { WorldFx } from './worldfx.js';
 import { ELEMENTS } from '/shared/spells.js';
 import { ALL_NODES } from '/shared/tree.js';
+const stFlags = (b) => ({ burn: !!(b & 128), chill: !!(b & 256), shock: !!(b & 512), poison: !!(b & 1024), curse: !!(b & 2048), root: !!(b & 4096), silence: !!(b & 8192), frozenSt: !!(b & 65536) });
 const RUNE_SOUND = { bolt: 'fireball', pierce: 'volley', chain: 'zap', nova: 'nova', field: 'zap', ground: 'cast', storm: 'zap', strike: 'zap', line: 'blizzard', orb: 'nova', beam: 'cast', detonate: 'boom', smite: 'judgement' };
 import { BOSSES } from '/shared/bosses.js';
 import { CLASSES, skillsFor } from '/shared/classes.js';
@@ -101,7 +102,7 @@ export class Game {
       }
       case 'roster': {
         const prev = this.roster;
-        this.roster = new Map(m.list.map(([id, name, look, guest, admin, level, party, cls, title]) => [id, { id, name, look, guest: !!guest, admin: !!admin, level, party, cls, title }]));
+        this.roster = new Map(m.list.map(([id, name, look, guest, admin, level, party, cls, title, auras]) => [id, { id, name, look, guest: !!guest, admin: !!admin, level, party, cls, title, auras: auras ? auras.split(',').map((a) => a.split(':')) : [] }]));
         const me = this.roster.get(this.myId);
         if (me) this.look = me.look;
         this.ui.setRoster(this.roster, this.myId);
@@ -381,7 +382,7 @@ export class Game {
     const { players, creeps } = this.sampleEntities(dt);
     const mev = this.visFor(this.myId);
     mev.walkT += dt;
-    players.push({ ...this.playerInfo(this.myId), x: mx, y: my, ...(() => { const an = this.animOf(mev, dt); return { ...an, face: an.spinFace ?? (mev.slashT != null && mev.slashFace != null ? mev.slashFace : this.me.face) }; })(), moving: this.me.moving && !this.dead && mev.castT == null, bubble: mev.bubble, emote: mev.emote, isMe: true, hp: this.st ? Math.round((this.st.hp / this.st.maxHp) * 100) : 100, dead: !!this.dead, party: false });
+    players.push({ ...this.playerInfo(this.myId), x: mx, y: my, ...(() => { const an = this.animOf(mev, dt); return { ...an, face: an.spinFace ?? (mev.slashT != null && mev.slashFace != null ? mev.slashFace : this.me.face) }; })(), moving: this.me.moving && !this.dead && mev.castT == null, bubble: mev.bubble, emote: mev.emote, isMe: true, ...this.myStatus(), hp: this.st ? Math.round((this.st.hp / this.st.maxHp) * 100) : 100, dead: !!this.dead, party: false });
     for (const v of this.vis.values()) {
       if (v.bubble) { v.bubble.age += dt; if (v.bubble.age > 7) v.bubble = null; }
       if (v.emote) { v.emote.age += dt; if (v.emote.age > 2.2) v.emote = null; }
@@ -415,7 +416,7 @@ export class Game {
 
   playerInfo(id) {
     const r = this.roster.get(id);
-    return { id, name: r ? r.name : '…', look: (r && r.look && r.look.bt) ? r.look : DEFAULT_LOOK, guest: r?.guest, admin: r?.admin, cls: r?.cls, title: r?.title };
+    return { id, name: r ? r.name : '…', look: (r && r.look && r.look.bt) ? r.look : DEFAULT_LOOK, guest: r?.guest, admin: r?.admin, cls: r?.cls, title: r?.title, auras: r?.auras || [] };
   }
 
   // current animation for a player's visual state
@@ -454,6 +455,11 @@ export class Game {
     if (tb) out.push({ x: tb.x, y: tb.y, label: `☠ ${tb.short}` });
     for (const s of q.side) if (s.marker) out.push(s.marker);
     return out;
+  }
+
+  myStatus() {
+    const s = this.ui.pst || {};
+    return { burn: s.burn > 0, chill: s.chill > 0, shock: s.shock > 0, poison: s.poison > 0, curse: s.curse > 0, root: s.root > 0, silence: s.silence > 0, frozenSt: s.freeze > 0 };
   }
 
   useBar(i) {
@@ -531,7 +537,7 @@ export class Game {
       v.walkT += dt;
       if (src[4] && Math.random() < dt * 3) this.rustleAt(x, y);
       if (v.flash) v.flash = Math.max(0, v.flash - dt);
-      players.push({ ...this.playerInfo(id), x, y, ...(() => { const an = this.animOf(v, dt); return { ...an, face: an.spinFace ?? (v.slashT != null && v.slashFace != null ? v.slashFace : src[3]) }; })(), moving: !!src[4], bubble: v.bubble, emote: v.emote, isMe: false, hp: src[5], dead: !!src[6], flash: v.flash, party: this.party.includes(id) });
+      players.push({ ...this.playerInfo(id), x, y, ...(() => { const an = this.animOf(v, dt); return { ...an, face: an.spinFace ?? (v.slashT != null && v.slashFace != null ? v.slashFace : src[3]) }; })(), moving: !!src[4], bubble: v.bubble, emote: v.emote, isMe: false, hp: src[5], dead: !!src[6], flash: v.flash, party: this.party.includes(id), ...stFlags(src[7] || 0) });
     }
     for (const [id, ca] of a.creeps || []) {
       const cb = b && b.creeps ? b.creeps.get(id) : null;

@@ -1,7 +1,7 @@
 // Class skills: validated + resolved on the server; clients only draw the effects.
 import { CLASSES, skillsFor, cooldownOf } from '../shared/classes.js';
 import { RUNES, SKILL_EL } from '../shared/elements.js';
-import { MASTERY, rank } from '../shared/tree.js';
+import { MASTERY, rank, AURAS, auraRadius } from '../shared/tree.js';
 
 // tree passives that shape every elemental hit a player makes
 export function treeOpts(p, el, base = {}) {
@@ -13,7 +13,7 @@ export function treeOpts(p, el, base = {}) {
   if (o.shock && rank(p.prog, 'overload')) o.overload = true;
   return o;
 }
-export const masteryMult = (p, el) => 1 + 0.08 * rank(p.prog, MASTERY[el]);
+export const masteryMult = (p, el) => (1 + 0.08 * rank(p.prog, MASTERY[el])) * (el ? 1 + 0.06 * rank(p.prog, 'm_attune') : 1);
 import { TILE } from '../shared/catalog.js';
 
 const now = () => Date.now();
@@ -44,7 +44,7 @@ export class Skills {
     const t = now();
     if ((p.runeCd[key] || 0) > t + 80) return;
     if (g.playerSafe(p)) return g.send(p, { t: 'toast', m: 'No fighting in the village.', bad: true });
-    const cd = R.cd * 1000 * (p.prog.cls === 'mage' ? 0.85 : 1);
+    const cd = R.cd * 1000 * (p.prog.cls === 'mage' ? 0.85 : 1) * (1 - 0.06 * rank(p.prog, 'm_flow'));
     p.runeCd[key] = t + cd;
     g.send(p, { t: 'skillCd', k: `r_${key}`, cd });
     const ox = p.s.x, oy = p.s.y - 18;
@@ -175,6 +175,37 @@ export class Skills {
         fx({ ax: Math.round(tx), ay: Math.round(ty), dur: R.dur, r: R.r });
         this.zones.push({ pid: p.id, x: ox, y: oy, from: [ox, oy], to: [tx, ty], start: t, r: R.r, until: t + R.dur * 1000, next: t, every: 200, dmg, st });
         break;
+      case 'imbue':
+        p.imbue = { el: R.el, until: t + R.dur * 1000, mult: R.mult, burn: R.burn, poison: R.poison };
+        fx({ dur: R.dur });
+        break;
+      case 'shield':
+        p.guardUntil = t + R.dur * 1000; p.guardAmt = R.guard; p.buffEnd = Math.max(p.buffEnd || 0, p.guardUntil);
+        if (R.chillBack) p.frostArmorUntil = p.guardUntil;
+        g.gearChanged(p);
+        fx({ dur: R.dur });
+        break;
+      case 'step': {
+        const sx = ox + ux * Math.min(dist, R.range), sy = p.s.y + uy * Math.min(dist, R.range);
+        if (g.world.solid(Math.floor(sx / TILE), Math.floor(sy / TILE))) return g.send(p, { t: 'toast', m: 'Can\u2019t step there.', bad: true });
+        fx({ ax: Math.round(sx), ay: Math.round(sy) });
+        p.s.x = sx; p.s.y = sy;
+        p.stepCrit = true;
+        g.send(p, { t: 'teleport', x: sx, y: sy });
+        break;
+      }
+      case 'missiles': {
+        const targets = [...cr.list.values()].filter((c) => Math.hypot(c.x - ox, c.y - oy) < R.range).sort((a, b) => Math.hypot(a.x - tx, a.y - ty) - Math.hypot(b.x - tx, b.y - ty)).slice(0, R.n);
+        const pts = [];
+        for (let j = 0; j < R.n; j++) {
+          const c = targets[j % Math.max(1, targets.length)];
+          if (!c) { pts.push([Math.round(tx + (Math.random() - 0.5) * 60), Math.round(ty + (Math.random() - 0.5) * 60)]); continue; }
+          pts.push([Math.round(c.x), Math.round(c.y - 14)]);
+          this.pending.push({ at: t + 250 + j * 70, pid: p.id, fn: (q) => { if (cr.list.has(c.id)) hit([cr.damage(c, dmg, now(), crit, ox, oy, q.id, { knock: 80 })]); } });
+        }
+        fx({ pts });
+        break;
+      }
       case 'storm': {
         fx({ ax: Math.round(tx), ay: Math.round(ty + 10), r: R.r, n: R.strikes });
         for (let j = 0; j < R.strikes; j++) this.pending.push({ at: t + 200 + j * 150, pid: p.id, fn: (q) => {
@@ -185,6 +216,31 @@ export class Skills {
           hit(cr.area(sx, sy, 40, dmg, now(), crit, st));
         } });
         break;
+      }
+    }
+  }
+
+  // passive auras tick twice a second
+  stepAuras(t) {
+    const g = this.game, cr = g.creeps;
+    for (const p of g.players.values()) {
+      if (p.dead || !p.auras?.length || g.playerSafe(p) || (p.auraNext || 0) > t) continue;
+      p.auraNext = t + 500;
+      p.auraTick = (p.auraTick || 0) + 1;
+      for (const k of p.auras) {
+        const rk = rank(p.prog, k), R = auraRadius(k, rk);
+        const near = [...cr.list.values()].filter((c) => Math.hypot(c.x - p.s.x, c.y - 8 - (p.s.y - 8)) < R);
+        if (!near.length) continue;
+        const base = p.der.damage;
+        if (k === 'aura_holyfire') g.creepHits(p, near.map((c) => cr.damage(c, base * (0.12 + 0.06 * rk), t, 0, p.s.x, p.s.y, p.id, { el: 'fire', burn: 0.3, knock: 0 })));
+        else if (k === 'aura_venom' && p.auraTick % 3 === 0) g.creepHits(p, near.map((c) => cr.damage(c, base * 0.05, t, 0, p.s.x, p.s.y, p.id, { el: 'poison', poison: rk, maxStacks: 5 + rank(p.prog, 'virulence'), knock: 0 })));
+        else if (k === 'aura_veil') for (const c of near) { c.st ||= {}; c.st.blind = Math.max(c.st.blind || 0, t + 1200); }
+        else if (k === 'aura_frost') for (const c of near) { c.st ||= {}; c.st.chill = Math.max(c.st.chill || 0, t + 1200); }
+        else if (k === 'aura_static' && p.auraTick % 2 === 0) {
+          const c = near[Math.floor(Math.random() * near.length)];
+          g.broadcastNear(p, { t: 'rfx', k: 'aura_static', s: 'chain', el: 'shock', id: p.id, x: Math.round(p.s.x), y: Math.round(p.s.y - 20), pts: [[Math.round(p.s.x), Math.round(p.s.y - 20)], [Math.round(c.x), Math.round(c.y - 14)]] });
+          g.creepHits(p, [cr.damage(c, base * (0.4 + 0.2 * rk), t, p.der.crit, p.s.x, p.s.y, p.id, { el: 'shock', shock: 2, knock: 0 })]);
+        }
       }
     }
   }
@@ -208,6 +264,7 @@ export class Skills {
   step() {
     const t = now();
     if (this.zones.length) this.stepZones(t);
+    this.stepAuras(t);
     if (this.pending.length) {
       const due = this.pending.filter((e) => e.at <= t);
       this.pending = this.pending.filter((e) => e.at > t);

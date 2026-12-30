@@ -5,10 +5,10 @@ import { mountCreator, portrait } from './creator.js';
 import { CLASSES, CLASS_LEVEL } from '/shared/classes.js';
 import { zoneAt } from '/shared/bosses.js';
 import { RUNES, EL_ICON, EL_NAME, WHEEL_TEXT, STATUS } from '/shared/elements.js';
-import { BRANCHES, classNodes, ALL_NODES } from '/shared/tree.js';
+import { BRANCHES, classNodes, ALL_NODES, AFFINITY, OPEN_TIERS } from '/shared/tree.js';
 import { ELEMENTS } from '/shared/spells.js';
-export const RUNE_ICONS = { flamebolt: '🔥', flamenova: '💥', inferno: '🌋', iceshard: '🔹', glacial: '🧊', frozenorb: '❄️', chainlight: '⚡', thunder: '⛈️', staticfield: '🌀', venomdart: '🎯', plaguecloud: '☁️', toxicburst: '🧪', shadowbolt: '🌑', souldrain: '🩸', smite: '✨', consecrate: '🕯️', entangle: '🌿', hex: '🔇', terror: '😱', blindinglight: '🌞' };
-const SHAPE_NAME = { bolt: 'Single target', pierce: 'Piercing line', chain: 'Chain', nova: 'Area around you', ground: 'Area over time', storm: 'Area strikes', line: 'Line', orb: 'Moving orb', beam: 'Drain', detonate: 'Detonate', smite: 'Targeted strike', field: '% health area' };
+export const RUNE_ICONS = { flamebolt: '🔥', flamenova: '💥', inferno: '🌋', iceshard: '🔹', glacial: '🧊', frozenorb: '❄️', chainlight: '⚡', thunder: '⛈️', staticfield: '🌀', venomdart: '🎯', plaguecloud: '☁️', toxicburst: '🧪', shadowbolt: '🌑', souldrain: '🩸', smite: '✨', consecrate: '🕯️', entangle: '🌿', hex: '🔇', terror: '😱', blindinglight: '🌞', flamingsword: '🗡️', bulwark: '🛡️', venomblades: '🐍', shadowstep: '👣', arcanemissiles: '✴️', frostarmor: '🧊' };
+const SHAPE_NAME = { imbue: 'Weapon buff', shield: 'Defensive buff', step: 'Teleport', missiles: 'Homing bolts', bolt: 'Single target', pierce: 'Piercing line', chain: 'Chain', nova: 'Area around you', ground: 'Area over time', storm: 'Area strikes', line: 'Line', orb: 'Moving orb', beam: 'Drain', detonate: 'Detonate', smite: 'Targeted strike', field: '% health area' };
 import { SKILL_ICONS } from './skillfx.js';
 
 const $ = (id) => document.getElementById(id);
@@ -257,7 +257,7 @@ export class UI {
     const tree = g.tree || {}, sp = g.sp || 0, lvl = this.level || 1;
     const wrap = el('div', 'skilltree');
     const head = el('div', 'treehead');
-    head.append(el('div', 'sp', `${sp} skill point${sp === 1 ? '' : 's'}`), el('div', 'tip', 'You get 1 point per level. Click to learn, drag skills onto your hotbar (keys 1–8).'));
+    head.append(el('div', 'sp', `${sp} skill point${sp === 1 ? '' : 's'}`), el('div', 'tip', `You get 1 point per level. Click to learn, drag skills onto your hotbar (keys 1–8). Everyone can learn the first ${OPEN_TIERS} tiers of each element; ${g.cls ? `as a ${CLASSES[g.cls].name} you can master the ★ elements.` : 'choose a class at level 10 to master its elements.'}`));
     const wheel = el('div', 'wheel');
     for (const t of WHEEL_TEXT) wheel.append(el('span', '', t));
     head.append(wheel);
@@ -276,11 +276,13 @@ export class UI {
       nodes.forEach((n) => {
         const r = tree[n.id] || 0;
         const prevOk = !n.prev || (tree[n.prev] || 0) > 0;
-        const avail = sp > 0 && r < n.max && lvl >= n.level && prevOk;
+        const gated = !isClass && n.tier > OPEN_TIERS && !(AFFINITY[g.cls] || []).includes(n.br);
+        const avail = sp > 0 && r < n.max && lvl >= n.level && prevOk && !gated;
         const node = el('button', `tnode ${n.kind}${r ? ' has' : ''}${avail ? ' avail' : ''}${lvl < n.level ? ' locked' : ''}`);
         node.style.setProperty('--c', color);
         const icon = n.kind === 'rune' ? RUNE_ICONS[n.rune] : n.kind === 'class' ? SKILL_ICONS[CLASSES[g.cls]?.skills[n.skill]?.key] : n.icon;
-        node.append(el('span', 'ico', icon || '✦'), el('b', '', n.name), el('small', '', n.kind === 'class' ? `Rank ${r}/${n.max}` : n.max > 1 ? `${r}/${n.max}` : r ? 'Learned' : `Lv ${n.level}`));
+        if (gated && !r) node.classList.add('gated');
+        node.append(el('span', 'ico', icon || '✦'), el('b', '', n.name), el('small', '', gated && !r ? (g.cls ? '🔒 other classes' : '🔒 needs a class') : n.kind === 'class' ? `Rank ${r}/${n.max}` : n.max > 1 ? `${r}/${n.max}` : r ? 'Learned' : `Lv ${n.level}`));
         node.title = `${n.name}${n.kind === 'rune' ? ` (${SHAPE_NAME[RUNES[n.rune].shape]}, ${RUNES[n.rune].cd}s)` : ''}\n${n.text}\nNeeds level ${n.level}${n.prev ? ` and ${ALL_NODES[n.prev].name}` : ''}.`;
         node.onclick = () => this.onLearnNode && this.onLearnNode(n.id);
         // active skills can be dragged to the hotbar
@@ -291,7 +293,7 @@ export class UI {
       return c;
     };
     if (g.cls) { const C = CLASSES[g.cls]; cols.append(column(`${C.icon} ${C.name}`, C.color, classNodes(g.cls), true)); }
-    for (const [br, list] of Object.entries(BRANCHES)) cols.append(column(`${EL_ICON[br]} ${EL_NAME[br]}`, ELEMENTS[br].color, list.map((n, i) => ({ ...n, prev: i ? list[i - 1].id : null }))));
+    for (const [br, list] of Object.entries(BRANCHES)) cols.append(column(`${EL_ICON[br]} ${EL_NAME[br]}${(AFFINITY[g.cls] || []).includes(br) ? ' ★' : ''}`, ELEMENTS[br].color, list.map((n, i) => ({ ...n, br, prev: i ? list[i - 1].id : null }))));
     wrap.append(cols);
     this.openModal('tree', [el('h2', '', shop ? '📖 Ysolde the Runesmith' : '📖 Skill tree'), wrap]);
     $('modal-root').querySelector('.card').classList.add('wide', 'treecard');
