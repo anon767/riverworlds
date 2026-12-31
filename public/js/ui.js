@@ -1166,7 +1166,7 @@ export class UI {
 
   showPalette(v) {
     $('palette').hidden = !v;
-    if (v && (this.level || 1) < 3 && !(this.game && this.game.admin)) this.toast('Building unlocks at level 3 — Elder Rowan will show you how.', true);
+    if (v && (this.level || 1) < 11 && !(this.game && this.game.admin)) this.toast('You build on your own plot, and claiming one unlocks at level 11 (after you choose a class).', true);
     $('hint').hidden = v;
     document.body.classList.toggle('building', v);
     if (!v) this.overUi = false;

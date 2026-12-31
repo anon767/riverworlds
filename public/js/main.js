@@ -102,7 +102,7 @@ async function boot() {
     $('auth-go').textContent = { guest: 'Start exploring', login: 'Log in', register: 'Create account' }[m];
     $('pass').autocomplete = m === 'register' ? 'new-password' : 'current-password';
     $('auth-note').textContent = {
-      guest: 'Guests can explore, chat and build in the wilderness.',
+      guest: 'Guests can explore, fight and chat. Make an account any time to keep your character.',
       login: 'Welcome back!',
       register: 'Accounts keep their name, can claim land and place waystones.',
     }[m];

@@ -289,7 +289,8 @@ export class Game {
       const unlocks = Object.entries(UNLOCKS).filter(([, l]) => l === L).map(([k]) => OBJ[k]?.name).filter(Boolean);
       if (claimsFor(L) > claimsFor(L - 1)) unlocks.push(`Land claim #${claimsFor(L)}`);
       if (L === PVP_LEVEL) unlocks.push('PvP in the wilds');
-      if (L === 10) unlocks.push('Class choice (coming soon)');
+      if (L === 10) unlocks.push('Choose a class: Bran (Knight), Ilsa (Ranger) or Moss (Mage)');
+      if (L === CLAIM_LEVEL) unlocks.push('Building, on your own plot');
       this.send(p, { t: 'levelup', level: L, unlocks: [...unlocks, '+1 stat point'], maxHp: p.maxHp });
       this.broadcastAll({ t: 'sys', m: `🎉 ${p.name} reached level ${L}!` });
       this.rosterDirty = true;
@@ -1196,7 +1197,7 @@ export class Game {
       if (!take(p.edits)) { err = 'Slow down a little!'; rejected.push([x, y]); continue; }
       if (Math.hypot(x + 0.5 - ptx, y + 0.5 - pty) > BUILD_RANGE + 1 && !p.user.admin) { err = 'Too far away — walk closer to build.'; rejected.push([x, y]); continue; }
       const def = layer === 'o' && v ? OBJ_BY_ID[v] : null;
-      if (p.prog.level < BUILD_LEVEL && !p.user.admin) { err = `Building unlocks at level ${BUILD_LEVEL}. Elder Rowan will show you how.`; rejected.push([x, y]); continue; }
+      if (p.prog.level < BUILD_LEVEL && !p.user.admin) { err = `You build on your own plot, and claiming one unlocks at level ${BUILD_LEVEL}, after you choose a class.`; rejected.push([x, y]); continue; }
       if (def?.hidden) { err = 'That can\u2019t be built.'; rejected.push([x, y]); continue; }
       if (def && unlockLevel(def) > p.prog.level && !p.user.admin) { err = `${def.name} unlocks at level ${unlockLevel(def)}.`; rejected.push([x, y]); continue; }
       const r = this.world.edit(p.user, x, y, layer, v, { text: msg.text, name: msg.name });

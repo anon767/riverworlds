@@ -98,12 +98,15 @@ export class Quests {
       if (p.prog.level >= next.level) return { npc, name, title: next.title, chapter: next.chapter, lines: next.intro, accept: next.id, reward: next.reward };
       return { npc, name, title: next.title, lines: [`Come back when you are level ${next.level}. There is more to the story.`] };
     }
+    // the story continues with someone else: say so before any side errand
+    const nextName = !q.main && next && next.giver !== npc ? QUEST_NPCS[next.giver]?.name : null;
+    const pointer = nextName ? [`${nextName} has been asking for you${p.prog.level < next.level ? `. Go and find them once you reach level ${next.level}` : ''}. That’s where your story goes next.`] : [];
     // offer side quests
     const side = SIDE.find((s) => s.giver === npc && p.prog.level >= s.level && (!s.cls || s.cls === p.prog.cls) && !q.side.some((x) => x.id === s.id) && (s.repeat || !q.done.includes(s.id)));
-    if (side && q.side.length < MAX_SIDE) return { npc, name, title: side.title, lines: side.intro, accept: side.id, reward: this.scaledReward(p, side), side: true };
+    if (side && q.side.length < MAX_SIDE) return { npc, name, title: side.title, lines: [...pointer, ...(pointer.length ? ['If you have time to spare, though:'] : []), ...side.intro], accept: side.id, reward: this.scaledReward(p, side), side: true };
     // otherwise small talk
     const active = q.main && ALL_QUESTS[q.main.id];
-    return { npc, name, title: name, lines: [active ? `Good luck with “${active.title}”.` : 'Lovely day for it, isn’t it?'] };
+    return { npc, name, title: name, lines: pointer.length ? pointer : [active ? `Good luck with “${active.title}”.` : 'Lovely day for it, isn’t it?'] };
   }
 
   accept(p, id, game) {

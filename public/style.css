@@ -203,8 +203,7 @@ body.touch .hint { display: none; }
 #vitals .bar.xp.gain i { filter: brightness(1.6); }
 #vitals .bar span { position: absolute; inset: 0; display: grid; place-items: center; font: 800 10px var(--ui); color: #fff; text-shadow: 0 1px 0 #000; }
 @keyframes pulse { to { filter: brightness(1.5); } }
-body.has-guest-cta #guest-cta { top: calc(max(12px, env(safe-area-inset-top)) + 122px); }
-#guest-cta { top: calc(max(12px, env(safe-area-inset-top)) + 122px) !important; }
+#guest-cta { top: calc(max(12px, env(safe-area-inset-top)) + 144px) !important; } /* 8 px under the vitals panel (hp, mana, xp) */
 #party { top: calc(max(12px, env(safe-area-inset-top)) + 158px); left: max(12px, env(safe-area-inset-left)); padding: 6px 8px; background: rgba(255,248,234,.92); border: 2px solid var(--outline); border-radius: 9px; font-size: 12px; font-weight: 800; min-width: 170px; }
 #party .pm { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
 #party .pm b { flex: 1; color: #2f8a3a; }
@@ -362,7 +361,7 @@ body.has-guest-cta #guest-cta { top: calc(max(12px, env(safe-area-inset-top)) + 
 #skillbar .skill.empty { background: rgba(255,248,234,.55); border-style: dashed; }
 #skillbar .skill.drop { transform: scale(1.12); box-shadow: 0 0 0 4px var(--gold); }
 #skillbar .skill[draggable=true] { cursor: grab; }
-#status { left: max(12px, env(safe-area-inset-left)); top: calc(max(12px, env(safe-area-inset-top)) + 128px); display: flex; gap: 4px; pointer-events: auto; }
+#status { left: max(12px, env(safe-area-inset-left)); top: calc(max(12px, env(safe-area-inset-top)) + 144px); display: flex; gap: 4px; pointer-events: auto; }
 #status .sti { position: relative; width: 34px; height: 34px; border: 3px solid var(--outline); border-radius: 9px; background: #fff8ea; display: grid; place-items: center; font-size: 16px; box-shadow: 0 3px 0 rgba(62,39,49,.5); }
 #status .sti b { position: absolute; right: -4px; bottom: -6px; font: 800 10px var(--ui); background: var(--outline); color: #fff; border-radius: 6px; padding: 0 3px; }
 #status .sti i { position: absolute; left: -4px; top: -7px; font: 800 9px var(--ui); font-style: normal; background: #2a8a36; color: #fff; border-radius: 6px; padding: 0 3px; }
@@ -386,7 +385,8 @@ body.has-guest-cta #guest-cta { top: calc(max(12px, env(safe-area-inset-top)) + 
 .tnode.locked { opacity: .5; }
 .tnode.drag { cursor: grab; }
 .tnode:not(:last-child)::after { content: ''; position: absolute; left: 50%; bottom: -9px; width: 3px; height: 9px; background: #d8c8a8; }
-@media (max-width: 700px) { #status { top: 150px; } }
+/* status icons go under the vitals panel, and under the guest's save button while it shows */
+body:has(#guest-cta:not([hidden])) #status { top: calc(max(12px, env(safe-area-inset-top)) + 182px); }
 .tcol h3 { text-shadow: 0 1px 0 #3e2731, 0 0 2px #3e2731; }
 
 /* ---- responsive HUD fixes ---- */

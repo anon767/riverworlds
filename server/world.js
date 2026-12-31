@@ -106,6 +106,8 @@ export class World {
     if (this.gen.townAt(x, y) || this.gen.townAt(x, y + 3) || this.gen.townAt(x + 2, y)) return 'The town is protected.';
     const cl = this.claims.get(key(cx, cy));
     if (cl && cl.owner !== user.id) return `This land belongs to ${cl.ownerName}.`;
+    // building happens on your own plot only (claim one from level 11)
+    if (!cl) return 'Build on your own plot: claim this land first (B → Claim plot).';
     return null;
   }
 

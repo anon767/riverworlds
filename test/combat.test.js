@@ -34,7 +34,16 @@ function harness() {
   const wild = (p, tx = 200, ty = -150) => { p.s = makeState(tx * TILE + 16, ty * TILE + 16); };
   // inside the first arena (the only places with PvP)
   const arena = (p, dx = 0, dy = 0) => { const A = g.world.gen.arenas[0]; p.s = makeState((A.x + dx) * TILE + 16, (A.y + dy) * TILE + 16); };
-  return { app, g, join, wild, arena };
+  // give a player the plot(s) they stand on (building only happens on your own land)
+  const own = (p, r = 1) => {
+    const cx0 = Math.floor(p.s.x / TILE / 16), cy0 = Math.floor(p.s.y / TILE / 16);
+    for (let cx = cx0 - r; cx <= cx0 + r; cx++) for (let cy = cy0 - r; cy <= cy0 + r; cy++) {
+      if (g.world.claims.get(`${cx},${cy}`)) continue;
+      app.store.st.insertClaim.run(cx, cy, p.id, Date.now());
+      g.world.claims.set(`${cx},${cy}`, { owner: p.id, ownerName: p.name });
+    }
+  };
+  return { app, g, join, wild, arena, own };
 }
 
 test('sword kills creeps, awards XP with combos, levels up and heals', () => {
@@ -119,13 +128,13 @@ test('safe zones: no damage in Riverhub', () => {
 });
 
 test('build pieces unlock with level; building XP is capped', () => {
-  const { app, g, join, wild } = harness();
+  const { app, g, join, wild, own } = harness();
   const p = join('Builder', { account: true });
-  p.prog.level = 4; p.prog.q.done.push('m1', 'm2', 'm3');
-  wild(p);
+  p.prog.level = 11; p.prog.q.done.push('m1', 'm2', 'm3');
+  wild(p); own(p);
   const tx = Math.floor(p.s.x / TILE), ty = Math.floor(p.s.y / TILE);
   g.onEdit(p, { t: 'edit', list: [[tx + 2, ty, 'o', OBJ.torii.id]] });
-  assert.ok(p.msgs.some((m) => m.t === 'toast' && /unlocks at level 10/.test(m.m)));
+  assert.ok(p.msgs.some((m) => m.t === 'toast' && /unlocks at level 18/.test(m.m)));
   p.msgs.length = 0;
   const list = [];
   for (let i = 0; i < 30; i++) list.push([tx - 10 + (i % 10), ty + 3 + Math.floor(i / 10), 'o', OBJ.sprout.id]);
@@ -280,7 +289,7 @@ test('tutorial: building locked below level 3; guests level freely; your own plo
   wild(p);
   const tx = Math.floor(p.s.x / TILE), ty = Math.floor(p.s.y / TILE);
   g.onEdit(p, { t: 'edit', list: [[tx + 2, ty, 'o', OBJ.sprout.id]] });
-  assert.ok(p.msgs.some((m) => m.t === 'toast' && /Building unlocks at level 3/.test(m.m)));
+  assert.ok(p.msgs.some((m) => m.t === 'toast' && /own plot/.test(m.m)), 'no building before you have a plot');
   // after the intro you keep levelling: no wall at level 3 any more
   p.prog.q.done.push('m1', 'm2');
   g.giveXp(p, xpForLevel(1) + xpForLevel(2) + xpForLevel(3) + 10, 'test');
@@ -656,6 +665,8 @@ test('reaching level 3 mid-intro: the intro is skipped and Old Fen is next (the 
   g.onMessage(conn, { t: 'talk', npc: 'rowan' });
   assert.equal(g.quests.nextMain(p).id, 'm4');
   assert.equal(g.quests.gateLevel(p), 0);
+  const d = p.msgs.find((m) => m.t === 'dialog');
+  assert.match(d.lines[0], /Old Fen has been asking for you/, 'Rowan points you on to Old Fen first');
   app.stop();
 });
 
@@ -1289,11 +1300,12 @@ test('death: wake in the nearest town, lose a tenth of your coins (not in the ar
 });
 
 test('built chests store items and coins for their owner only, and cannot be removed while full', () => {
-  const { app, g, join, wild } = harness();
+  const { app, g, join, wild, own } = harness();
   const p = join('Hoarder');
   const q = join('Snoop');
   wild(p); wild(q);
-  p.prog.level = 5; // chests unlock at level 2
+  p.prog.level = 13; // building on your own plot from 11
+  own(p);
   const tx = Math.floor(p.s.x / TILE), ty = Math.floor(p.s.y / TILE);
   g.onEdit(p, { t: 'edit', list: [[tx + 1, ty, 'o', OBJ.chest.id]] });
   const at = { x: tx + 1, y: ty };
@@ -1346,10 +1358,10 @@ test('built chests store items and coins for their owner only, and cannot be rem
 });
 
 test('chests built before storage existed belong to whoever placed them; village chests stay decoration', () => {
-  const { app, g, join, wild } = harness();
+  const { app, g, join, wild, own } = harness();
   const p = join('Oldtimer');
-  wild(p);
-  p.prog.level = 5; // the big chest unlocks at level 4
+  wild(p); own(p);
+  p.prog.level = 13; // the big chest unlocks at level 13
   const tx = Math.floor(p.s.x / TILE), ty = Math.floor(p.s.y / TILE);
   g.onEdit(p, { t: 'edit', list: [[tx + 1, ty, 'o', OBJ.chest2.id]] });
   app.store.st.deleteChest.run(tx + 1, ty); // as if it was built yesterday

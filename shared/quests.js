@@ -157,7 +157,7 @@ export const SIDE = [
   { id: 's_ilsa', giver: 'ilsa', level: 8, title: 'Night Patrol', intro: ['A ranger’s work is never done. Clear some night creatures for me.'], steps: [{ t: 'kill', night: true, n: 8, text: 'Defeat 8 creatures at night' }, { t: 'talk', npc: 'ilsa', text: 'Report to Ranger Ilsa' }], done: 'Good hunting.', reward: { xp: 300, coins: 120 }, repeat: true, scale: true },
   { id: 's_moss', giver: 'moss', level: 12, title: 'Weeding', intro: ['The man-eaters are spreading again.'], steps: [{ t: 'kill', kind: 'flower', n: 4, text: 'Defeat 4 man-eaters' }, { t: 'talk', npc: 'moss', text: 'Return to Moss' }], done: 'My meadows thank you.', reward: { xp: 450, coins: 160, item: { base: 'potion' } }, repeat: true, scale: true },
   { id: 's_bran', giver: 'bran', level: 16, title: 'Gold Fever', intro: ['Golden creatures make the guards nervous. Hunt one down.'], steps: [{ t: 'kill', elite: true, n: 1, text: 'Defeat a golden creature' }, { t: 'talk', npc: 'bran', text: 'Report to Watchman Bran' }], done: 'Nicely done.', reward: { xp: 700, coins: 260 }, repeat: true, scale: true },
-  { id: 's_rowan', giver: 'rowan', level: 3, title: 'Helping Hands', intro: ['Riverhub always needs builders. Make the valley a little nicer.'], steps: [{ t: 'build', n: 12, text: 'Place 12 objects anywhere' }, { t: 'talk', npc: 'rowan', text: 'Return to Elder Rowan' }], done: 'Lovely work.', reward: { xp: 150, coins: 60 }, repeat: true, scale: true },
+  { id: 's_rowan', giver: 'rowan', level: 12, title: 'Helping Hands', intro: ['A home is never finished. Make yours a little nicer: twelve more things, anything you like.'], steps: [{ t: 'build', n: 12, text: 'Place 12 objects on your land' }, { t: 'talk', npc: 'rowan', text: 'Return to Elder Rowan' }], done: 'Lovely work.', reward: { xp: 150, coins: 60 }, repeat: true, scale: true },
 ];
 
 // ---- World bosses woven into the story (inserted before each quest's final report)
@@ -235,4 +235,4 @@ SIDE.push(
 );
 
 export const ALL_QUESTS = Object.fromEntries([...MAIN, ...SIDE].map((q) => [q.id, q]));
-export const BUILD_LEVEL = 3; // building unlocks here
+export const BUILD_LEVEL = 11; // building happens on your own plot, which you can claim from level 11 (CLAIM_LEVEL)

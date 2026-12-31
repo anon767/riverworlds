@@ -1,6 +1,6 @@
 // Player progression: XP, levels, combos, daily bounties, login streaks and
 // exploration. State lives in users.prog (JSON) so new fields need no migration.
-import { BOUNTIES, MAX_LEVEL, xpForLevel, maxHpFor } from '../shared/catalog.js';
+import { BOUNTIES, MAX_LEVEL, CLAIM_LEVEL, xpForLevel, maxHpFor } from '../shared/catalog.js';
 
 const DAY = 86400000;
 export const today = () => Math.floor(Date.now() / DAY);
@@ -39,7 +39,8 @@ export class Progress {
     }
     if (p.bounties.day !== d) {
       const picks = [];
-      const pool = [...BOUNTIES];
+      // no building bounty before you can have a plot to build on
+      const pool = BOUNTIES.filter((b) => b.kind !== 'build' || p.level >= CLAIM_LEVEL);
       for (let i = 0; i < 3 && pool.length; i++) {
         const k = Math.floor(hash(d * 7 + i, player.id) * pool.length);
         const b = pool.splice(k, 1)[0];

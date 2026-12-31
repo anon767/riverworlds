@@ -29,6 +29,12 @@ function wildTile(world) {
   throw new Error('no grass found');
 }
 
+// building happens on your own plot: claim every chunk a test builds in around (x, y)
+function own(world, user, x, y) {
+  for (let cx = Math.floor((x - 2) / CHUNK); cx <= Math.floor((x + 6) / CHUNK); cx++)
+    for (let cy = Math.floor((y - 7) / CHUNK); cy <= Math.floor((y + 2) / CHUNK); cy++) if (!world.claims.get(`${cx},${cy}`)) world.claim(user, cx, cy, 99);
+}
+
 test('world generation is deterministic and Riverhub is walkable with the river to the south', () => {
   const a = new WorldGen(1337), b = new WorldGen(1337);
   const ca = a.generateChunk(3, -2), cb = b.generateChunk(3, -2);
@@ -82,18 +88,20 @@ test('auth: register, login, guest names, upgrade, sessions', () => {
   assert.equal(auth.resolve(r.token), null);
 });
 
-test('permissions: Riverhub protected, wilderness open, claims exclusive', () => {
+test('permissions: Riverhub protected, the wilderness is not for building, claims exclusive', () => {
   const { auth, world } = fresh();
   const guest = auth.guest('Guesty').user;
   const alice = auth.register('Alice', 'secret12').user;
   const bob = auth.register('Bob', 'secret12').user;
   assert.match(world.edit(guest, 3, 3, 'o', OBJ.stump.id).error, /protected/);
   const w = wildTile(world);
-  assert.ok(world.edit(guest, w.x, w.y, 'o', OBJ.stump.id).ok);
-  assert.equal(world.tile(w.x, w.y).o, OBJ.stump.id);
+  assert.match(world.edit(guest, w.x, w.y, 'o', OBJ.stump.id).error, /own plot/, 'no building on unclaimed land');
+  assert.match(world.edit(bob, w.x, w.y, 'o', OBJ.stump.id).error, /own plot/);
   const cx = Math.floor(w.x / CHUNK), cy = Math.floor(w.y / CHUNK);
   assert.match(world.claim(guest, cx, cy).error, /account/);
   assert.ok(world.claim(alice, cx, cy).ok);
+  assert.ok(world.edit(alice, w.x, w.y, 'o', OBJ.stump.id).ok);
+  assert.equal(world.tile(w.x, w.y).o, OBJ.stump.id);
   assert.match(world.claim(bob, cx, cy).error, /Alice/);
   assert.match(world.edit(bob, w.x, w.y, 'o', 0).error, /Alice/);
   assert.match(world.edit(guest, w.x + 1, w.y, 'g', T.sand).error, /Alice/);
@@ -103,7 +111,7 @@ test('permissions: Riverhub protected, wilderness open, claims exclusive', () =>
   assert.match(world.claim(alice, cx + 20, cy).error, /4 plots/);
   assert.match(world.unclaim(bob, cx, cy).error, /Not your/);
   assert.ok(world.unclaim(alice, cx, cy).ok);
-  assert.ok(world.edit(bob, w.x, w.y, 'o', 0).ok, 'unclaimed land is open again');
+  assert.match(world.edit(bob, w.x, w.y, 'o', 0).error, /own plot/, 'unclaimed land is nobody\u2019s to change');
 });
 
 test('edit validation: bad ids, water rules, signs and waystones', () => {
@@ -111,6 +119,7 @@ test('edit validation: bad ids, water rules, signs and waystones', () => {
   const u = auth.register('Builder', 'secret12').user;
   const g = auth.guest('Guest Person').user;
   const w = wildTile(world);
+  own(world, u, w.x, w.y);
   assert.ok(world.edit(u, w.x, w.y, 'o', 99999).error);
   assert.ok(world.edit(u, w.x, w.y, 'g', 77).error);
   assert.ok(world.edit(u, w.x, w.y, 'x', 1).error);
@@ -129,7 +138,7 @@ test('edit validation: bad ids, water rules, signs and waystones', () => {
   assert.ok(world.edit(u, w.x + 2, w.y, 'o', OBJ.sign.id, { text: 'Hello‮  world\u0000' }).ok);
   const c = world.tile(w.x + 2, w.y).c;
   assert.deepEqual(c.signs.find((s) => s[0] === w.x + 2), [w.x + 2, w.y, 'Hello world']);
-  assert.match(world.edit(g, w.x + 3, w.y, 'o', OBJ.waystone.id, { name: 'Mine' }).error, /account/);
+  assert.match(world.edit(g, w.x + 3, w.y, 'o', OBJ.waystone.id, { name: 'Mine' }).error, /account|Builder/);
   assert.ok(world.edit(u, w.x + 3, w.y, 'o', OBJ.waystone.id, { name: 'Mill' }).ok);
   assert.ok(world.waystones().some((x) => x.name === 'Mill' && x.owner === 'Builder'));
   world.edit(u, w.x + 3, w.y, 'o', 0);
@@ -141,10 +150,14 @@ test('edits persist across restarts; rollback reverts a griefer', () => {
   for (const f of [file, `${file}-wal`, `${file}-shm`]) fs.rmSync(f, { force: true });
   let s = fresh(file);
   const u = s.auth.register('Keeper', 'secret12').user;
-  const griefer = s.auth.guest('Griefer').user;
+  const griefer = s.auth.register('Griefer', 'secret12').user;
   const w = wildTile(s.world);
+  own(s.world, u, w.x, w.y);
   s.world.edit(u, w.x, w.y, 'o', OBJ.torch.id);
   s.world.edit(u, w.x + 1, w.y, 'g', T.cobble);
+  // the keeper gives the plot up; a griefer claims it and wrecks it
+  for (const [k] of [...s.world.claims.entries()]) { const [cx, cy] = k.split(',').map(Number); s.world.unclaim(u, cx, cy); }
+  own(s.world, griefer, w.x, w.y);
   s.world.edit(griefer, w.x, w.y, 'o', 0);
   s.world.edit(griefer, w.x + 1, w.y, 'g', T.deep);
   s.store.db.close();
@@ -164,6 +177,7 @@ test('multi-tile stamps: footprint blocks, canopy does not, any tile erases the 
   const u = auth.register('Mason', 'secret12').user;
   const w = wildTile(world);
   const house = OBJ.cottage;
+  own(world, u, w.x, w.y);
   assert.ok(world.edit(u, w.x, w.y, 'o', house.id).ok);
   for (const [dx, du] of house.foot) assert.equal(world.solid(w.x + dx, w.y - du), true, `footprint ${dx},${du}`);
   assert.equal(world.solid(w.x + 1, w.y - 4), false, 'roof is walk-behind, not solid');

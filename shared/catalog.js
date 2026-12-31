@@ -250,13 +250,14 @@ export const CLAIM_LEVEL = 11; // your own plot comes after you choose a class (
 export const claimsFor = (L) => (L < CLAIM_LEVEL ? 0 : Math.min(4, 1 + Math.floor((L - CLAIM_LEVEL) / 5)));
 export const creepLevelAt = (x, y) => 1 + Math.floor(Math.hypot(x, y) / 45); // x, y in tiles
 
-// Build pieces unlock as you level up (everything else is available from level 1).
+// Build pieces unlock as you level up. Building starts on your own plot at level 11 (CLAIM_LEVEL);
+// everything not listed here is available from then on.
 export const UNLOCKS = {
-  torch: 2, barrels: 2, chest: 2,
-  cottage: 3, campfire: 3, corn: 3,
-  stonehouse: 4, chest2: 4, great_oak: 4,
-  picket: 5, menhir: 5, ivy_pillar: 6, pillar: 6,
-  lion: 8, birdbath: 7, torii: 10,
+  torch: 11, barrels: 11, chest: 11, campfire: 11,
+  cottage: 12, corn: 12,
+  stonehouse: 13, chest2: 13, great_oak: 13,
+  picket: 14, menhir: 14, ivy_pillar: 15, pillar: 15,
+  birdbath: 16, lion: 17, torii: 18,
 };
 export const unlockLevel = (def) => UNLOCKS[def.key] || 1;
 

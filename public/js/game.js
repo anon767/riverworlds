@@ -92,9 +92,9 @@ export class Game {
 
   canEdit(tx, ty) {
     if (this.admin) return true;
-    if ((this.st?.level || 1) < 3) return false;
+    if ((this.st?.level || 1) < 11) return false;
     const c = this.claimAt(Math.floor(tx / CHUNK), Math.floor(ty / CHUNK));
-    return !c || c === this.myName;
+    return c === this.myName; // only on your own plot
   }
 
   // ---- network ----------------------------------------------------------------

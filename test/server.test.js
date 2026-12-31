@@ -90,7 +90,7 @@ test('edits broadcast to everyone nearby; rejected edits are corrected for the s
   const wa = await connect(a.token), wb = await connect(b.token);
   await waitFor(wa, (m) => m.t === 'welcome');
   await waitFor(wb, (m) => m.t === 'welcome');
-  for (const q of app.game.players.values()) { q.prog.level = 3; q.prog.q.done.push('m1', 'm2', 'm3'); }
+  for (const q of app.game.players.values()) { q.prog.level = 11; q.prog.q.done.push('m1', 'm2', 'm3'); }
   // Riverhub is protected for guests
   wa.send(JSON.stringify({ t: 'edit', list: [[1, 1, 'o', 1]] }));
   const fix = await waitFor(wa, (m) => m.t === 'tiles');
@@ -106,6 +106,10 @@ test('edits broadcast to everyone nearby; rejected edits are corrected for the s
   const pp = [...app.game.players.values()].find((p) => p.name === 'Painter');
   const pw = [...app.game.players.values()].find((p) => p.name === 'Watcher');
   pp.s.x = pw.s.x = tx * TILE + TILE / 2; pp.s.y = pw.s.y = ty * TILE + TILE / 2;
+  // building happens on your own plot: give the painter this one
+  const cx = Math.floor(tx / 16), cy = Math.floor(ty / 16);
+  app.store.st.insertClaim.run(cx, cy, pp.id, Date.now());
+  app.world.claims.set(`${cx},${cy}`, { owner: pp.id, ownerName: 'Painter' });
   app.game.updateSubscriptions(pp, true);
   app.game.updateSubscriptions(pw, true);
   await sleep(100);
