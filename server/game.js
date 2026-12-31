@@ -969,6 +969,7 @@ export class Game {
         if (p.hp < p.maxHp || p.st) { p.hp = p.maxHp; p.st = null; this.sendStatus?.(p); this.stats(p); lines.push('You touch the water. Every ache washes out of you.'); }
         return this.send(p, { t: 'dialog', npc: 'shrine', name: 'The Shrine of Waking', title: 'Vael’s pool', portrait: 'vael', lines });
       }
+      case 'chest': case 'chestPut': case 'chestTake': case 'chestCoins': return this.onChest(p, msg);
       case 'well': {
         const w = this.wells.find(([x, y]) => Math.hypot(p.s.x - (x + 1) * TILE, p.s.y - (y + 0.5) * TILE) <= 3 * TILE);
         if (!w) return this.send(p, { t: 'toast', m: 'Walk closer to the well.', bad: true });
@@ -1282,6 +1283,39 @@ export class Game {
     p.inputs.length = 0;
     this.updateSubscriptions(p, true);
     this.send(p, { t: 'teleport', x: pos.x, y: pos.y, note });
+  }
+
+  // ---- storage chests (built chests; only their owner can open them) ---------------------
+  onChest(p, msg) {
+    const x = msg.x, y = msg.y;
+    if (!Number.isInteger(x) || !Number.isInteger(y) || p.dead) return;
+    if (Math.hypot(p.s.x - (x + 0.5) * TILE, p.s.y - (y + 0.5) * TILE) > 2.5 * TILE) return this.send(p, { t: 'toast', m: 'Walk closer to the chest.', bad: true });
+    const ch = this.world.chest(x, y);
+    if (!ch) return this.send(p, { t: 'toast', m: 'This old chest is rusted shut. Build your own to store things.', bad: true });
+    if (ch.owner !== p.id) return this.send(p, { t: 'toast', m: 'This chest is locked: it belongs to someone else.', bad: true });
+    const bad = (m) => this.send(p, { t: 'toast', m, bad: true });
+    if (msg.t === 'chestPut') {
+      const i = p.inv.bag.findIndex((it) => it.uid === msg.uid);
+      if (i < 0) return;
+      const it = p.inv.bag[i];
+      const stack = BASES[it.base].stack && ch.items.find((c) => c.base === it.base);
+      if (!stack && ch.items.length >= ch.slots) return bad('The chest is full.');
+      p.inv.bag.splice(i, 1);
+      if (stack) stack.qty = (stack.qty || 1) + (it.qty || 1); else ch.items.push(it);
+    } else if (msg.t === 'chestTake') {
+      const i = ch.items.findIndex((it) => it.uid === msg.uid);
+      if (i < 0) return;
+      if (!addItem(p.inv, ch.items[i])) return bad('Your bag is full.');
+      ch.items.splice(i, 1);
+    } else if (msg.t === 'chestCoins') {
+      if (msg.dir === 'in') { ch.coins += p.inv.coins; p.inv.coins = 0; } else { p.inv.coins += ch.coins; ch.coins = 0; }
+    }
+    if (msg.t !== 'chest') {
+      // bag and chest are saved in one transaction, so nothing can be lost or doubled
+      this.world.tx(() => { this.world.saveChest(ch); this.s.setInv.run(JSON.stringify(p.inv), p.id); });
+      this.sendInv(p);
+    }
+    this.send(p, { t: 'chest', x, y, name: ch.name, slots: ch.slots, items: ch.items, coins: ch.coins });
   }
 
   onChat(p, raw) {

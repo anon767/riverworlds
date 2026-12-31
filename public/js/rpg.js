@@ -206,6 +206,7 @@ export class RPG {
     $('char-btn').classList.toggle('has-points', m.points > 0);
     if (this.ui.modal === 'char') this.openChar();
     if (this.ui.modal === 'shop' && this.shop) this.openShop(this.shop);
+    if (this.ui.modal === 'chest' && this.chest) this.openChest(this.chest);
   }
 
   // ---- character sheet ---------------------------------------------------------
@@ -320,6 +321,43 @@ export class RPG {
     const p = this.inv?.bag.find((i) => i.base === 'potion');
     if (p) this.send({ t: 'use', uid: p.uid });
     else this.ui.toast('No potions. Merchants sell them!', true);
+  }
+
+  // ---- storage chest: your bag on one tab, the chest on the other ---------------------
+  openChest(m) {
+    this.chest = m;
+    const at = { x: m.x, y: m.y };
+    const tabs = el('div', 'tabs shoptabs');
+    const chestB = el('button', '', `In the chest (${m.items.length}/${m.slots})`), bagB = el('button', '', `Your bag (${this.inv?.bag.length ?? 0}/30)`);
+    tabs.append(chestB, bagB);
+    const list = el('div', 'shoplist');
+    const coinRow = el('div', 'srow chestcoins');
+    coinRow.append(el('span', '', `🪙 Stored: ${m.coins} · carrying: ${this.inv?.coins ?? 0}`));
+    const coinIn = el('button', '', 'Store coins'), coinOut = el('button', '', 'Take coins');
+    coinIn.disabled = !(this.inv?.coins > 0); coinOut.disabled = !(m.coins > 0);
+    coinIn.onclick = () => this.send({ t: 'chestCoins', ...at, dir: 'in' });
+    coinOut.onclick = () => this.send({ t: 'chestCoins', ...at, dir: 'out' });
+    coinRow.append(coinIn, coinOut);
+    const show = (tab) => {
+      this.chestTab = tab;
+      list.textContent = '';
+      chestB.classList.toggle('on', tab === 'chest'); bagB.classList.toggle('on', tab === 'bag');
+      const items = tab === 'chest' ? m.items : this.inv?.bag || [];
+      if (!items.length) list.append(el('p', 'sub', tab === 'chest' ? 'The chest is empty. Store things from your bag.' : 'Your bag is empty.'));
+      for (const it of items) {
+        const row = el('div', 'srow');
+        row.append(itemCard(it, { level: this.level, cls: this.inv?.cls }));
+        const b = el('button', tab === 'chest' ? 'primary' : '', tab === 'chest' ? 'Take' : 'Store');
+        if (tab === 'bag' && m.items.length >= m.slots && !m.items.some((c) => c.base === it.base && it.qty)) b.disabled = true;
+        b.onclick = () => this.send(tab === 'chest' ? { t: 'chestTake', ...at, uid: it.uid } : { t: 'chestPut', ...at, uid: it.uid });
+        row.append(b);
+        list.append(row);
+      }
+    };
+    chestB.onclick = () => show('chest');
+    bagB.onclick = () => show('bag');
+    this.ui.openModal('chest', [el('h2', '', `📦 ${m.name}`), el('p', 'sub', 'Only you can open your chests. Coins stored here are safe when you fall.'), coinRow, tabs, list]);
+    show(this.chestTab || 'bag');
   }
 
   // ---- shop ------------------------------------------------------------------------

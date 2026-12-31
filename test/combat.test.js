@@ -1267,3 +1267,80 @@ test('death: wake in the nearest town, lose a tenth of your coins (not in the ar
   assert.ok(bm && bm.name === A.name && bm.list[0][0] === 'Champion' && bm.me.wins === 1);
   assert.equal(g.world.objectAt?.(A.board[0], A.board[1]) ?? g.world.gen.objectAt(A.board[0], A.board[1]), OBJ.arenaboard.id, 'the board stands by the gate');
 });
+
+test('built chests store items and coins for their owner only, and cannot be removed while full', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Hoarder');
+  const q = join('Snoop');
+  wild(p); wild(q);
+  p.prog.level = 5; // chests unlock at level 2
+  const tx = Math.floor(p.s.x / TILE), ty = Math.floor(p.s.y / TILE);
+  g.onEdit(p, { t: 'edit', list: [[tx + 1, ty, 'o', OBJ.chest.id]] });
+  const at = { x: tx + 1, y: ty };
+  const last = (pl) => pl.msgs.filter((m) => m.t === 'chest').at(-1);
+  g.onChest(p, { t: 'chest', ...at });
+  assert.equal(last(p).slots, 12);
+  assert.deepEqual(last(p).items, []);
+  // store an item and coins
+  const sword = makeItem('bronze_sword');
+  p.inv.bag.push(sword);
+  p.inv.coins = 250;
+  g.onChest(p, { t: 'chestPut', ...at, uid: sword.uid });
+  g.onChest(p, { t: 'chestCoins', ...at, dir: 'in' });
+  assert.ok(!p.inv.bag.some((it) => it.uid === sword.uid));
+  assert.equal(p.inv.coins, 0);
+  assert.equal(last(p).coins, 250);
+  assert.equal(last(p).items[0].uid, sword.uid);
+  // saved: a fresh read from the database has it, and the bag was saved in the same step
+  assert.equal(g.world.chest(at.x, at.y).items[0].uid, sword.uid);
+  assert.equal(JSON.parse(app.store.st.userById.get(p.id).inv).coins, 0);
+  // someone else can't open it, and nobody can remove it while it holds things
+  q.s = makeState(p.s.x, p.s.y);
+  g.onChest(q, { t: 'chestTake', ...at, uid: sword.uid });
+  assert.ok(q.msgs.some((m) => m.t === 'toast' && /belongs to someone else/.test(m.m)));
+  assert.ok(!q.inv.bag.some((it) => it.uid === sword.uid));
+  g.onEdit(p, { t: 'edit', list: [[at.x, at.y, 'o', 0]] });
+  assert.ok(g.world.chest(at.x, at.y), 'chest still there');
+  g.onEdit(p, { t: 'edit', list: [[at.x, at.y, 'o', OBJ.barrel.id]] });
+  assert.ok(g.world.chest(at.x, at.y), 'cannot be built over');
+  // too far away
+  const far = makeState(p.s.x + 10 * TILE, p.s.y);
+  const keep = p.s; p.s = far;
+  g.onChest(p, { t: 'chestTake', ...at, uid: sword.uid });
+  assert.ok(p.msgs.at(-1).m.includes('Walk closer'));
+  p.s = keep;
+  // take everything back, then it can be removed
+  g.onChest(p, { t: 'chestTake', ...at, uid: sword.uid });
+  g.onChest(p, { t: 'chestCoins', ...at, dir: 'out' });
+  assert.ok(p.inv.bag.some((it) => it.uid === sword.uid));
+  assert.equal(p.inv.coins, 250);
+  g.onEdit(p, { t: 'edit', list: [[at.x, at.y, 'o', 0]] });
+  assert.equal(g.world.chest(at.x, at.y), null);
+  assert.equal(app.store.st.chestAt.get(at.x, at.y), undefined);
+  // a full chest refuses more
+  g.onEdit(p, { t: 'edit', list: [[at.x, at.y, 'o', OBJ.chest.id]] });
+  for (let i = 0; i < 13; i++) { const it = makeItem('bronze_sword'); p.inv.bag.push(it); g.onChest(p, { t: 'chestPut', ...at, uid: it.uid }); }
+  assert.equal(g.world.chest(at.x, at.y).items.length, 12);
+  assert.ok(p.msgs.some((m) => m.t === 'toast' && /chest is full/.test(m.m)));
+  app.stop();
+});
+
+test('chests built before storage existed belong to whoever placed them; village chests stay decoration', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Oldtimer');
+  wild(p);
+  p.prog.level = 5; // the big chest unlocks at level 4
+  const tx = Math.floor(p.s.x / TILE), ty = Math.floor(p.s.y / TILE);
+  g.onEdit(p, { t: 'edit', list: [[tx + 1, ty, 'o', OBJ.chest2.id]] });
+  app.store.st.deleteChest.run(tx + 1, ty); // as if it was built yesterday
+  const ch = g.world.chest(tx + 1, ty);
+  assert.equal(ch.owner, p.id);
+  assert.equal(ch.slots, 24);
+  // no record of anyone building it: decoration
+  app.store.st.deleteChest.run(tx + 1, ty);
+  app.store.db.exec('DELETE FROM edits');
+  assert.equal(g.world.chest(tx + 1, ty), null);
+  g.onChest(p, { t: 'chest', x: tx + 1, y: ty });
+  assert.ok(p.msgs.at(-1).m.includes('rusted shut'));
+  app.stop();
+});

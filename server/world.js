@@ -1,4 +1,4 @@
-import { CHUNK, TILE, WORLD_LIMIT, TERRAIN, OBJ_BY_ID, OBJ, T, terrainWalkable, occupiedOffsets, isWaterTerrain } from '../shared/catalog.js';
+import { CHUNK, TILE, WORLD_LIMIT, TERRAIN, OBJ_BY_ID, OBJ, T, terrainWalkable, occupiedOffsets, isWaterTerrain, CHEST_SLOTS } from '../shared/catalog.js';
 import { scrub } from './filter.js';
 import { arenaAt, ARENA_HALF } from '../shared/arenas.js';
 import { computeMasks, decodeAnchor, affectedChunks } from '../shared/stamps.js';
@@ -152,6 +152,7 @@ export class World {
       if (deny) return { error: deny };
     }
     const def = OBJ_BY_ID[at.o];
+    if (this.chestBusy(ax, ay, at.o)) return { error: 'Empty the chest first.' };
     this.tx(() => {
       this.s.upsertTile.run(ax, ay, at.c.cx, at.c.cy, at.g, 0);
       this.s.logEdit.run(Date.now(), user.id, ax, ay, 'o', at.o, 0);
@@ -193,6 +194,7 @@ export class World {
       extra.text = text;
     }
     const old = at.o;
+    if (old && old !== value && this.chestBusy(x, y, old)) return { error: 'Empty the chest first.' };
     this.tx(() => {
       this.s.upsertTile.run(x, y, at.c.cx, at.c.cy, at.g, value);
       this.s.logEdit.run(Date.now(), user.id, x, y, 'o', old, value);
@@ -202,6 +204,7 @@ export class World {
         at.c.signs = at.c.signs.filter((s) => s[0] !== x || s[1] !== y);
         at.c.signs.push([x, y, extra.text]);
       }
+      if (CHEST_SLOTS[def.key]) this.s.insertChest.run(x, y, user.id);
       if (def.waystone) {
         this.s.upsertWaystone.run(x, y, extra.name, user.id);
         at.c.ways = at.c.ways.filter((s) => s[0] !== x || s[1] !== y);
@@ -217,6 +220,32 @@ export class World {
     const def = OBJ_BY_ID[o];
     if (def?.sign) { this.s.deleteSign.run(x, y); c.signs = c.signs.filter((s) => s[0] !== x || s[1] !== y); }
     if (def?.waystone) { this.s.deleteWaystone.run(x, y); c.ways = c.ways.filter((s) => s[0] !== x || s[1] !== y); }
+    if (CHEST_SLOTS[def?.key]) this.s.deleteChest.run(x, y);
+  }
+
+  // ---- chests ------------------------------------------------------------
+  // the storage behind a built chest at (x, y), or null for decoration (village chests);
+  // chests built before storage existed belong to whoever placed them (from the edit log)
+  chest(x, y) {
+    const id = this.tile(x, y).o;
+    const def = OBJ_BY_ID[id];
+    if (!def || !CHEST_SLOTS[def.key]) return null;
+    let row = this.s.chestAt.get(x, y);
+    if (!row) {
+      const placer = this.s.placerOf.get(x, y, id);
+      if (!placer) return null;
+      this.s.insertChest.run(x, y, placer.user_id);
+      row = this.s.chestAt.get(x, y);
+    }
+    let items = [];
+    try { items = JSON.parse(row.items); } catch {}
+    return { x, y, owner: row.owner, items, coins: row.coins, slots: CHEST_SLOTS[def.key], name: def.name };
+  }
+  saveChest(ch) { this.s.saveChest.run(JSON.stringify(ch.items), ch.coins, ch.x, ch.y); }
+  chestBusy(x, y, id) {
+    if (!CHEST_SLOTS[OBJ_BY_ID[id]?.key]) return false;
+    const row = this.s.chestAt.get(x, y);
+    return !!row && (row.coins > 0 || row.items !== '[]');
   }
 
   // ---- claims ------------------------------------------------------------

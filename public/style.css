@@ -288,6 +288,7 @@ body.has-guest-cta #guest-cta { top: calc(max(12px, env(safe-area-inset-top)) + 
 .srow { display: flex; gap: 8px; align-items: center; } .srow .icard { flex: 1; }
 .shopcoins { font: 700 18px var(--pixel); color: #b07d10; }
 .shoptabs { margin: 4px 0; }
+.chestcoins { margin: 6px 0; flex-wrap: wrap; } .chestcoins span { flex: 1; min-width: 160px; font-weight: 700; }
 
 /* ---- quests ---- */
 #quest { top: calc(max(12px, env(safe-area-inset-top)) + 196px); right: max(12px, env(safe-area-inset-right)); width: 230px; padding: 8px 10px; background: rgba(255,248,234,.95); border: 3px solid var(--outline); border-radius: 10px; box-shadow: 0 4px 0 rgba(62,39,49,.5); font-size: 12px; pointer-events: auto; cursor: pointer; }

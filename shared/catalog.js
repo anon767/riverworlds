@@ -41,6 +41,8 @@ const LANDMARKS = [
 export const OBJECTS = [...OBJECT_DATA, ...LANDMARKS].map((o, i) => ({ ...o, id: i + 1, solid: o.foot.length > 0 }));
 export const OBJ = Object.fromEntries(OBJECTS.map((o) => [o.key, o]));
 export const OBJ_BY_ID = [null, ...OBJECTS];
+// chests you build are storage: slots per chest kind (village chests are only decoration)
+export const CHEST_SLOTS = { chest: 12, chest2: 24 };
 export const MAX_STAMP_W = Math.max(...OBJECTS.map((o) => o.w));
 export const MAX_STAMP_H = Math.max(...OBJECTS.map((o) => o.h));
 

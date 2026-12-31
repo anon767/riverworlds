@@ -63,6 +63,7 @@ export function openDb(file) {
   if (!cols.includes('prog')) db.exec('ALTER TABLE users ADD COLUMN prog TEXT');
   if (!cols.includes('ref')) db.exec('ALTER TABLE users ADD COLUMN ref INTEGER');
   if (!cols.includes('inv')) db.exec('ALTER TABLE users ADD COLUMN inv TEXT');
+  db.exec('CREATE TABLE IF NOT EXISTS chests (x INTEGER NOT NULL, y INTEGER NOT NULL, owner INTEGER NOT NULL, items TEXT NOT NULL DEFAULT \'[]\', coins INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (x, y))');
   db.exec('CREATE TABLE IF NOT EXISTS explored (user_id INTEGER NOT NULL, cx INTEGER NOT NULL, cy INTEGER NOT NULL, PRIMARY KEY (user_id, cx, cy))');
   const q = (sql) => db.prepare(sql);
   const st = {
@@ -91,6 +92,11 @@ export function openDb(file) {
     waystonesInRect: q('SELECT x, y, name FROM waystones WHERE x >= ? AND x < ? AND y >= ? AND y < ?'),
     upsertWaystone: q('INSERT INTO waystones (x, y, name, owner) VALUES (?, ?, ?, ?) ON CONFLICT(x, y) DO UPDATE SET name = excluded.name, owner = excluded.owner'),
     deleteWaystone: q('DELETE FROM waystones WHERE x = ? AND y = ?'),
+    chestAt: q('SELECT * FROM chests WHERE x = ? AND y = ?'),
+    insertChest: q('INSERT OR IGNORE INTO chests (x, y, owner) VALUES (?, ?, ?)'),
+    saveChest: q('UPDATE chests SET items = ?, coins = ? WHERE x = ? AND y = ?'),
+    deleteChest: q('DELETE FROM chests WHERE x = ? AND y = ?'),
+    placerOf: q("SELECT user_id FROM edits WHERE x = ? AND y = ? AND layer = 'o' AND after = ? ORDER BY id DESC LIMIT 1"),
     countWaystones: q('SELECT COUNT(*) AS n FROM waystones WHERE owner = ?'),
     claim: q('SELECT * FROM claims WHERE cx = ? AND cy = ?'),
     claimsOf: q('SELECT cx, cy FROM claims WHERE owner = ?'),

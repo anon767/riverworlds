@@ -283,7 +283,7 @@ export class UI {
         rules.append(row);
       }
       out.push(el('p', 'sub', lead ? 'You lead the party: set the rules.' : 'Only the leader can change the rules.'), rules);
-      out.push(el('p', 'tip', 'Sharing only counts for members within 30 tiles. Party members can never hurt each other. Players only fight each other inside the arenas (level 5+; see ☠️ for where they are). Oud claimed land, other players (level 5+) can.'));
+      out.push(el('p', 'tip', 'Sharing only counts for members within 30 tiles. Party members can never hurt each other. Players only fight each other inside the arenas (level 5+; see ☠️ for where they are).'));
     }
     // invite players online
     const others = [...(this.roster?.values() || [])].filter((r) => r.id !== g.myId && !st.list.some((m) => m[0] === r.id));
@@ -1334,7 +1334,7 @@ export class UI {
     help.innerHTML = (g.input?.touch
       ? '<b>Left side</b> move (joystick) · <b>tap</b> an enemy to walk up and fight with your standard attack (pick it in the skill tree 📖) · <b>tap</b> the ground to walk · <b>double-tap</b> to attack · <b>hold</b> to keep attacking · <b>Talk</b> button near NPCs and wells · hotbar buttons cast skills and drink potions · 📔 journal · ☠️ bosses &amp; arenas<br>'
       : '<b>WASD</b> walk · <b>Shift</b> run · <b>Click/F</b> standard attack (pick it in the skill tree) · <b>1–8</b> hotbar · <b>Alt+1–8</b> emotes · <b>E</b> talk/use · <b>C</b> character · <b>T</b> skill tree · <b>J</b> journal · <b>K</b> bosses &amp; arenas · <b>P</b> party · <b>R</b> health potion · <b>Q</b> mana potion · <b>B</b> build · <b>Enter</b> chat · <b>M</b> music · <b>wheel</b> zoom<br>')
-      + 'Commands: <code>/claim</code> <code>/unclaim</code> <code>/invite name</code> <code>/p message</code> <code>/who</code> <code>/top</code> <code>/spawn</code>';
+      + 'Commands: <code>/claim</code> <code>/unclaim</code> <code>/invite name</code> <code>/p message</code> <code>/who</code> <code>/top</code> <code>/spawn</code><br>📦 Build a chest (<b>B</b>) to store items and coins: only you can open it, and stored coins are safe when you fall.';
     const jb = el('button', 'primary', '📔 Journal: the story so far');
     jb.onclick = () => this.openJournal();
     const social = el('nav', 'social');
