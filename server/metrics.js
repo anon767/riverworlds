@@ -21,7 +21,7 @@ const startedAt = Date.now();
 
 // a "?ref=" value is either a marketing campaign (itch, reddit-webgames, hn, ...) or a player's
 // invite link (their name); names are grouped so label cardinality stays bounded
-const CAMPAIGN = /^(itch|reddit|hn|discord|github|twitter|x|youtube|tiktok|bluesky|mastodon|lobsters|newsletter)(-[a-z0-9]{1,24})?$/;
+const CAMPAIGN = /^(itch|reddit|hn|discord|github|twitter|x|youtube|tiktok|bluesky|mastodon|lobsters|newsletter|newgrounds|gamejolt|indiedb|crazygames|poki|producthunt|opengameart|devto|instagram|facebook|threads|forum)(-[a-z0-9]{1,24})?$/;
 export function campaign(ref) {
   if (typeof ref !== 'string' || !ref) return 'none';
   const r = ref.trim().toLowerCase();
