@@ -308,12 +308,31 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     if (!p.isMe || p.bubble) {
-      const label = (p.cls ? `${CLASSES[p.cls].icon} ` : '') + (p.level ? `Lv ${p.level} ` : '') + p.name + (p.title ? ` the ${p.title}` : '') + (p.guest ? ' ·' : '');
+      const label = (p.cls ? `${CLASSES[p.cls].icon} ` : '') + p.name + (p.title ? ` the ${p.title}` : '') + (p.guest ? ' ·' : '');
+      // other players get a small level badge to the left of their name
+      const badge = !p.isMe && p.level ? String(p.level) : '';
+      const lw = ctx.measureText(label).width;
+      ctx.save();
+      ctx.font = `800 ${Math.round(fs * 0.78)}px Nunito, system-ui, sans-serif`;
+      const bw = badge ? Math.max(fs * 1.25, ctx.measureText(badge).width + fs * 0.6) : 0, bh = Math.round(fs * 1.05);
+      ctx.restore();
+      const gap = badge ? 4 : 0, lx = s.x + (bw + gap) / 2; // centre badge + name together over the head
+      if (badge) {
+        const bx = lx - lw / 2 - gap - bw, by = s.y - 2 - bh + Math.round(fs * 0.08);
+        ctx.fillStyle = 'rgba(30,20,40,0.82)';
+        ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, bh / 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,215,107,0.85)'; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.save();
+        ctx.font = `800 ${Math.round(fs * 0.78)}px Nunito, system-ui, sans-serif`;
+        ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffd76b';
+        ctx.fillText(badge, bx + bw / 2, by + bh / 2 + 0.5);
+        ctx.restore();
+      }
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(30,20,40,0.75)';
-      ctx.strokeText(label, s.x, s.y - 2);
+      ctx.strokeText(label, lx, s.y - 2);
       ctx.fillStyle = p.party ? '#8cff8a' : p.admin ? '#ffd76b' : p.guest ? '#dfe8f0' : '#ffffff';
-      ctx.fillText(label, s.x, s.y - 2);
+      ctx.fillText(label, lx, s.y - 2);
       if (!p.isMe && p.hp != null && p.hp < 100) {
         ctx.fillStyle = 'rgba(30,20,40,0.8)'; ctx.fillRect(s.x - 21, s.y + 1, 42, 6);
         ctx.fillStyle = p.hp > 50 ? '#5fe06a' : p.hp > 25 ? '#ffd23f' : '#ff5d5d'; ctx.fillRect(s.x - 20, s.y + 2, 40 * p.hp / 100, 4);
