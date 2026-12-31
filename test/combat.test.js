@@ -1344,3 +1344,22 @@ test('chests built before storage existed belong to whoever placed them; village
   assert.ok(p.msgs.at(-1).m.includes('rusted shut'));
   app.stop();
 });
+
+test('townsfolk stroll around their town and never walk into walls or water', () => {
+  const { app, g } = harness();
+  const folk = g.npcList().filter((n) => n.kind === 'folk');
+  assert.equal(folk.length, 2);
+  assert.ok(folk.every((n) => n.lines.length >= 3 && n.look));
+  const start = g.folk.positions().map(([, x, y]) => [x, y]);
+  let moved = 0;
+  for (let i = 0; i < 30 * 120; i++) {
+    g.folk.step(1 / 30);
+    for (const n of g.folk.list) {
+      assert.ok(!g.folk.blocked(n.x, n.y), `${n.name} stands on a walkable tile`);
+      assert.ok(Math.hypot(n.x / TILE - n.home.x, n.y / TILE - n.home.y) <= n.r + 1, `${n.name} stays near home`);
+    }
+  }
+  g.folk.positions().forEach(([, x, y], i) => { if (Math.hypot(x - start[i][0], y - start[i][1]) > 16) moved++; });
+  assert.ok(moved >= 1, 'they actually walk');
+  app.stop();
+});

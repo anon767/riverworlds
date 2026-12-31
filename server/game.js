@@ -1,3 +1,4 @@
+import { Townsfolk } from './townsfolk.js';
 import { track } from './metrics.js';
 import crypto from 'node:crypto';
 import { TICK_RATE, BTN_MASK, makeState, stepPlayer } from '../shared/sim.js';
@@ -97,6 +98,7 @@ export class Game {
       this.wells.push(t.spots.well);
     }
     this.bosses = new Bosses(this);
+    this.folk = new Townsfolk(this.world);
   }
 
   dayHour() {
@@ -172,7 +174,7 @@ export class Game {
     this.send(p, { t: 'stats', hp: Math.round(p.hp), maxHp: p.maxHp, mana: Math.floor(p.mana || 0), maxMana: p.maxMana || 0, level: pr.level, xp: pr.xp, next: xpForLevel(pr.level), dead: p.dead, respawn: p.dead ? Math.max(0, p.respawnAt - Date.now()) : 0 });
   }
 
-  npcList() { return [...this.merchants.list(), ...this.quests.npcs(), ...this.runesmiths, MOTH, ...this.stylists]; }
+  npcList() { return [...this.merchants.list(), ...this.quests.npcs(), ...this.runesmiths, MOTH, ...this.stylists, ...this.folk.npcs()]; }
   nearOf(list, p) { return list.find((n) => Math.hypot(n.x - p.s.x, n.y - p.s.y) <= 3 * TILE) || null; }
 
   // the super-rare elemental runes (they take after the creature that dropped them)
@@ -1576,6 +1578,8 @@ export class Game {
     }
     this.stepPlayerStatus(now);
     this.skills.step();
+    this.folk.step(1 / 30);
+    if (this.tick % 6 === 0) this.broadcastAll({ t: 'folk', l: this.folk.positions() });
     if (this.tick % 30 === 0) { this.bosses.step(); this.trades.step(); for (const q of this.players.values()) if (!q.dead && !q.dreaming) this.attuneWays(q); }
     if (this.tick % (30 * 30) === 0) this.broadcastAll({ t: 'bosses', list: this.bosses.list() });
     if (this.creeps.fx.length) {

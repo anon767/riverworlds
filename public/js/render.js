@@ -216,7 +216,7 @@ export class Renderer {
         if (n.kind === 'moth') { drawMoth(ctx, n.x, n.y, t + n.id, scene.night > 0.6); continue; }
         ctx.fillStyle = 'rgba(30,20,40,0.28)';
         ctx.beginPath(); ctx.ellipse(n.x, n.y + 1, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
-        drawCharacter(ctx, n.look, n.x, n.y, { t: t + n.id, face: n.face || 0, moving: false });
+        drawCharacter(ctx, n.look, n.x, n.y, { t: t + n.id, face: n.face || 0, moving: !!n.moving });
         continue;
       }
       if (it.creep) { const c = it.creep; drawCreep(ctx, c.kind, c.x, c.y, c.face, c.moving, t + c.id, c.hit, c.elite, c.windup, c.angry, c.frozen, c.casting); continue; }
@@ -808,7 +808,7 @@ export class Renderer {
     ctx.fillText(n.name, s.x, s.y - 2);
     const bob = Math.sin(this.time * 3 + n.id) * 3;
     ctx.font = '700 22px Pixelify, monospace';
-    const icon = n.kind === 'quest' ? (n.marker || '') : n.kind === 'wanderer' ? '🎒' : n.kind === 'runes' ? '💠' : n.kind === 'stylist' ? '✂️' : n.kind === 'moth' ? '' : '🪙';
+    const icon = n.kind === 'quest' ? (n.marker || '') : n.kind === 'wanderer' ? '🎒' : n.kind === 'runes' ? '💠' : n.kind === 'stylist' ? '✂️' : n.kind === 'moth' || n.kind === 'folk' ? '' : '🪙';
     if (icon) { ctx.strokeText(icon, s.x, s.y - 18 + bob); ctx.fillStyle = n.kind === 'quest' ? '#ffd23f' : '#fff'; ctx.fillText(icon, s.x, s.y - 18 + bob); }
   }
 

@@ -220,6 +220,7 @@ export class Game {
         if (this.ui.modal === 'forge') this.ui.openForge();
         break;
       case 'npcs': this.npcs = m.list; this.applyNpcMarks(); break;
+      case 'folk': for (const [id, x, y, face, moving] of m.l) { const n = this.npcs.find((q) => q.id === id); if (!n) continue; if (n.gx == null || Math.hypot(x - n.x, y - n.y) > 200) { n.x = x; n.y = y; } n.gx = x; n.gy = y; n.face = face; n.moving = !!moving; } break;
       case 'quests':
         this.quests = m;
         statue.stage = statueStage(m.doneIds || []);
@@ -384,11 +385,13 @@ export class Game {
       if (this.holdAttack && this.input.mouse.left && !this.build.on) this.attackAtCursor();
       if (!this.input.mouse.left) this.holdAttack = false;
       const it = this.interact, btn = document.getElementById('act-btn');
-      const label = it && !this.build.on && !this.ui.blocking() ? (it.kind === 'npc' ? (it.npc.kind === 'runes' ? '💠 Forge' : it.npc.kind === 'quest' || it.npc.kind === 'moth' ? '💬 Talk' : it.npc.kind === 'stylist' ? '✂️ Restyle' : '🪙 Trade') : it.kind === 'way' ? '🧭 Travel' : it.kind === 'statue' ? '🗿 Look' : it.kind === 'shrine' ? '🕯️ Pray' : it.kind === 'well' ? '💧 Drink' : it.kind === 'chest' ? '📦 Open' : it.kind === 'arenaboard' ? '🏆 Read' : '📜 Read') : '';
+      const label = it && !this.build.on && !this.ui.blocking() ? (it.kind === 'npc' ? (it.npc.kind === 'runes' ? '💠 Forge' : it.npc.kind === 'quest' || it.npc.kind === 'moth' || it.npc.kind === 'folk' ? '💬 Talk' : it.npc.kind === 'stylist' ? '✂️ Restyle' : '🪙 Trade') : it.kind === 'way' ? '🧭 Travel' : it.kind === 'statue' ? '🗿 Look' : it.kind === 'shrine' ? '🕯️ Pray' : it.kind === 'well' ? '💧 Drink' : it.kind === 'chest' ? '📦 Open' : it.kind === 'arenaboard' ? '🏆 Read' : '📜 Read') : '';
       if (btn && btn.dataset.l !== label) { btn.dataset.l = label; btn.textContent = label; btn.hidden = !label; }
     }
     let dt = Math.max(0, (now - this.last) / 1000);
     this.last = now;
+    // townsfolk glide between the server's position updates
+    for (const n of this.npcs) if (n.gx != null) { const k = Math.min(1, dt * 6); n.x += (n.gx - n.x) * k; n.y += (n.gy - n.y) * k; }
     this.fxDt = dt;
     if (this.hitstop > 0) { this.hitstop -= dt; this.fxDt = dt * 0.15; }
     if (dt > 0.25) { dt = DT; this.acc = 0; }
@@ -433,7 +436,7 @@ export class Game {
       world: this.world, players, creeps, fx: this.fx, me: this.myRender, night: day.night, dusk: day.dusk, rain: day.rain, rustle: this.rustle,
       build: this.build.on ? this.buildScene(mx, my) : null,
       signPopup: !this.build.on && interact && interact.kind === 'sign' ? interact : null,
-      hint: this.build.on || !interact ? null : interact.kind === 'way' ? { x: interact.x * TILE + 16, y: (interact.y - 1) * TILE - 4, text: `Travel from ${interact.name}` } : interact.kind === 'statue' ? { x: (interact.x + 1) * TILE, y: (interact.y - 5) * TILE, text: 'The Statue of Vael' } : interact.kind === 'shrine' ? { x: (interact.x + 0.5) * TILE, y: (interact.y - 3) * TILE, text: 'The Shrine of Waking' } : interact.kind === 'well' ? { x: (interact.x + 1) * TILE, y: (interact.y - 2.4) * TILE, text: 'Heal well: drink to restore health and mana' } : interact.kind === 'chest' ? { x: (interact.x + 0.5) * TILE, y: (interact.y - 0.6) * TILE, text: `Open ${interact.name.toLowerCase()}` } : interact.kind === 'arenaboard' ? { x: (interact.x + 1) * TILE, y: (interact.y - 2.2) * TILE, text: `${interact.arena?.name || 'Arena'} champions` } : interact.kind === 'npc' ? { x: interact.npc.x, y: interact.npc.y - (interact.npc.kind === 'moth' ? 44 : 70), text: interact.npc.kind === 'moth' ? 'Talk to Moth' : interact.npc.kind === 'stylist' ? `${interact.npc.name}: new look` : interact.npc.kind === 'quest' ? `Talk to ${interact.npc.name}` : interact.npc.kind === 'runes' ? `${interact.npc.name}: rune forge` : `Trade with ${interact.npc.name}` } : null,
+      hint: this.build.on || !interact ? null : interact.kind === 'way' ? { x: interact.x * TILE + 16, y: (interact.y - 1) * TILE - 4, text: `Travel from ${interact.name}` } : interact.kind === 'statue' ? { x: (interact.x + 1) * TILE, y: (interact.y - 5) * TILE, text: 'The Statue of Vael' } : interact.kind === 'shrine' ? { x: (interact.x + 0.5) * TILE, y: (interact.y - 3) * TILE, text: 'The Shrine of Waking' } : interact.kind === 'well' ? { x: (interact.x + 1) * TILE, y: (interact.y - 2.4) * TILE, text: 'Heal well: drink to restore health and mana' } : interact.kind === 'chest' ? { x: (interact.x + 0.5) * TILE, y: (interact.y - 0.6) * TILE, text: `Open ${interact.name.toLowerCase()}` } : interact.kind === 'arenaboard' ? { x: (interact.x + 1) * TILE, y: (interact.y - 2.2) * TILE, text: `${interact.arena?.name || 'Arena'} champions` } : interact.kind === 'npc' ? { x: interact.npc.x, y: interact.npc.y - (interact.npc.kind === 'moth' ? 44 : 70), text: interact.npc.kind === 'moth' ? 'Talk to Moth' : interact.npc.kind === 'folk' ? `Talk to ${interact.npc.name}` : interact.npc.kind === 'stylist' ? `${interact.npc.name}: new look` : interact.npc.kind === 'quest' ? `Talk to ${interact.npc.name}` : interact.npc.kind === 'runes' ? `${interact.npc.name}: rune forge` : `Trade with ${interact.npc.name}` } : null,
       markers: this.markers(),
       npcs: this.npcs,
     };
@@ -707,7 +710,8 @@ export class Game {
   findInteract(x, y) {
     // the nearest thing wins: an NPC, a sign, a waystone or the statue
     let best = null, bd = 99;
-    for (const n of this.npcs) { const d = Math.hypot(n.x - x, n.y - y); if (d < 60 && d < bd) { best = { kind: 'npc', npc: n }; bd = d; } }
+    // strolling townsfolk never steal the prompt from someone who stands still (a merchant, a quest giver...)
+    for (const n of this.npcs) { const d = Math.hypot(n.x - x, n.y - y) + (n.kind === 'folk' ? 60 : 0); if (d < (n.kind === 'folk' ? 120 : 60) && d < bd) { best = { kind: 'npc', npc: n }; bd = d; } }
     const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
       const id = this.world.object(tx + dx, ty + dy);
@@ -756,6 +760,11 @@ export class Game {
     if (this.interact?.kind === 'chest') return this.net.send({ t: 'chest', x: this.interact.x, y: this.interact.y });
     if (this.interact && this.interact.kind === 'well') { this.net.send({ t: 'well' }); this.audio.play('levelup'); }
     if (this.interact?.kind === 'npc' && this.interact.npc.kind === 'moth') return this.net.send({ t: 'moth' });
+    if (this.interact?.kind === 'npc' && this.interact.npc.kind === 'folk') {
+      const n = this.interact.npc;
+      n.lineI = ((n.lineI ?? Math.floor(Math.random() * n.lines.length)) + 1) % n.lines.length;
+      return this.ui.dialog({ npc: n.key, name: n.name, lines: [n.lines[n.lineI]] }, n.look, () => {}, () => {}, { base: n.look.bt === 'female' ? 260 : 170, wobble: 1, type: 'triangle' });
+    }
     if (this.interact?.kind === 'npc' && this.interact.npc.kind === 'stylist') return this.ui.openStylist(this.interact.npc);
     if (this.interact && this.interact.kind === 'npc') {
       if (this.interact.npc.kind === 'runes') { this.ui.openForge(); this.audio.babble && [...'hello traveller'].forEach((ch, i) => { if (ch !== ' ' && i % 2 === 0) setTimeout(() => this.audio.babble(ch, { base: 300, wobble: 1.2, type: 'triangle' }), i * 70); }); }
