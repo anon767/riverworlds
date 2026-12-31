@@ -1,4 +1,5 @@
 import { CHUNK, TILE, WORLD_LIMIT, TERRAIN, OBJ_BY_ID, OBJ, T, terrainWalkable, occupiedOffsets, isWaterTerrain } from '../shared/catalog.js';
+import { scrub } from './filter.js';
 import { arenaAt, ARENA_HALF } from '../shared/arenas.js';
 import { computeMasks, decodeAnchor, affectedChunks } from '../shared/stamps.js';
 import { WorldGen } from './worldgen.js';
@@ -288,7 +289,7 @@ export class World {
 
 export function cleanText(raw, max) {
   if (typeof raw !== 'string') return '';
-  return [...raw.normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, max).join('');
+  return scrub([...raw.normalize('NFC').replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, max).join(''));
 }
 
 export { OBJ };

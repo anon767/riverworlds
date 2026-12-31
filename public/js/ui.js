@@ -1337,7 +1337,10 @@ export class UI {
       + 'Commands: <code>/claim</code> <code>/unclaim</code> <code>/invite name</code> <code>/p message</code> <code>/who</code> <code>/top</code> <code>/spawn</code>';
     const jb = el('button', 'primary', '📔 Journal: the story so far');
     jb.onclick = () => this.openJournal();
-    const out = [el('h2', '', 'Riverworlds'), jb, grid, volRow, musRow, help];
+    const social = el('nav', 'social');
+    const title = document.querySelector('#title-screen .social');
+    if (title) social.innerHTML = title.innerHTML; // the same Discord / GitHub links as the title screen
+    const out = [el('h2', '', 'Riverworlds'), social, jb, grid, volRow, musRow, help];
     out.push(el('p', 'sub', 'Invite a friend: they join your party when they open this link.'), this.linkBox());
     if (g.guest) {
       const up = el('button', 'primary', 'Create an account (keep your stuff)');

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { isClean } from './filter.js';
 
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 32 };
 const SESSION_TTL = 60 * 24 * 3600 * 1000; // 60 days idle
@@ -8,7 +9,7 @@ export const NAME_RE = /^[A-Za-z0-9_][A-Za-z0-9_ -]{1,14}[A-Za-z0-9_]$/;
 const RESERVED = /^(admin|moderator|mod|system|server|riverworlds|guest)$/i;
 
 export function validName(name) {
-  return typeof name === 'string' && NAME_RE.test(name) && !/ {2}/.test(name) && !RESERVED.test(name);
+  return typeof name === 'string' && NAME_RE.test(name) && !/ {2}/.test(name) && !RESERVED.test(name) && isClean(name);
 }
 
 export function validPassword(p) {

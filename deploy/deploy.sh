@@ -5,6 +5,7 @@ set -e
 SRC=$(cd "$(dirname "$0")/.." && pwd)
 DST=${LIVE_DIR:-$HOME/riverworlds-live}
 mkdir -p "$DST"
+node --disable-warning=ExperimentalWarning "$SRC/tools/backup.mjs" "$SRC/data/world.db" || echo "backup failed (continuing)"
 rsync -a --delete --exclude data --exclude .git --exclude test --exclude docs --exclude legacy-rpgmaker/.git "$SRC/" "$DST/"
 sudo systemctl restart riverworlds
 sleep 2

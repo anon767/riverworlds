@@ -545,3 +545,9 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.4); }
 .way.locked { opacity: .55; cursor: not-allowed; }
 .arenaboard .arow { display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 8px; font-size: 13px; }
 .arenaboard .arow:nth-child(odd) { background: #f6ecd8; } .arenaboard .arow.me { background: #ffe9a8; } .arenaboard .arow span { color: #7a6a58; font-weight: 700; }
+/* community links */
+.social { display: flex; justify-content: center; gap: 10px; margin: 6px 0 10px; }
+.social a { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 2px solid var(--outline); font: 800 13px var(--ui); text-decoration: none; color: #fff; box-shadow: 0 3px 0 rgba(62,39,49,.45); }
+.social a svg { width: 18px; height: 18px; }
+.social a.discord { background: #5865f2; } .social a.github { background: #24292f; }
+.social a:hover { filter: brightness(1.1); transform: translateY(-1px); }
