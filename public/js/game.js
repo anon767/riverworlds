@@ -182,8 +182,9 @@ export class Game {
         if (me && !m.dot && !m.q) { this.audio.play(m.c ? 'crit' : 'hit'); this.hitstop = m.c ? 0.09 : 0.05; this.r.shake(m.c ? 5 : 2.5); } // auras, passives and damage ticks stay quiet
         if (m.k) {
           this.fx.bursts.push({ x: m.x, y: m.y - 10, t: 0, max: 0.6, gold: !!m.e });
-          this.audio.play('poof');
-          if (m.e) { this.r.shake(7); this.audio.play('levelup'); }
+          // other players' kills: only audible close by (the server tells everyone within ~70 tiles)
+          if (me) this.audio.play('poof'); else this.sfxAt('poof', m.x, m.y);
+          if (m.e) { if (me) { this.r.shake(7); this.audio.play('levelup'); } else this.sfxAt('levelup', m.x, m.y); }
         }
         break;
       }
@@ -288,7 +289,7 @@ export class Game {
         break;
       }
       case 'bosses': this.bossList = m.list; if (this.ui.modal === 'bosses') this.ui.openBosses(); break;
-      case 'bossShout': this.ui.bossShout(m.name, m.m); this.audio.play(m.phase ? 'quake' : 'bossroar'); break;
+      case 'bossShout': this.ui.bossShout(m.name, m.m); if (m.x == null) this.audio.play(m.phase ? 'quake' : 'bossroar'); else this.sfxAt(m.phase ? 'quake' : 'bossroar', m.x, m.y); break;
       case 'bossDone':
         this.ui.levelUp(m.final ? '☀️ DAWN! ☀️' : '🏆 VICTORY!', [m.name + ' defeated', ...(m.first ? ['First victory bonus!'] : []), ...(m.title ? [`Title: ${m.title}`] : [])]);
         this.audio.play('levelup');

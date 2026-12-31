@@ -60,7 +60,7 @@ export class Bosses {
     if (!alive.length) {
       if (c.engaged) {
         c.engaged = false; c.hp = c.maxHp = b.hp; c.phase = 0; c.contrib.clear();
-        g.broadcastNear({ s: { x: c.x, y: c.y } }, { t: 'bossShout', id: c.id, name: b.short, m: 'Hmph. Cowards.' });
+        g.broadcastNear({ s: { x: c.x, y: c.y } }, { t: 'bossShout', id: c.id, x: Math.round(c.x), y: Math.round(c.y), name: b.short, m: 'Hmph. Cowards.' });
       }
       const dx = s.lair.x - c.x, dy = s.lair.y - c.y, d = Math.hypot(dx, dy);
       c.moving = d > 6;
@@ -71,7 +71,7 @@ export class Bosses {
       const close = alive.find((p) => Math.hypot(p.s.x - c.x, p.s.y - c.y) < 9 * TILE) || (c.hit > now() - 1000 ? alive[0] : null);
       if (!close) { c.moving = false; return; }
       c.engaged = true;
-      g.broadcastNear({ s: { x: c.x, y: c.y } }, { t: 'bossShout', id: c.id, name: b.short, m: b.intro });
+      g.broadcastNear({ s: { x: c.x, y: c.y } }, { t: 'bossShout', id: c.id, x: Math.round(c.x), y: Math.round(c.y), name: b.short, m: b.intro });
     }
     this.scaleFor(c, alive);
     // phases
@@ -81,7 +81,7 @@ export class Bosses {
     if (ph > c.phase) {
       c.phase = ph;
       c.abilityT = 1;
-      g.broadcastNear({ s: { x: c.x, y: c.y } }, { t: 'bossShout', id: c.id, name: b.short, m: b.phases[ph].shout, phase: ph });
+      g.broadcastNear({ s: { x: c.x, y: c.y } }, { t: 'bossShout', id: c.id, x: Math.round(c.x), y: Math.round(c.y), name: b.short, m: b.phases[ph].shout, phase: ph });
     }
     const P = b.phases[c.phase];
     const speed = b.speed * (P.speed || 1);
