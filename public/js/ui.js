@@ -1066,8 +1066,9 @@ export class UI {
   // a busy world shows who's here now; a quiet one shows everyone who came by today
   showOnline() {
     const now = this.roster?.size || 1, today = this.today || 0;
-    const narrow = innerWidth <= 700 || innerHeight <= 520; // small map: short labels
-    $('online').textContent = now > 3 ? `● ${now} online${today > now && !narrow ? ` · ${today} today` : ''}` : today > 1 ? (narrow ? `● ${today} today` : `● ${today} dreamers today`) : `● ${now} online`;
+    const b = $('online');
+    b.textContent = now > 3 || today <= 1 ? `● ${now} online` : `● ${today} dreamers`;
+    b.title = today > 1 ? `${now} online now · ${today} dreamers in the last 24 hours` : `${now} online now`;
   }
 
   // River News: real milestones from the last day, read at the notice boards in Riverhub and Lanternrest
