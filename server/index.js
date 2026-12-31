@@ -1,3 +1,4 @@
+import { track, render as renderMetrics } from './metrics.js';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -114,6 +115,7 @@ export function createServer({ dbFile = path.join(ROOT, 'data', 'world.db'), cla
       const inviter = store.st.userByName.get(body.ref.trim());
       if (inviter && inviter.id !== r.user.id && !inviter.guest) { store.st.setRef.run(inviter.id, r.user.id); r.user.ref = inviter.id; }
     }
+    track.auth(route, body.ref);
     return json(res, 200, { token: r.token, name: r.user.name, guest: !!r.user.guest });
   }
 
@@ -132,6 +134,12 @@ export function createServer({ dbFile = path.join(ROOT, 'data', 'world.db'), cla
   function serveStatic(req, res) {
     let urlPath;
     try { urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
+    if (urlPath === '/metrics') {
+      const tok = process.env.METRICS_TOKEN;
+      if (tok && req.headers.authorization !== `Bearer ${tok}`) { res.writeHead(401, { 'Content-Type': 'text/plain' }).end('unauthorized'); return; }
+      res.writeHead(200, { 'Content-Type': 'text/plain; version=0.0.4', 'Cache-Control': 'no-store' }).end(renderMetrics({ game, store, dbFile }));
+      return;
+    }
     if (urlPath.startsWith('/api/')) { api(req, res, urlPath.slice(5)).catch(() => json(res, 500, { error: 'Server error' })); return; }
     // versioned code paths (/v/<build>/js/...): a new URL on every deploy, so no proxy or browser
     // can ever serve stale code; they can be cached forever
@@ -144,7 +152,7 @@ export function createServer({ dbFile = path.join(ROOT, 'data', 'world.db'), cla
     if (urlPath.endsWith('/')) file = path.join(file, 'index.html');
     fs.stat(file, (err, st) => {
       if (err || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain' }).end('not found'); return; }
-      if (path.basename(file) === 'index.html' && path.dirname(file) === statics[statics.length - 1][1]) return serveIndex(file, res);
+      if (path.basename(file) === 'index.html' && path.dirname(file) === statics[statics.length - 1][1]) { if (req.method === 'GET') { try { track.visit(req, new URL(req.url, 'http://x')); } catch {} } return serveIndex(file, res); }
       const etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
       const headers = {
         'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
@@ -162,6 +170,7 @@ export function createServer({ dbFile = path.join(ROOT, 'data', 'world.db'), cla
   const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192, perMessageDeflate: { threshold: 1024 } });
   wss.on('connection', (ws) => {
     ws.isAlive = true;
+    track.ws();
     ws.on('pong', () => { ws.isAlive = true; });
     game.attach(ws);
   });
@@ -175,7 +184,7 @@ export function createServer({ dbFile = path.join(ROOT, 'data', 'world.db'), cla
       const now = performance.now();
       let n = 0;
       while (now >= next && n < 4) {
-        if (game.players.size) game.step();
+        if (game.players.size) { const t0 = performance.now(); game.step(); track.tick(performance.now() - t0); }
         next += stepMs;
         n++;
       }

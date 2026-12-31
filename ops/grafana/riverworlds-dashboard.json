@@ -1,0 +1,1016 @@
+{
+ "uid": "riverworlds-main",
+ "title": "Riverworlds",
+ "tags": [
+  "games",
+  "riverworlds"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "refresh": "30s",
+ "time": {
+  "from": "now-24h",
+  "to": "now"
+ },
+ "graphTooltip": 1,
+ "panels": [
+  {
+   "id": 1,
+   "type": "stat",
+   "title": "Players online",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PROM"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "A",
+     "expr": "sum(riverworlds_players_online)",
+     "legendFormat": "",
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#7ab8ff"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Accounts",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PROM"
+   },
+   "gridPos": {
+    "x": 4,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "A",
+     "expr": "max(riverworlds_accounts_total)",
+     "legendFormat": "",
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#7ab8ff"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "description": "Registered (non-guest) accounts"
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Visits (range)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PROM"
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "A",
+     "expr": "sum(increase(riverworlds_page_visits_total[$__range]))",
+     "legendFormat": "",
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "decimals": 0,
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#7ab8ff"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "New players (range)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PROM"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "A",
+     "expr": "sum(increase(riverworlds_auth_total{kind=~\"guest|register\"}[$__range]))",
+     "legendFormat": "",
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "decimals": 0,
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#7ab8ff"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "description": "Guest starts + sign-ups"
+  },
+  {
+   "id": 5,
+   "type": "stat",
+   "title": "Avg session (range)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PROM"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "A",
+     "expr": "sum(increase(riverworlds_session_seconds_total[$__range])) / clamp_min(sum(increase(riverworlds_sessions_total[$__range])), 1)",
+     "legendFormat": "",
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "decimals": 0,
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#7ab8ff"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
+  },
+  {
+   "id": 6,
+   "type": "stat",
+   "title": "Uptime",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PROM"
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "A",
+     "expr": "time() - max(riverworlds_process_start_time_seconds)",
+     "legendFormat": "",
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "decimals": 0,
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "#7ab8ff"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
+  },
+  {
+   "id": 7,
+   "type": "timeseries",
+   "title": "Players online",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PROM"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "A",
+     "expr": "sum by (kind) (riverworlds_players_online)",
+     "legendFormat": "{{kind}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 15,
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "stacking": {
+       "mode": "normal"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 8,
+   "type": "timeseries",
+   "title": "Visits per hour by source",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PROM"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "A",
+     "expr": "sum by (source) (increase(riverworlds_page_visits_total[1h]))",
+     "legendFormat": "{{source}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 70,
+      "drawStyle": "bars",
+      "lineWidth": 2,
+      "stacking": {
+       "mode": "normal"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "description": "Referrer of the page load (itch, reddit, hackernews, google, direct, ...)"
+  },
+  {
+   "id": 9,
+   "type": "bargauge",
+   "title": "Visits by campaign (range)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PROM"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 12,
+    "w": 8,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "A",
+     "expr": "sort_desc(sum by (campaign) (increase(riverworlds_page_visits_total[$__range])) > 0)",
+     "legendFormat": "{{campaign}}",
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "decimals": 0,
+     "min": 0,
+     "color": {
+      "mode": "continuous-BlYlRd"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "orientation": "horizontal",
+    "displayMode": "basic",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "showUnfilled": true
+   },
+   "description": "?ref= on the link: itch, reddit-webgames, hn ... \u00b7 invite = a player's invite link \u00b7 none = no ref"
+  },
+  {
+   "id": 10,
+   "type": "bargauge",
+   "title": "Guest starts by campaign (range)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PROM"
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 12,
+    "w": 8,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "A",
+     "expr": "sort_desc(sum by (campaign) (increase(riverworlds_auth_total{kind=\"guest\"}[$__range])) > 0)",
+     "legendFormat": "{{campaign}}",
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "decimals": 0,
+     "min": 0,
+     "color": {
+      "mode": "continuous-BlYlRd"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "orientation": "horizontal",
+    "displayMode": "basic",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "showUnfilled": true
+   },
+   "description": "Players who pressed Start exploring, by campaign"
+  },
+  {
+   "id": 11,
+   "type": "bargauge",
+   "title": "Sign-ups by campaign (range)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PROM"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 12,
+    "w": 8,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "A",
+     "expr": "sort_desc(sum by (campaign) (increase(riverworlds_auth_total{kind=\"register\"}[$__range])) > 0)",
+     "legendFormat": "{{campaign}}",
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "decimals": 0,
+     "min": 0,
+     "color": {
+      "mode": "continuous-BlYlRd"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "orientation": "horizontal",
+    "displayMode": "basic",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "showUnfilled": true
+   },
+   "description": "New accounts, by campaign"
+  },
+  {
+   "id": 12,
+   "type": "timeseries",
+   "title": "Gameplay per hour",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PROM"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "A",
+     "expr": "sum(increase(riverworlds_creep_kills_total[1h]))",
+     "legendFormat": "creatures defeated"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "B",
+     "expr": "sum(increase(riverworlds_boss_kills_total[1h]))",
+     "legendFormat": "world bosses"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "C",
+     "expr": "sum(increase(riverworlds_pvp_kills_total[1h]))",
+     "legendFormat": "arena victories"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "D",
+     "expr": "sum(increase(riverworlds_knockouts_total{by=\"pve\"}[1h]))",
+     "legendFormat": "knockouts"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "E",
+     "expr": "sum(increase(riverworlds_level_ups_total[1h]))",
+     "legendFormat": "level-ups"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "F",
+     "expr": "sum(increase(riverworlds_chat_messages_total[1h]))",
+     "legendFormat": "chat messages"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 15,
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "stacking": {
+       "mode": "none"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 13,
+   "type": "timeseries",
+   "title": "Online players by level",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PROM"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 20,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "A",
+     "expr": "sum by (band) (riverworlds_players_online_by_level)",
+     "legendFormat": "lvl {{band}}"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 15,
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "stacking": {
+       "mode": "normal"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 14,
+   "type": "timeseries",
+   "title": "Server load (ms)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PROM"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 28,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "A",
+     "expr": "max(riverworlds_tick_duration_ms)",
+     "legendFormat": "tick"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "B",
+     "expr": "max(riverworlds_tick_duration_max_ms)",
+     "legendFormat": "slowest tick"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "C",
+     "expr": "max(riverworlds_event_loop_lag_ms)",
+     "legendFormat": "event-loop lag"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms",
+     "custom": {
+      "fillOpacity": 15,
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "stacking": {
+       "mode": "none"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "description": "A tick is 33 ms at 30 Hz; sustained values near that mean the server is falling behind"
+  },
+  {
+   "id": 15,
+   "type": "timeseries",
+   "title": "Memory & database",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PROM"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 28,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "A",
+     "expr": "max(riverworlds_process_resident_memory_bytes)",
+     "legendFormat": "RSS"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "B",
+     "expr": "max(riverworlds_process_heap_used_bytes)",
+     "legendFormat": "heap"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "C",
+     "expr": "max(riverworlds_db_bytes)",
+     "legendFormat": "world.db"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bytes",
+     "custom": {
+      "fillOpacity": 15,
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "stacking": {
+       "mode": "none"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 16,
+   "type": "timeseries",
+   "title": "Connections per minute",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PROM"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 36,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "A",
+     "expr": "sum(rate(riverworlds_ws_connections_total[5m]))*60",
+     "legendFormat": "websocket connects"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "B",
+     "expr": "sum by (kind) (rate(riverworlds_joins_total[5m]))*60",
+     "legendFormat": "joins ({{kind}})"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "fillOpacity": 15,
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "stacking": {
+       "mode": "none"
+      },
+      "showPoints": "never"
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   }
+  },
+  {
+   "id": 17,
+   "type": "stat",
+   "title": "Scrape up",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PROM"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 36,
+    "w": 4,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "A",
+     "expr": "up{job=\"riverworlds\"}",
+     "legendFormat": "",
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "DOWN",
+         "color": "red"
+        },
+        "1": {
+         "text": "UP",
+         "color": "green"
+        }
+       }
+      }
+     ],
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "background",
+    "graphMode": "none"
+   }
+  },
+  {
+   "id": 18,
+   "type": "stat",
+   "title": "World bosses defeated (range)",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "PROM"
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 36,
+    "w": 8,
+    "h": 8
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "PROM"
+     },
+     "refId": "A",
+     "expr": "sum by (boss) (increase(riverworlds_boss_kills_total[$__range])) > 0",
+     "legendFormat": "{{boss}}",
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value_and_name"
+   }
+  }
+ ],
+ "links": [
+  {
+   "title": "Play",
+   "url": "https://riverworlds.thecout.com",
+   "type": "link",
+   "targetBlank": true
+  },
+  {
+   "title": "itch.io",
+   "url": "https://anon767.itch.io/riverworlds",
+   "type": "link",
+   "targetBlank": true
+  }
+ ]
+}

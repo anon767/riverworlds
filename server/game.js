@@ -1,3 +1,4 @@
+import { track } from './metrics.js';
 import crypto from 'node:crypto';
 import { TICK_RATE, BTN_MASK, makeState, stepPlayer } from '../shared/sim.js';
 import { MAX_LEVEL, CREEPS, CHUNK, TILE, OBJ_BY_ID, sanitizeLook, maxHpFor, swordDamage, xpForLevel, xpGapMult, unlockLevel, claimsFor, UNLOCKS, OBJ } from '../shared/catalog.js';
@@ -281,6 +282,7 @@ export class Game {
     if (p.der) amount *= 1 + p.der.xpBonus + (p.tonicUntil > Date.now() ? 0.25 : 0);
     const r = this.progress.addXp(p, amount);
     this.send(p, { t: 'xp', n: r.gained, reason, x: at?.x, y: at?.y, ...extra });
+    if (r.levels.length) track.levelUps(r.levels.length);
     for (const L of r.levels) {
       const unlocks = Object.entries(UNLOCKS).filter(([, l]) => l === L).map(([k]) => OBJ[k]?.name).filter(Boolean);
       if (claimsFor(L) > claimsFor(L - 1)) unlocks.push(`Land claim #${claimsFor(L)}`);
@@ -462,6 +464,7 @@ export class Game {
 
   knockOut(p, source) {
     p.dead = true;
+    track.knockout(!!source?.player);
     p.fellAt = { x: p.s.x, y: p.s.y };
     // falling to monsters costs a tenth of the coins you carry (arena fights are free)
     const lost = source.player ? 0 : Math.floor(p.inv.coins * 0.1);
@@ -530,6 +533,7 @@ export class Game {
       this.broadcastNear(p, { t: 'hit', id: h.id, a: h.amount, c: h.crit ? 1 : 0, k: h.killed ? 1 : 0, x: h.x, y: h.y, by: p.id, e: h.elite ? 1 : 0, ef: h.ef || 0, el: h.el || h.dot || null, dot: h.dot ? 1 : 0, q: h.quiet ? 1 : 0 });
       if (!h.killed) continue;
       const { combo, mult } = this.progress.onKill(p, h.kind);
+      track.creepKill(h.elite);
       const pt = this.partyOf(p);
       const rules = pt?.rules || { xp: 'bonus', loot: 'ffa', coins: 'own' };
       const members = this.partyMembers(p).filter((q) => !q.dead && Math.hypot(q.s.x - p.s.x, q.s.y - p.s.y) < SHARE_RANGE);
@@ -665,6 +669,7 @@ export class Game {
 
   pvpKill(p, q) {
     const now = Date.now();
+    track.pvpKill();
     const last = (p.pvpKills ||= new Map()).get(q.id) || 0;
     if (now - last <= 5 * 60000) return; // no farming the same player
     p.pvpKills.set(q.id, now);
@@ -805,6 +810,7 @@ export class Game {
     };
     conn.player = p;
     this.players.set(user.id, p);
+    p.joinedAt = Date.now(); track.join(user.guest);
     this.ensureTree(p);
     if (!prog.kit) {
       // first visit: the outfit picked in the creator becomes your starter kit
@@ -851,6 +857,7 @@ export class Game {
   leave(p, replaced = false) {
     if (this.players.get(p.id) !== p) return;
     this.players.delete(p.id);
+    if (!replaced) track.leave((Date.now() - (p.joinedAt || Date.now())) / 1000);
     this.s.savePos.run(p.s.x, p.s.y, JSON.stringify(p.look), Date.now(), p.id);
     this.progress.save(p);
     this.s.setInv.run(JSON.stringify(p.inv), p.id);
@@ -1281,6 +1288,7 @@ export class Game {
     const text = cleanText(raw, 200);
     if (!text || !take(p.chat)) return;
     if (text.startsWith('/')) return this.command(p, text);
+    track.chat();
     this.broadcastAll({ t: 'chat', id: p.id, m: text });
   }
 

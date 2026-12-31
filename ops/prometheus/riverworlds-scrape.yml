@@ -1,0 +1,13 @@
+# Add to prometheus.yml scrape_configs (the game's /metrics via Cloudflare). The token is
+# METRICS_TOKEN from ~/.config/riverworlds/metrics.env on the game host; never commit it.
+- job_name: "riverworlds"
+  scheme: https
+  metrics_path: /metrics
+  scrape_interval: 30s
+  authorization:
+    type: Bearer
+    credentials: "<METRICS_TOKEN>"
+  static_configs:
+    - targets: ["riverworlds.thecout.com"]
+      labels:
+        game: "riverworlds"

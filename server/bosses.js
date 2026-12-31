@@ -1,4 +1,5 @@
 // World bosses: lair spawning/respawning, phase-based ability AI, shared credit.
+import { track } from './metrics.js';
 import { BOSSES } from '../shared/bosses.js';
 import { TILE } from '../shared/catalog.js';
 import { cast } from './abilities.js';
@@ -135,6 +136,7 @@ export class Bosses {
     const g = this.game;
     const fighters = [...(h.ref.contrib?.keys() || [])].map((id) => g.players.get(id)).filter(Boolean);
     for (const p of fighters) g.bossReward(p, k, h);
+    track.bossKill(k);
     g.broadcastAll({ t: 'sys', m: `🏆 ${b.name} was defeated by ${fighters.map((p) => p.name).join(', ') || 'someone'}!` });
     g.broadcastAll({ t: 'bosses', list: this.list() });
     // clean up its minions
