@@ -96,7 +96,7 @@ export function openDb(file) {
     addNews: q('INSERT INTO news (ts, text) VALUES (?, ?)'),
     recentNews: q('SELECT ts, text FROM news WHERE ts > ? ORDER BY id DESC LIMIT 12'),
     pruneNews: q('DELETE FROM news WHERE ts < ?'),
-    seenSince: q("SELECT id FROM users WHERE last_seen > ? AND name NOT GLOB 'Testbot[0-9]*' AND name NOT GLOB 'Dreambot[0-9]*'"),
+    seenSince: q('SELECT id, name FROM users WHERE last_seen > ?'),
     chestAt: q('SELECT * FROM chests WHERE x = ? AND y = ?'),
     insertChest: q('INSERT OR IGNORE INTO chests (x, y, owner) VALUES (?, ?, ?)'),
     saveChest: q('UPDATE chests SET items = ?, coins = ? WHERE x = ? AND y = ?'),

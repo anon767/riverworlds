@@ -87,9 +87,9 @@ kbd { display: inline-block; font: 700 11px var(--ui); padding: 1px 6px; border-
 .guest-cta { top: calc(max(12px, env(safe-area-inset-top)) + 66px); left: max(12px, env(safe-area-inset-left)); font: 800 12px var(--ui); padding: 5px 10px; border: 2px solid var(--outline); border-radius: 8px; background: var(--gold); box-shadow: 0 3px 0 var(--outline); }
 #mini { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); padding: 6px; }
 #minimap { display: block; width: 144px; height: 144px; border-radius: 6px; border: 2px solid var(--outline); }
-.mini-row { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; font-size: 12px; font-weight: 800; }
+.mini-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: 8px; width: 148px; margin-top: 4px; font-size: 12px; font-weight: 800; } /* as wide as the map, never wider */
 .mini-row button { border: 0; background: none; font: 800 12px var(--ui); color: var(--leaf-dark); padding: 0; }
-#ping { color: #9a8a78; }
+#ping { color: #9a8a78; margin-left: auto; }
 #chat { left: max(12px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); width: min(400px, 70vw); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
 #chat-log { max-height: 30vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; scrollbar-width: none; }
 .msg { font-size: 14px; font-weight: 700; color: #fff; text-shadow: 0 1px 0 var(--outline), 1px 0 0 var(--outline), -1px 0 0 var(--outline), 0 -1px 0 var(--outline), 0 2px 3px rgba(0, 0, 0, 0.4); transition: opacity 1.5s; overflow-wrap: anywhere; }
@@ -160,6 +160,9 @@ body.building #build-btn { background: var(--gold); }
 body.touch .hint { display: none; }
 @media (max-width: 700px), (max-height: 520px) {
   #minimap { width: 96px; height: 96px; }
+  .mini-row { width: 100px; column-gap: 6px; }
+  .mini-row button { font-size: 11px; }
+  #ping { display: none; } /* phones: the network ping is a detail; the count gets the room */
   .clock { font-size: 15px; min-width: 56px; }
   #topbar { gap: 6px; padding: 4px 8px 4px 4px; }
   .me-av { width: 34px; height: 34px; }

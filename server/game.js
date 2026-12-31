@@ -587,7 +587,8 @@ export class Game {
   // Rewards for one fighter when a world boss dies.
   // story knowledge: statue read, hood looked under, dream fragments. true if it's new.
   // ---- life in the valley: a feed of real milestones, and how many dreamers came by today ----
-  static isBot(name) { return /^(Testbot|Dreambot)\d+$/.test(name || ''); } // the post-deploy smoke test
+  // the post-deploy smoke test, plus the developers' own test characters: neither counts as a dreamer or makes the news
+  static isBot(name) { return /^(Testbot|Dreambot)\d+$/.test(name || '') || /^(test|tomtest|tess)/i.test(name || ''); }
   addNews(text, who) {
     if (who && Game.isBot(who.name)) return;
     const ts = Date.now();
@@ -599,7 +600,7 @@ export class Game {
   todayCount() {
     const now = Date.now();
     if (this.todayCache && now - this.todayCache.at < 60000 && this.todayCache.online === this.players.size) return this.todayCache.n;
-    const ids = new Set(this.s.seenSince.all(now - 86400000).map((r) => r.id));
+    const ids = new Set(this.s.seenSince.all(now - 86400000).filter((r) => !Game.isBot(r.name)).map((r) => r.id));
     for (const p of this.players.values()) if (!Game.isBot(p.name)) ids.add(p.id);
     this.todayCache = { at: now, online: this.players.size, n: ids.size };
     return ids.size;
