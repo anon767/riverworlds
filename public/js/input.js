@@ -44,9 +44,11 @@ export class Input {
     el.hidden = false;
     const R = 50;
     canvas.addEventListener('touchstart', (e) => {
+      // a stick whose finger is gone (its touchend went missing, e.g. a dialog opened mid-drag) is dropped
+      if (this.stick && ![...e.touches].some((t) => t.identifier === this.stick.id)) this.dropStick();
       for (const t of e.changedTouches) {
-        // the left side is a floating joystick, unless you touch something you can tap (enemy, NPC)
-        if (!this.stick && t.clientX < innerWidth * 0.45 && !this.buildTouch && !(this.tapTarget && this.tapTarget(t.clientX, t.clientY))) {
+        // the whole left half is a floating joystick (the ⚔️ button and taps on the right do the fighting)
+        if (!this.stick && t.clientX < innerWidth * 0.5 && !this.buildTouch) {
           this.stick = { id: t.identifier, ox: t.clientX, oy: t.clientY, dx: 0, dy: 0 };
           el.style.left = `${t.clientX}px`; el.style.top = `${t.clientY}px`;
           el.classList.add('on');
@@ -71,13 +73,15 @@ export class Input {
     }, { passive: false });
     const end = (e) => {
       for (const t of e.changedTouches) {
-        if (this.stick && t.identifier === this.stick.id) {
-          this.stick = null; el.classList.remove('on'); knob.style.transform = '';
-        } else { this.mouse.left = false; this.emit('up', { button: 0, touch: true }); }
+        if (this.stick && t.identifier === this.stick.id) this.dropStick();
+        else { this.mouse.left = false; this.emit('up', { button: 0, touch: true }); }
       }
     };
     canvas.addEventListener('touchend', end);
     canvas.addEventListener('touchcancel', end);
+    this.dropStick = () => { this.stick = null; el.classList.remove('on'); knob.style.transform = ''; };
+    addEventListener('blur', () => this.dropStick());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.dropStick(); });
   }
 
   buttons() {
@@ -95,7 +99,7 @@ export class Input {
       if (s.dx > 14) b |= BTN.RIGHT;
       if (s.dy < -14) b |= BTN.UP;
       if (s.dy > 14) b |= BTN.DOWN;
-      if (Math.hypot(s.dx, s.dy) > 44) b |= BTN.SPRINT;
+      // no sprint from the stick: a full push is the normal walking pace (it used to sprint, far too fast on a phone)
     }
     return b;
   }

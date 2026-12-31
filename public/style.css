@@ -577,3 +577,71 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.4); }
 .newslist { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; }
 .newslist .nrow { display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; background: #fff; border: 2px solid #e2d3b0; border-radius: 8px; font-weight: 700; }
 .newslist .nago { color: #8a7360; font-weight: 600; font-size: 12px; white-space: nowrap; }
+
+
+/* ================= phones & tablets (touch): keep the middle of the screen for the game =========
+   left thumb: joystick anywhere on the left half · right thumb: ⚔️ attack with your skills around it
+   top: compact vitals (left), minimap + one-line quest (right) · everything else folds into ☰ */
+#atk-btn, #dock-btn { position: fixed; z-index: 6; }
+body.touch #atk-btn { right: max(18px, env(safe-area-inset-right)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 4px); width: 78px; height: 78px; border-radius: 50%; font-size: 34px; border: 3px solid var(--outline); background: radial-gradient(circle at 35% 30%, #fff3d0, #f1c66a 75%); box-shadow: 0 5px 0 var(--outline); touch-action: none; -webkit-user-select: none; user-select: none; }
+body.touch #atk-btn.on { transform: translateY(3px) scale(0.96); box-shadow: 0 2px 0 var(--outline); background: radial-gradient(circle at 35% 30%, #ffe1a0, #e8a53a 75%); }
+body.touch #dock-btn { right: max(12px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 128px); width: 40px; height: 40px; border-radius: 10px; font-size: 20px; border: 3px solid var(--outline); background: var(--paper); box-shadow: 0 3px 0 var(--outline); }
+body.touch #dock-btn.unspent::after { content: '!'; position: absolute; top: -8px; right: -8px; width: 18px; height: 18px; border-radius: 9px; background: #e2483d; color: #fff; border: 2px solid var(--outline); font: 900 11px/14px var(--ui); text-align: center; }
+body.touch #dock-btn.unspent { animation: unspent 1.4s ease-in-out infinite; background: #fff3c4; }
+/* the dock: folded away; ☰ opens it as a column down the right edge */
+body.touch .side-btns { display: none; }
+body.touch.dock-open .side-btns { display: flex; flex-direction: column; gap: 6px; right: max(12px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 176px); bottom: auto; z-index: 7; max-height: calc(100% - 290px); flex-wrap: wrap-reverse; align-content: flex-end; }
+body.touch.dock-open .side-btns button { width: 40px; height: 40px; min-width: 40px; min-height: 40px; font-size: 18px; border-width: 2px; border-radius: 9px; box-shadow: 0 3px 0 var(--outline); }
+body.touch.dock-open .side-btns #menu-btn { display: none; } /* ☰ itself is the menu: long-press-free */
+body.touch #emote-pop { right: 52px; left: auto; bottom: auto; top: 0; }
+/* top-left: just the vitals, smaller; the name card goes (your name is over your head anyway) */
+body.touch #topbar { display: none; }
+body.touch #vitals { top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); padding: 4px 8px 4px 4px; gap: 6px; border-width: 2px; }
+body.touch #vitals .lvl { width: 30px; height: 30px; font-size: 14px; border-width: 2px; }
+body.touch #vitals .bars { width: 118px; gap: 2px; }
+body.touch #vitals .bar { height: 12px; border-width: 1.5px; }
+body.touch #vitals .bar.mp { height: 10px; margin-top: 1px; }
+body.touch #vitals .bar.xp { height: 7px; }
+body.touch #vitals .bar.xp span { display: none; }
+body.touch #vitals .bar span { font-size: 8.5px; }
+body.touch #vitals .coins { font-size: 12px; padding-left: 4px; }
+body.touch #status { top: calc(max(8px, env(safe-area-inset-top)) + 52px) !important; left: max(8px, env(safe-area-inset-left)); }
+body.touch #guest-cta { top: calc(max(8px, env(safe-area-inset-top)) + 52px) !important; left: max(8px, env(safe-area-inset-left)); font-size: 11px; padding: 3px 8px; }
+body:has(#guest-cta:not([hidden])).touch #status { top: calc(max(8px, env(safe-area-inset-top)) + 82px) !important; }
+body.touch #party { top: calc(max(8px, env(safe-area-inset-top)) + 86px); font-size: 11px; }
+/* top-right: a smaller minimap; the quest is one line under it (tap it for the full text) */
+body.touch #mini { top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); padding: 4px; border-width: 2px; }
+body.touch #minimap { width: 76px; height: 76px; }
+body.touch .mini-row { width: 76px; font-size: 10px; }
+body.touch .mini-row button { font-size: 10px; }
+body.touch #ping { display: none; }
+body.touch #quest { top: max(8px, env(safe-area-inset-top)); right: calc(max(8px, env(safe-area-inset-right)) + 96px); width: auto; max-width: min(46vw, 260px); padding: 4px 8px; border-width: 2px; font-size: 11px; }
+body.touch #quest .ch, body.touch #quest .side, body.touch #quest .pb { display: none; }
+body.touch #quest h4 { font-size: 12px; margin: 0; line-height: 1.15; }
+body.touch #quest .obj { font-size: 11px; line-height: 1.2; margin-top: 1px; }
+body.touch #quest .gate { font-size: 10.5px; margin-top: 3px; padding: 2px 5px; }
+body.touch #dock-btn { top: calc(max(8px, env(safe-area-inset-top)) + 104px); }
+body.touch.dock-open .side-btns { top: calc(max(8px, env(safe-area-inset-top)) + 150px); }
+/* toasts: small, near the top, never over the middle */
+body.touch #toasts { top: calc(max(8px, env(safe-area-inset-top)) + 58px); max-width: 60vw; }
+body.touch .toast { font-size: 11.5px; padding: 4px 10px; }
+/* skills: only the ones you have, in an arc around ⚔️ (empty slots show while you pick a slot) */
+body.touch #skillbar { left: auto; transform: none; right: calc(max(18px, env(safe-area-inset-right)) + 88px); bottom: max(14px, env(safe-area-inset-bottom)); flex-direction: row-reverse; flex-wrap: wrap-reverse; gap: 6px; max-width: 168px; justify-content: flex-start; }
+body.touch #skillbar:not(.binding) .skill.empty { display: none; }
+body.touch #skillbar.binding { right: 50%; transform: translateX(50%); max-width: none; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 96px); flex-direction: row; }
+body.touch #skillbar .skill, body.touch #skillbar .skill.empty { width: 48px; height: 48px; border-radius: 50%; }
+body.touch #skillbar .skill .ico { font-size: 22px; line-height: 42px; }
+body.touch #act-btn { right: max(14px, env(safe-area-inset-right)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 96px); font-size: 15px; padding: 9px 13px; }
+/* chat: a few lines, small, out of the way of the stick */
+body.touch #chat { width: min(300px, 48vw); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 120px); }
+body.touch #chat-log { max-height: 15vh; font-size: 11px; }
+body.touch #bounties { display: none; }
+body.touch #bossbar { top: calc(max(8px, env(safe-area-inset-top)) + 100px); width: min(420px, 70vw); }
+/* narrow (portrait) phones: the quest line sits under the vitals instead of beside them */
+@media (max-width: 560px) {
+  body.touch #quest { right: auto; left: max(8px, env(safe-area-inset-left)); top: calc(max(8px, env(safe-area-inset-top)) + 52px); max-width: calc(100vw - 130px); }
+  body.touch #toasts { top: calc(max(8px, env(safe-area-inset-top)) + 100px); }
+  body.touch #guest-cta { top: calc(max(8px, env(safe-area-inset-top)) + 96px) !important; }
+  body.touch #status { top: calc(max(8px, env(safe-area-inset-top)) + 96px) !important; }
+  body:has(#guest-cta:not([hidden])).touch #status { top: calc(max(8px, env(safe-area-inset-top)) + 126px) !important; }
+}

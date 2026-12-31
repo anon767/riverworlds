@@ -271,6 +271,18 @@ async function boot() {
   $('journal-btn').onclick = () => game && game.ui.openJournal();
   $('tree-btn').onclick = () => game && game.ui.openTree();
   $('act-btn').onclick = () => game && game.interactKey();
+  // phones: the attack button (hold to keep fighting) and the folded-away menu buttons
+  if (input.touch) {
+    const atk = $('atk-btn'), dock = $('dock-btn');
+    atk.hidden = false; dock.hidden = false;
+    const up = () => { if (game) { game.atkHeld = false; game.autoTarget = null; } atk.classList.remove('on'); };
+    atk.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!game) return; game.atkHeld = true; atk.classList.add('on'); game.touchAttack(true); });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) atk.addEventListener(ev, up);
+    atk.addEventListener('contextmenu', (e) => e.preventDefault());
+    dock.onclick = () => document.body.classList.toggle('dock-open');
+    // picking anything from the folded menu closes it again
+    document.querySelector('.side-btns').addEventListener('click', (e) => { if (e.target.closest('button') && e.target.closest('button').id !== 'emote-btn') document.body.classList.remove('dock-open'); });
+  }
   $('party-btn').onclick = () => game && game.ui.openParty();
   $('chat-btn').onclick = () => game && ui.openChat();
   // emote picker: 😊 button or G (Alt+1–8 still works, but browsers often use it to switch tabs)

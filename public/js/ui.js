@@ -1131,7 +1131,7 @@ export class UI {
     const t = el('div', `toast${bad ? ' bad' : ''}`, text);
     if (color) { t.style.borderColor = color; t.style.boxShadow = `0 4px 0 rgba(62,39,49,.55), 0 0 18px ${color}`; }
     $('toasts').append(t);
-    while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
+    while ($('toasts').children.length > (document.body.classList.contains('touch') ? 2 : 4)) $('toasts').firstChild.remove();
     setTimeout(() => t.classList.add('out'), 3200);
     setTimeout(() => t.remove(), 3700);
   }
@@ -1245,6 +1245,8 @@ export class UI {
     b.classList.toggle('unspent', n > 0);
     b.dataset.n = n > 9 ? '9+' : String(n);
     b.title = n > 0 ? `${title}: ${n} ${what}${n > 1 ? 's' : ''} to spend!` : title;
+    const d = document.getElementById('dock-btn'), any = document.querySelector('.side-btns .unspent');
+    if (d) { d.classList.toggle('unspent', !!any); d.dataset.n = '!'; }
   }
 
   openWaystones(list, onPick) {

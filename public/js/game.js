@@ -449,6 +449,7 @@ export class Game {
   frame(now) {
     if (this.input.touch) {
       if (this.holdAttack && this.input.mouse.left && !this.build.on) this.attackAtCursor();
+      if (this.atkHeld && !this.build.on) this.touchAttack(false);
       if (!this.input.mouse.left) this.holdAttack = false;
       const it = this.interact, btn = document.getElementById('act-btn');
       const label = it && !this.build.on && !this.ui.blocking() ? (it.kind === 'npc' ? (it.npc.kind === 'runes' ? '💠 Forge' : it.npc.kind === 'quest' || it.npc.kind === 'moth' || it.npc.kind === 'folk' ? '💬 Talk' : it.npc.kind === 'stylist' ? '✂️ Restyle' : '🪙 Trade') : it.kind === 'way' ? '🧭 Travel' : it.kind === 'statue' ? '🗿 Look' : it.kind === 'shrine' ? '🕯️ Pray' : it.kind === 'well' ? '💧 Drink' : it.kind === 'chest' ? '📦 Open' : it.kind === 'arenaboard' ? '🏆 Read' : it.kind === 'newsboard' ? '📜 News' : '📜 Read') : '';
@@ -600,6 +601,21 @@ export class Game {
     for (const c of this.lastCreeps || []) { const d = Math.hypot(c.x - w.x, c.y - 16 - w.y); if (d < bd) { bd = d; tgt = c; } }
     if (tgt) { this.autoTarget = tgt.id; this.autoMove = null; this.holdAttack = true; }
     else { this.autoTarget = null; this.autoMove = { x: w.x, y: w.y + 12 }; }
+  }
+
+  // the ⚔️ button: fight the nearest enemy. Skills aim at it; with the stick idle you step in to
+  // melee range on your own, and swing whenever you're close enough.
+  touchAttack(pressed = true) {
+    if (this.ui.blocking() || this.dead) return;
+    let best = null, bd = 230;
+    for (const c of this.lastCreeps || []) { const d = Math.hypot(c.x - this.me.x, c.y - this.me.y); if (d < bd) { bd = d; best = c; } }
+    if (!best) { if (pressed) this.primaryAttack(this.me.face); return; }
+    this.tapAim = { x: best.x, y: best.y - 12, t: performance.now() };
+    const dx = best.x - this.me.x, dy = best.y - this.me.y;
+    const face = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 0);
+    const ranged = this.primary && this.primary !== 'potion';
+    if (ranged || bd < 54) this.primaryAttack(face);
+    else if (!this.input.stick) { this.autoTarget = best.id; this.autoMove = null; }
   }
 
   // is there an enemy or NPC under this screen point? (lets the joystick side still tap targets)
