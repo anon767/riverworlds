@@ -1535,3 +1535,22 @@ test('monster regions: every creature has a home, and each region spawns its own
   assert.ok(own / total > 0.8, `mostly insects (and a few critters): ${JSON.stringify(seen)}`);
   app.stop();
 });
+
+test('home travel: your claimed plots show up at waystones and take you home', () => {
+  const { app, g, join, wild, own } = harness();
+  const p = join('Homebody', { account: true }), conn = { ws: p.ws, player: p };
+  const guest = join('Drifter'), gconn = { ws: guest.ws, player: guest };
+  wild(p, 200, -150); own(p, 0);
+  // back at Riverhub's waystone
+  p.s = makeState(2 * TILE + 16, -1 * TILE + 8); p.travelAt = 0; p.msgs.length = 0;
+  g.onMessage(conn, { t: 'waystones' });
+  const home = p.msgs.find((m) => m.t === 'waystones').list.find((w) => w.home);
+  assert.ok(home && home.known && home.name === 'Your home', 'listed as a destination');
+  g.onMessage(conn, { t: 'travel', x: home.x, y: home.y, home: true });
+  assert.ok(Math.hypot(p.s.x / TILE - 200, p.s.y / TILE + 150) < 12, 'home');
+  // someone else can't use your plot as a destination
+  guest.s = makeState(2 * TILE + 16, -1 * TILE + 8); guest.travelAt = 0;
+  g.onMessage(gconn, { t: 'travel', x: home.x, y: home.y, home: true });
+  assert.ok(Math.hypot(guest.s.x / TILE - 2, guest.s.y / TILE + 1) < 3, 'guest stays put');
+  app.stop();
+});

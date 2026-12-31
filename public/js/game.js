@@ -145,7 +145,7 @@ export class Game {
       }
       case 'arenaTop': this.ui.setArenaTop(m.list, m.me); break;
       case 'arenaBoard': this.ui.openArenaBoard(m); break;
-      case 'waystones': this.ui.openWaystones(m.list, (w) => this.net.send({ t: 'travel', x: w.x, y: w.y })); break;
+      case 'waystones': this.ui.openWaystones(m.list, (w) => this.net.send({ t: 'travel', x: w.x, y: w.y, home: !!w.home })); break;
       case 'act': {
         if (m.id !== this.myId) { const v = this.visFor(m.id); v.slashT = 0; v.slashFace = m.f; this.sfxFrom('swish', m.id); }
         break;

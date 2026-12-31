@@ -1239,15 +1239,15 @@ export class UI {
   }
 
   openWaystones(list, onPick) {
-    const sorted = [...list].sort((a, b) => (b.known ? 1 : 0) - (a.known ? 1 : 0));
+    const sorted = [...list].sort((a, b) => (b.home ? 2 : b.known ? 1 : 0) - (a.home ? 2 : a.known ? 1 : 0));
     const items = sorted.map((w) => {
       const b = el('button', `way${w.known === false ? ' locked' : ''}`);
-      b.append(el('b', '', `${w.known === false ? '🔒 ' : ''}${w.name}`), el('small', '', w.known === false ? `${w.x}, ${w.y} · walk there once to attune` : `${w.x}, ${w.y} · ${w.owner}`));
+      b.append(el('b', '', `${w.home ? '🏡 ' : w.known === false ? '🔒 ' : ''}${w.name}`), el('small', '', w.known === false ? `${w.x}, ${w.y} · walk there once to attune` : `${w.x}, ${w.y} · ${w.owner}`));
       b.disabled = w.known === false;
       b.onclick = () => { this.closeModal(); onPick(w); };
       return b;
     });
-    this.openModal('ways', [el('h2', '', 'Waystones'), el('p', 'sub', 'Step through to any waystone you have visited. Walk up to a new one to attune to it.'), el('div', 'list', null), ...items]);
+    this.openModal('ways', [el('h2', '', 'Waystones'), el('p', 'sub', 'Step through to any waystone you have visited, or home to your own plot. Walk up to a new waystone to attune to it.'), el('div', 'list', null), ...items]);
   }
 
   openPlayers() {

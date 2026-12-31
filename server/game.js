@@ -1195,7 +1195,7 @@ export class Game {
         return this.quests.evaluate(p, this);
       }
       case 'travel': return this.onTravel(p, msg);
-      case 'waystones': this.send(p, { t: 'waystones', list: this.world.waystones().map((w) => ({ ...w, known: this.knowsWay(p, w) })) }); return;
+      case 'waystones': this.send(p, { t: 'waystones', list: [...this.homeSpots(p), ...this.world.waystones().map((w) => ({ ...w, known: this.knowsWay(p, w) }))] }); return;
       case 'arenaBoard': {
         const A = this.world.gen.arenas.find((a) => a.key === msg.key);
         if (!A || Math.hypot(p.s.x - (A.board[0] + 1) * TILE, p.s.y - (A.board[1] + 0.5) * TILE) > 4 * TILE) return this.send(p, { t: 'toast', m: 'Walk up to the board to read it.', bad: true });
@@ -1313,11 +1313,18 @@ export class Game {
       if (OBJ_BY_ID[o]?.waystone) { near = true; break; }
     }
     if (!near && !p.user.admin) { this.send(p, { t: 'toast', m: 'Stand next to a waystone to travel.', bad: true }); return; }
-    const target = this.world.waystones().find((w) => w.x === msg.x && w.y === msg.y);
+    const target = (msg.home ? this.homeSpots(p) : this.world.waystones()).find((w) => w.x === msg.x && w.y === msg.y);
     if (!target) { this.send(p, { t: 'toast', m: 'That waystone is gone.', bad: true }); return; }
-    if (!this.knowsWay(p, target) && !p.user.admin) { this.send(p, { t: 'toast', m: `You haven't been to ${target.name} yet: walk there once to attune to its waystone.`, bad: true }); return; }
+    if (!target.home && !this.knowsWay(p, target) && !p.user.admin) { this.send(p, { t: 'toast', m: `You haven't been to ${target.name} yet: walk there once to attune to its waystone.`, bad: true }); return; }
     p.travelAt = now;
-    this.teleport(p, target.x, target.y + 1, `Travelled to ${target.name}`);
+    this.teleport(p, target.x, target.y + 1, target.home ? 'Home again. Your own patch of the valley.' : `Travelled to ${target.name}`);
+  }
+
+  // your claimed plots, as travel destinations from any waystone (the middle of each plot)
+  homeSpots(p) {
+    if (!p.user || p.user.guest) return [];
+    const mine = this.s.claimsOf.all(p.id);
+    return mine.map((c, i) => ({ x: c.cx * CHUNK + CHUNK / 2, y: c.cy * CHUNK + CHUNK / 2 - 1, name: mine.length > 1 ? `Your home ${i + 1}` : 'Your home', owner: 'your plot', home: true, known: true }));
   }
 
   teleport(p, tx, ty, note) {
