@@ -780,7 +780,8 @@ test('party invite links: signed token, friend joins your party and lands next t
   wild(host);
   const tok = host.msgs.find((m) => m.t === 'welcome').partyToken;
   assert.ok(tok && g.inviteOwner(tok) === host.id);
-  assert.equal(g.inviteOwner(tok.slice(0, -1) + 'x'), null, 'forged tokens are rejected');
+  // forge by changing the last character (to one that's actually different: a real token can end in 'x')
+  assert.equal(g.inviteOwner(tok.slice(0, -1) + (tok.at(-1) === 'x' ? 'y' : 'x')), null, 'forged tokens are rejected');
   g.onMessage({ ws: friend.ws, player: friend }, { t: 'joinLink', token: tok });
   assert.ok(friend.party && friend.party === host.party, 'joined the party');
   assert.ok(Math.hypot(friend.s.x - host.s.x, friend.s.y - host.s.y) < 10 * TILE, 'landed next to the host');
@@ -1218,4 +1219,42 @@ test('bomb slimes keep their distance from Riverhub', () => {
   let bombs = 0;
   for (let i = 0; i < 40; i++) { g.creeps.list.clear(); for (let t = 0; t < 20; t++) { g.creeps.spawnT = 0; g.creeps.step(1 / 30, [p], false); } for (const c of g.creeps.list.values()) if (c.kind === 'bombslime' && Math.hypot(c.x / TILE, c.y / TILE) < 75) bombs++; }
   assert.equal(bombs, 0, 'no bomb slimes within 75 tiles of the town');
+});
+
+test('death: wake in the nearest town, lose a tenth of your coins (not in the arena); waystones need attuning; arena leaderboard', () => {
+  const { g, join, wild, arena } = harness();
+  const p = join('Wanderer'); const conn = { ws: p.ws, player: p };
+  const T = g.world.gen.towns[0];
+  // fall near Lanternrest → wake by its well, 10% of the coins gone
+  p.s = makeState((T.x + 30) * TILE, T.y * TILE); p.inv.coins = 1000;
+  g.knockOut(p, { name: 'a wolf' });
+  assert.equal(p.inv.coins, 900);
+  assert.ok(p.msgs.some((m) => m.t === 'down' && m.lost === 100));
+  p.respawnAt = 0; g.step();
+  assert.ok(Math.hypot(p.s.x / TILE - T.x, p.s.y / TILE - T.y) < T.half, 'woke in Lanternrest');
+  // fall near Riverhub → the Shrine of Waking
+  wild(p, 40, -30); g.knockOut(p, { name: 'a slime' }); p.respawnAt = 0; g.step();
+  assert.ok(Math.hypot(p.s.x / TILE - RESPAWN_AT[0], p.s.y / TILE - RESPAWN_AT[1]) < 4, 'woke at the shrine');
+  // arena deaths cost nothing
+  const coins = p.inv.coins;
+  g.knockOut(p, { name: 'Rival', player: true }); p.respawnAt = 0; g.step();
+  assert.equal(p.inv.coins, coins);
+  // waystones: Lanternrest is locked until you've been there
+  p.s = makeState(2 * TILE + 16, -1 * TILE + 8); p.travelAt = 0;
+  const wl = g.world.waystones().find((w) => w.name === 'Lanternrest');
+  p.msgs.length = 0;
+  g.onMessage(conn, { t: 'travel', x: wl.x, y: wl.y });
+  assert.ok(p.msgs.some((m) => m.t === 'toast' && /attune/.test(m.m)), 'not attuned yet');
+  p.s = makeState((wl.x + 0.5) * TILE, (wl.y + 2) * TILE); g.attuneWays(p);
+  assert.ok(p.prog.ways.includes(`${wl.x},${wl.y}`), 'attuned by walking up to it');
+  p.s = makeState(2 * TILE + 16, -1 * TILE + 8); p.travelAt = 0;
+  g.onMessage(conn, { t: 'travel', x: wl.x, y: wl.y });
+  assert.ok(Math.hypot(p.s.x / TILE - wl.x, p.s.y / TILE - wl.y) < 4, 'travelled to Lanternrest');
+  // arena leaderboard
+  const a = join('Champion', { account: true }), b = join('Challenger', { account: true });
+  for (const q of [a, b]) { q.prog.level = 20; q.prog.q.done.push('m1', 'm2', 'm3'); g.recompute(q); }
+  arena(a); arena(b, 1, 0);
+  b.hp = 1; g.pvpHit(a, b, 999999, { crit: 0 });
+  assert.ok(b.dead && a.prog.arena.wins === 1 && b.prog.arena.losses === 1);
+  assert.ok(g.arenaTop().some(([n, w]) => n === 'Champion' && w === 1), 'on the leaderboard');
 });

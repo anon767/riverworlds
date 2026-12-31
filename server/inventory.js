@@ -94,7 +94,7 @@ export function lookFromGear(base, eq) {
 
 // Loot from a defeated creep: coins always, sometimes an item.
 export function rollLoot(creep, der, cls = null, rand = Math.random) {
-  const coins = Math.round((3 + creep.level * 2 + rand() * creep.level * 2) * (creep.elite ? 5 : 1) * (1 + der.coinBonus));
+  const coins = Math.round((2 + creep.level + rand() * creep.level) * (creep.elite ? 3 : 1) * (1 + der.coinBonus)); // about half of what it was: gold should feel earned
   const boss = CREEPS[creep.kind]?.boss;
   // items are a treat, not a flood: 4% from normal creatures, half of champions, a quarter as often from summoned minions
   const chance = creep.minion ? 0 : (boss ? 1 : creep.elite ? 0.25 : 0.02) * (boss ? 1 : 1 + der.lootBonus * 2);

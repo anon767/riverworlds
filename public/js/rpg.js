@@ -1,10 +1,9 @@
 import { drawCharacter } from './sprites.js';
-// RPG UI: character sheet (attributes, equipment, bag), merchant shop, origin
-// questionnaire, item icons and tooltips.
+// RPG UI: character sheet (attributes, equipment, bag), merchant shop, item icons and tooltips.
 import { WARDROBE_ITEMS, PALETTES } from '/shared/catalog.js';
 import { CLASSES } from '/shared/classes.js';
 import { EL_ICON, EL_NAME, STATUS, EL_STATUS } from '/shared/elements.js';
-import { BASES, RARITIES, SLOTS, SLOT_NAMES, STAT_NAMES, ATTRS, ATTR_KEYS, ORIGIN, originResult, itemValue } from '/shared/items.js';
+import { BASES, RARITIES, SLOTS, SLOT_NAMES, STAT_NAMES, ATTRS, ATTR_KEYS, itemValue } from '/shared/items.js';
 import { loadImage } from './sprites.js';
 
 const $ = (id) => document.getElementById(id);
@@ -365,35 +364,4 @@ export class RPG {
     if (this.sellTab) renderSell(); else renderBuy();
   }
 
-  // ---- origin questionnaire --------------------------------------------------------
-  openOrigin() {
-    const answers = [];
-    const step = (i) => {
-      if (i >= ORIGIN.length) return summary();
-      const q = ORIGIN[i];
-      const btns = q.a.map((a, j) => {
-        const b = el('button', 'way');
-        const gains = ATTR_KEYS.filter((k) => a[k]).map((k) => `+${a[k]} ${ATTRS[k].name}`);
-        if (a.coins) gains.push(`+${a.coins} coins`);
-        if (a.gift) gains.push(`gift: ${BASES[a.gift].name}`);
-        b.append(el('b', '', a.t), el('small', '', gains.join(' · ')));
-        b.onclick = () => { answers[i] = j; step(i + 1); };
-        return b;
-      });
-      this.ui.openModal('origin', [el('p', 'sub', `Your story · ${i + 1} / ${ORIGIN.length}`), el('h2', '', q.q), ...btns]);
-    };
-    const summary = () => {
-      const r = originResult(answers);
-      const lines = ATTR_KEYS.map((k) => { const row = el('div', 'attr'); row.append(el('b', '', ATTRS[k].name), el('span', 'v', `${r.attrs[k]}`), el('small', 'ad', ATTRS[k].desc)); return row; });
-      const ok = el('button', 'primary', 'This is me');
-      ok.onclick = () => { this.send({ t: 'origin', answers }); this.ui.closeModal(); this.ui.toast('Your story is written. Welcome to Riverworlds!'); };
-      const redo = el('button', 'ghost', 'Start over');
-      redo.onclick = () => { answers.length = 0; step(0); };
-      const extra = [];
-      if (r.coins) extra.push(`${r.coins} coins`);
-      for (const g of r.gifts) extra.push(BASES[g].name);
-      this.ui.openModal('origin', [el('h2', '', 'Who you are'), ...lines, el('p', 'sub', extra.length ? `You also bring: ${extra.join(', ')}` : ''), ok, redo]);
-    };
-    step(0);
-  }
 }

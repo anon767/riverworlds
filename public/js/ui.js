@@ -154,7 +154,7 @@ export class UI {
     requestAnimationFrame(() => requestAnimationFrame(() => f.classList.remove('on')));
   }
 
-  downBy(name, line) { $('down-by').textContent = `Struck down by ${name}`; $('down-line').textContent = line || 'You sink beneath the river…'; }
+  downBy(name, line, lost = 0) { $('down-by').textContent = `Struck down by ${name}${lost ? ` · you dropped ${lost} coins` : ''}`; $('down-line').textContent = line || 'You sink beneath the river…'; }
 
   setParty(leader, list, myId, rules) {
     this.partyState = { leader, list, myId, rules };
@@ -893,6 +893,19 @@ export class UI {
     }
   }
 
+  setArenaTop(list, me) {
+    const box = this.arenaBoard;
+    if (!box || !box.isConnected) return;
+    box.textContent = '';
+    if (!list.length) box.append(el('p', 'tip', 'No arena victories yet. Be the first!'));
+    list.forEach(([name, w, l], i) => {
+      const r = el('div', `arow${name === this.game?.myName ? ' me' : ''}`);
+      r.append(el('b', '', `${['🥇', '🥈', '🥉'][i] || `${i + 1}.`} ${name}`), el('span', '', `${w} win${w === 1 ? '' : 's'} · ${l} loss${l === 1 ? '' : 'es'}`));
+      box.append(r);
+    });
+    box.append(el('p', 'tip', `You: ${me.wins || 0} wins · ${me.losses || 0} losses`));
+  }
+
   openBosses() {
     const g = this.game;
     if (!g) return;
@@ -925,7 +938,9 @@ export class UI {
       arenas.append(r);
     }
     this.openModal('bosses', [el('h2', '', 'World bosses'), el('p', 'tip', 'Bosses wake when someone comes near their lair. Everyone who fights shares the loot, and the first victory gives a unique legendary and a title.'), rows,
-      el('h2', '', 'Arenas'), el('p', 'tip', 'The only places where dreamers fight each other (level 5+, never your own party). Everywhere else is player-safe.'), arenas]);
+      el('h2', '', 'Arenas'), el('p', 'tip', 'The only places where dreamers fight each other (level 5+, never your own party). Everywhere else is player-safe.'), arenas,
+      el('h2', '', '🏆 Arena champions'), this.arenaBoard = el('div', 'arenaboard', 'Loading…')]);
+    this.game.net.send({ t: 'arenaTop' });
   }
 
   zoneBanner(name, sub) {
@@ -1183,13 +1198,15 @@ export class UI {
   }
 
   openWaystones(list, onPick) {
-    const items = list.map((w) => {
-      const b = el('button', 'way');
-      b.append(el('b', '', w.name), el('small', '', `${w.x}, ${w.y} · ${w.owner}`));
+    const sorted = [...list].sort((a, b) => (b.known ? 1 : 0) - (a.known ? 1 : 0));
+    const items = sorted.map((w) => {
+      const b = el('button', `way${w.known === false ? ' locked' : ''}`);
+      b.append(el('b', '', `${w.known === false ? '🔒 ' : ''}${w.name}`), el('small', '', w.known === false ? `${w.x}, ${w.y} · walk there once to attune` : `${w.x}, ${w.y} · ${w.owner}`));
+      b.disabled = w.known === false;
       b.onclick = () => { this.closeModal(); onPick(w); };
       return b;
     });
-    this.openModal('ways', [el('h2', '', 'Waystones'), el('p', 'sub', 'Step through to any waystone in the world.'), el('div', 'list', null), ...items]);
+    this.openModal('ways', [el('h2', '', 'Waystones'), el('p', 'sub', 'Step through to any waystone you have visited. Walk up to a new one to attune to it.'), el('div', 'list', null), ...items]);
   }
 
   openPlayers() {
@@ -1301,8 +1318,8 @@ export class UI {
     musRow.append(mus);
     const help = el('div', 'help');
     help.innerHTML = (g.input?.touch
-      ? '<b>Left side</b> move (joystick) · <b>tap</b> an enemy to walk up and fight · <b>tap</b> the ground to walk · <b>double-tap</b> to swing · <b>hold</b> to keep swinging · <b>Talk</b> button near NPCs · hotbar buttons cast skills<br>'
-      : '<b>WASD</b> walk · <b>Shift</b> run · <b>Click/F</b> attack · <b>1–8</b> hotbar · <b>Alt+1–8</b> emotes · <b>E</b> talk/use · <b>C</b> character · <b>T</b> skill tree · <b>K</b> bosses · <b>R</b> potion · <b>B</b> build · <b>Enter</b> chat · <b>M</b> music · <b>wheel</b> zoom<br>')
+      ? '<b>Left side</b> move (joystick) · <b>tap</b> an enemy to walk up and fight with your standard attack (pick it in the skill tree 📖) · <b>tap</b> the ground to walk · <b>double-tap</b> to attack · <b>hold</b> to keep attacking · <b>Talk</b> button near NPCs and wells · hotbar buttons cast skills and drink potions · 📔 journal · ☠️ bosses &amp; arenas<br>'
+      : '<b>WASD</b> walk · <b>Shift</b> run · <b>Click/F</b> standard attack (pick it in the skill tree) · <b>1–8</b> hotbar · <b>Alt+1–8</b> emotes · <b>E</b> talk/use · <b>C</b> character · <b>T</b> skill tree · <b>J</b> journal · <b>K</b> bosses &amp; arenas · <b>P</b> party · <b>R</b> health potion · <b>Q</b> mana potion · <b>B</b> build · <b>Enter</b> chat · <b>M</b> music · <b>wheel</b> zoom<br>')
       + 'Commands: <code>/claim</code> <code>/unclaim</code> <code>/invite name</code> <code>/p message</code> <code>/who</code> <code>/top</code> <code>/spawn</code>';
     const jb = el('button', 'primary', '📔 Journal: the story so far');
     jb.onclick = () => this.openJournal();

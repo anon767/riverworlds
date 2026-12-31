@@ -23,6 +23,9 @@ No download. Play as a guest, or make an account to keep your name and claim lan
 - **Healing:** health comes back slowly on its own; potions, the heal wells (Riverhub plaza and Lanternrest) and the Shrine of Waking are how you recover.
 - **Lanternrest:** an outpost town far east (around tile 460, creatures ~level 11) at the end of the road from Riverhub's east gate, with a heal well, waystone, Bertram the Trader, Corvin the Runesmith and Pim the Barber. A safe haven like Riverhub.
 - **Healers and buffers:** some packs bring support creatures that hang back: Goblin Menders, Bone Priests (night) and Cult Priests heal hurt allies (✚ on their plate); Orc War Drummers and Troll Witchdoctors buff the pack with War Cry (+40% damage), Frenzy (+60% speed) and Arcane Ward (half damage taken) (⇧ on their plate). Empowered creatures glow with rising chevrons. Kill the support first.
+- **Falling:** you wake in the nearest town (the Shrine of Waking in Riverhub, or by Lanternrest's well) and drop a tenth of the coins you carry; arena fights cost nothing.
+- **Waystones:** travel to any waystone you've visited; walk up to a new one to attune to it (Riverhub's and your own always work).
+- **Arena leaderboard:** every arena victory counts; the ☠️ panel shows the top ten arena champions.
 - **Trading:** stand next to another player and trade items and coins (👥 → Trade, or `/trade name`). Changing an offer clears both accepts and locks accepting for a moment; the server re-checks everything and swaps in one go.
 - **One shared, persistent world**, generated from a seed and extending up to ±2048 tiles in each direction: a winding river with sandbanks, lakes, oak and pine forests, flower meadows, dark earth. Player edits are saved on top.
 - **Building with multi-tile objects.**

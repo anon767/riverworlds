@@ -462,10 +462,15 @@ export class Game {
 
   knockOut(p, source) {
     p.dead = true;
+    p.fellAt = { x: p.s.x, y: p.s.y };
+    // falling to monsters costs a tenth of the coins you carry (arena fights are free)
+    const lost = source.player ? 0 : Math.floor(p.inv.coins * 0.1);
+    if (lost) { p.inv.coins -= lost; this.sendInv(p); }
+    p.lostCoins = lost;
     p.respawnAt = Date.now() + respawnDelay(p.prog.level);
     p.prog.deaths++;
     p.combo = 0;
-    this.send(p, { t: 'down', by: source.name, line: FALL_LINES[Math.floor(Math.random() * FALL_LINES.length)], ms: p.respawnAt - Date.now() });
+    this.send(p, { t: 'down', by: source.name, lost: p.lostCoins || 0, line: FALL_LINES[Math.floor(Math.random() * FALL_LINES.length)], ms: p.respawnAt - Date.now() });
     this.broadcastNear(p, { t: 'pdown', id: p.id });
     this.broadcastAll({ t: 'sys', m: `💫 ${p.name} was knocked out by ${source.name}.` });
   }
@@ -474,7 +479,12 @@ export class Game {
     p.dead = false;
     p.hp = p.maxHp;
     p.mana = p.maxMana;
-    this.teleport(p, RESPAWN_AT[0], RESPAWN_AT[1], 'You wake at the Shrine of Waking, dripping wet. Somewhere, a cat sighs.');
+    // wake in whichever town is nearest to where you fell
+    const at = p.fellAt || { x: p.s.x, y: p.s.y };
+    const spots = [{ x: RESPAWN_AT[0], y: RESPAWN_AT[1], note: 'You wake at the Shrine of Waking, dripping wet. Somewhere, a cat sighs.' },
+      ...this.world.gen.towns.map((t) => ({ x: t.spots.well[0] + 1, y: t.spots.well[1] + 2, note: `You wake beside the well in ${t.name}, dripping wet. The river brought you to the nearest town.` }))];
+    const best = spots.sort((a, b) => Math.hypot(a.x * TILE - at.x, a.y * TILE - at.y) - Math.hypot(b.x * TILE - at.x, b.y * TILE - at.y))[0];
+    this.teleport(p, best.x, best.y, best.note);
     this.creeps.fx.push({ t: 'summon', x: Math.round(p.s.x), y: Math.round(p.s.y), col: 'frost' });
     this.stats(p);
   }
@@ -662,6 +672,16 @@ export class Game {
     this.giveXp(p, xp, `Defeated ${q.name} (PvP)`, { x: q.s.x, y: q.s.y });
     for (const m of this.partyMembers(p)) if (m !== p && !m.dead && Math.hypot(m.s.x - p.s.x, m.s.y - p.s.y) < SHARE_RANGE) this.giveXp(m, xp * 0.5, `Party: ${p.name} defeated ${q.name}`);
     this.broadcastAll({ t: 'sys', m: `⚔ ${p.name} defeated ${q.name}!` });
+    // the arena leaderboard counts every arena victory
+    (p.prog.arena ||= { wins: 0, losses: 0 }).wins++;
+    (q.prog.arena ||= { wins: 0, losses: 0 }).losses++;
+    this.progress.save(p); this.progress.save(q);
+    this.arenaTopAt = 0;
+  }
+
+  arenaTop() {
+    if (!this.arenaTopCache || Date.now() - (this.arenaTopAt || 0) > 30000) { this.arenaTopCache = this.s.arenaTop.all().map((r) => [r.name, r.wins, r.losses || 0]); this.arenaTopAt = Date.now(); }
+    return this.arenaTopCache;
   }
 
   // shapes used by skills/runes/auras (x, y = attack centre in world px; players are hit at their chest)
@@ -1108,7 +1128,8 @@ export class Game {
         return this.quests.evaluate(p, this);
       }
       case 'travel': return this.onTravel(p, msg);
-      case 'waystones': this.send(p, { t: 'waystones', list: this.world.waystones() }); return;
+      case 'waystones': this.send(p, { t: 'waystones', list: this.world.waystones().map((w) => ({ ...w, known: this.knowsWay(p, w) })) }); return;
+      case 'arenaTop': return this.send(p, { t: 'arenaTop', list: this.arenaTop(), me: p.prog.arena || { wins: 0, losses: 0 } });
       case 'upgrade': {
         const r = this.auth.upgrade(p.user, msg.pass);
         if (r.error) this.send(p, { t: 'toast', m: r.error, bad: true });
@@ -1195,6 +1216,20 @@ export class Game {
     for (const { c, list } of by.values()) this.broadcastTiles(c, list);
   }
 
+  // waystones you can travel to: Riverhub's, your own, and every one you've stood next to
+  knowsWay(p, w) {
+    return (w.x === 2 && w.y === -2) || w.owner === p.name || (p.prog.ways || []).includes(`${w.x},${w.y}`);
+  }
+
+  attuneWays(p) {
+    if (!this.wayCache || Date.now() - this.wayCacheAt > 10000) { this.wayCache = this.world.waystones(); this.wayCacheAt = Date.now(); }
+    for (const w of this.wayCache) {
+      if (Math.hypot(p.s.x - (w.x + 0.5) * TILE, p.s.y - (w.y + 1) * TILE) > 4 * TILE || this.knowsWay(p, w)) continue;
+      (p.prog.ways ||= []).push(`${w.x},${w.y}`);
+      this.send(p, { t: 'toast', m: `🧭 You attune to the waystone of ${w.name}. You can travel here from any waystone now.` });
+    }
+  }
+
   onTravel(p, msg) {
     const now = Date.now();
     if (now - p.travelAt < 3000) return;
@@ -1208,6 +1243,7 @@ export class Game {
     if (!near && !p.user.admin) { this.send(p, { t: 'toast', m: 'Stand next to a waystone to travel.', bad: true }); return; }
     const target = this.world.waystones().find((w) => w.x === msg.x && w.y === msg.y);
     if (!target) { this.send(p, { t: 'toast', m: 'That waystone is gone.', bad: true }); return; }
+    if (!this.knowsWay(p, target) && !p.user.admin) { this.send(p, { t: 'toast', m: `You haven't been to ${target.name} yet: walk there once to attune to its waystone.`, bad: true }); return; }
     p.travelAt = now;
     this.teleport(p, target.x, target.y + 1, `Travelled to ${target.name}`);
   }
@@ -1477,7 +1513,7 @@ export class Game {
     }
     this.stepPlayerStatus(now);
     this.skills.step();
-    if (this.tick % 30 === 0) { this.bosses.step(); this.trades.step(); }
+    if (this.tick % 30 === 0) { this.bosses.step(); this.trades.step(); for (const q of this.players.values()) if (!q.dead && !q.dreaming) this.attuneWays(q); }
     if (this.tick % (30 * 30) === 0) this.broadcastAll({ t: 'bosses', list: this.bosses.list() });
     if (this.creeps.fx.length) {
       const list = this.creeps.fx; this.creeps.fx = [];

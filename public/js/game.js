@@ -141,6 +141,7 @@ export class Game {
         if (m.note) this.ui.toast(m.note);
         break;
       }
+      case 'arenaTop': this.ui.setArenaTop(m.list, m.me); break;
       case 'waystones': this.ui.openWaystones(m.list, (w) => this.net.send({ t: 'travel', x: w.x, y: w.y })); break;
       case 'act': {
         if (m.id !== this.myId) { const v = this.visFor(m.id); v.slashT = 0; v.slashFace = m.f; this.audio.play('swish'); }
@@ -191,7 +192,7 @@ export class Game {
         break;
       case 'phit': { const v = this.visFor(m.id); v.flash = 0.15; break; }
       case 'down':
-        this.ui.downBy(m.by, m.line);
+        this.ui.downBy(m.by, m.line, m.lost);
         this.audio.play('down');
         this.ui.combo(0);
         break;
@@ -242,7 +243,6 @@ export class Game {
         this.audio.play('levelup');
         this.fx.bursts.push({ x: this.me.x, y: this.me.y - 30, t: 0, max: 1.2, gold: true });
         break;
-      case 'needOrigin': setTimeout(() => this.rpg.openOrigin(), 600); break;
       case 'dream': this.enterDream(!!m.ask); break;
       case 'fragment': setTimeout(() => { if (!this.ui.modal) this.ui.openFragment(m.text); else this.ui.toast('🌙 You had a strange dream. (Journal: J)'); }, 200); break;
       case 'shopOpen': {

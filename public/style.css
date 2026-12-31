@@ -542,3 +542,6 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.4); }
 .tprimary small { color: #7a6a58; font-weight: 700; }
 #skillbar .skill .pq { position: absolute; right: 3px; bottom: 2px; font: 800 11px var(--ui); color: #fff; text-shadow: 0 1px 0 #000, 0 0 3px #000; }
 #skillbar .skill .pq.none { color: #ff8a8a; }
+.way.locked { opacity: .55; cursor: not-allowed; }
+.arenaboard .arow { display: flex; justify-content: space-between; gap: 8px; padding: 5px 8px; border-radius: 8px; font-size: 13px; }
+.arenaboard .arow:nth-child(odd) { background: #f6ecd8; } .arenaboard .arow.me { background: #ffe9a8; } .arenaboard .arow span { color: #7a6a58; font-weight: 700; }
