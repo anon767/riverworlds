@@ -675,8 +675,24 @@ export class Game {
     // the arena leaderboard counts every arena victory
     (p.prog.arena ||= { wins: 0, losses: 0 }).wins++;
     (q.prog.arena ||= { wins: 0, losses: 0 }).losses++;
+    // and each arena keeps its own record (shown on the board by its south gate)
+    const A = this.world.gen.arenaAt(Math.floor(q.s.x / TILE), Math.floor(q.s.y / TILE));
+    if (A) {
+      ((p.prog.arenaStats ||= {})[A.key] ||= { wins: 0, losses: 0 }).wins++;
+      ((q.prog.arenaStats ||= {})[A.key] ||= { wins: 0, losses: 0 }).losses++;
+      this.arenaBoards = {};
+    }
     this.progress.save(p); this.progress.save(q);
     this.arenaTopAt = 0;
+  }
+
+  arenaTopOf(key) {
+    this.arenaBoards ||= {};
+    const c = this.arenaBoards[key];
+    if (c && Date.now() - c.at < 30000) return c.list;
+    const list = this.s.arenaTopOf.all(key, key, key).map((r) => [r.name, r.wins, r.losses || 0]);
+    this.arenaBoards[key] = { at: Date.now(), list };
+    return list;
   }
 
   arenaTop() {
@@ -1129,6 +1145,11 @@ export class Game {
       }
       case 'travel': return this.onTravel(p, msg);
       case 'waystones': this.send(p, { t: 'waystones', list: this.world.waystones().map((w) => ({ ...w, known: this.knowsWay(p, w) })) }); return;
+      case 'arenaBoard': {
+        const A = this.world.gen.arenas.find((a) => a.key === msg.key);
+        if (!A || Math.hypot(p.s.x - (A.board[0] + 1) * TILE, p.s.y - (A.board[1] + 0.5) * TILE) > 4 * TILE) return this.send(p, { t: 'toast', m: 'Walk up to the board to read it.', bad: true });
+        return this.send(p, { t: 'arenaBoard', key: A.key, name: A.name, color: A.color, list: this.arenaTopOf(A.key), me: p.prog.arenaStats?.[A.key] || { wins: 0, losses: 0 } });
+      }
       case 'arenaTop': return this.send(p, { t: 'arenaTop', list: this.arenaTop(), me: p.prog.arena || { wins: 0, losses: 0 } });
       case 'upgrade': {
         const r = this.auth.upgrade(p.user, msg.pass);

@@ -893,6 +893,20 @@ export class UI {
     }
   }
 
+  // the board by an arena's south gate: that arena's own champions
+  openArenaBoard(m) {
+    const box = el('div', 'arenaboard');
+    if (!m.list.length) box.append(el('p', 'tip', 'Nobody has won here yet. The first name on this board could be yours.'));
+    m.list.forEach(([name, w, l], i) => {
+      const r = el('div', `arow${name === this.game?.myName ? ' me' : ''}`);
+      r.append(el('b', '', `${['🥇', '🥈', '🥉'][i] || `${i + 1}.`} ${name}`), el('span', '', `${w} win${w === 1 ? '' : 's'} · ${l} loss${l === 1 ? '' : 'es'}`));
+      box.append(r);
+    });
+    const head = el('h2', '', `🏆 ${m.name}`); head.style.color = m.color;
+    const close = el('button', 'ghost', 'Close'); close.onclick = () => this.closeModal();
+    this.openModal('arenaboard', [head, el('p', 'sub', 'Champions of this arena (wins here, level 5+, never against your own party).'), box, el('p', 'tip', `You here: ${m.me.wins || 0} wins · ${m.me.losses || 0} losses`), close]);
+  }
+
   setArenaTop(list, me) {
     const box = this.arenaBoard;
     if (!box || !box.isConnected) return;
@@ -939,7 +953,7 @@ export class UI {
     }
     this.openModal('bosses', [el('h2', '', 'World bosses'), el('p', 'tip', 'Bosses wake when someone comes near their lair. Everyone who fights shares the loot, and the first victory gives a unique legendary and a title.'), rows,
       el('h2', '', 'Arenas'), el('p', 'tip', 'The only places where dreamers fight each other (level 5+, never your own party). Everywhere else is player-safe.'), arenas,
-      el('h2', '', '🏆 Arena champions'), this.arenaBoard = el('div', 'arenaboard', 'Loading…')]);
+      el('h2', '', '🏆 Arena champions (all arenas)'), el('p', 'tip', 'Each arena also has its own board by its south gate.'), this.arenaBoard = el('div', 'arenaboard', 'Loading…')]);
     this.game.net.send({ t: 'arenaTop' });
   }
 

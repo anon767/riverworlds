@@ -1257,4 +1257,13 @@ test('death: wake in the nearest town, lose a tenth of your coins (not in the ar
   b.hp = 1; g.pvpHit(a, b, 999999, { crit: 0 });
   assert.ok(b.dead && a.prog.arena.wins === 1 && b.prog.arena.losses === 1);
   assert.ok(g.arenaTop().some(([n, w]) => n === 'Champion' && w === 1), 'on the leaderboard');
+  // and on that arena's own board (read from up close)
+  const A = g.world.gen.arenas[0];
+  assert.ok(g.arenaTopOf(A.key).some(([n, w]) => n === 'Champion' && w === 1), 'on this arena\'s board');
+  assert.ok(!g.arenaTopOf(g.world.gen.arenas[1].key).length, 'other arenas keep their own boards');
+  a.s = makeState((A.board[0] + 1) * TILE, (A.board[1] + 1) * TILE); a.msgs.length = 0;
+  g.onMessage({ ws: a.ws, player: a }, { t: 'arenaBoard', key: A.key });
+  const bm = a.msgs.find((m) => m.t === 'arenaBoard');
+  assert.ok(bm && bm.name === A.name && bm.list[0][0] === 'Champion' && bm.me.wins === 1);
+  assert.equal(g.world.objectAt?.(A.board[0], A.board[1]) ?? g.world.gen.objectAt(A.board[0], A.board[1]), OBJ.arenaboard.id, 'the board stands by the gate');
 });

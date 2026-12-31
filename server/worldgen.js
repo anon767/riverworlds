@@ -243,7 +243,10 @@ function buildArenas(gen, m) {
       place(cx + gx - ox, cy + gy - oy, 'banner', T.cobble);
       place(cx + gx + ox, cy + gy + oy, 'torch', T.cobble);
     }
-    out.push({ key: d.key, name: d.name, color: d.color, x: cx, y: cy });
+    // the champions' board, just outside the south gate
+    const board = [cx + 3, cy + R + 2];
+    place(board[0], board[1], 'arenaboard', null);
+    out.push({ key: d.key, name: d.name, color: d.color, x: cx, y: cy, board });
   }
   return out;
 }

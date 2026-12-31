@@ -172,6 +172,27 @@ export function drawBanner(ctx, x, bottom, t, tx, ty) {
   ctx.fillStyle = '#f4ead2'; ctx.fillRect(Math.round(px - 4 + sw * 0.6), bottom - 63, 4, 1.5); ctx.fillRect(Math.round(px + 4 + sw * 0.6), bottom - 63, 4, 1.5);
 }
 
+// ---- arena boards: a wooden notice board with a trophy and the arena's colours -------------
+export function drawArenaBoard(ctx, x, bottom, t, tx, ty) {
+  let col = '#c8402e';
+  for (const a of arenaInfo.list) if (Math.abs(a.x - tx) <= 14 && Math.abs(a.y - ty) <= 14) { col = a.color; break; }
+  const cx = x + 32;
+  ctx.fillStyle = 'rgba(30,20,40,0.28)'; ctx.beginPath(); ctx.ellipse(cx, bottom - 3, 28, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#5a3e2c'; ctx.fillRect(x + 8, bottom - 50, 5, 48); ctx.fillRect(x + 51, bottom - 50, 5, 48);
+  ctx.fillStyle = '#7a5434'; ctx.fillRect(x + 4, bottom - 56, 56, 34);
+  ctx.fillStyle = '#9a6e44'; ctx.fillRect(x + 4, bottom - 56, 56, 3);
+  ctx.fillStyle = '#f1e4c4'; ctx.fillRect(x + 9, bottom - 51, 46, 25);
+  ctx.fillStyle = col; ctx.fillRect(x + 9, bottom - 51, 46, 5);
+  ctx.fillStyle = '#7a6a58'; for (let i = 0; i < 4; i++) ctx.fillRect(x + 13, bottom - 42 + i * 4, 20 + ((i * 7) % 15), 1);
+  // little trophy
+  ctx.fillStyle = '#ffd23f'; ctx.fillRect(cx + 12, bottom - 43, 8, 6); ctx.fillRect(cx + 15, bottom - 37, 2, 3); ctx.fillRect(cx + 13, bottom - 34, 6, 2);
+  ctx.fillStyle = '#c89a20'; ctx.fillRect(cx + 11, bottom - 42, 1, 3); ctx.fillRect(cx + 20, bottom - 42, 1, 3);
+  // pennant on top, fluttering
+  const sw = Math.sin(t * 3 + tx) * 2;
+  ctx.fillStyle = '#5a3e2c'; ctx.fillRect(cx - 1, bottom - 70, 2, 14);
+  ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(cx + 1, bottom - 70); ctx.lineTo(cx + 15 + sw, bottom - 66); ctx.lineTo(cx + 1, bottom - 62); ctx.closePath(); ctx.fill();
+}
+
 // ---- heal wells: a stone well with a little roof; its water glows ------------------------
 export function drawWell(ctx, x, bottom, t) {
   const cx = x + 32;

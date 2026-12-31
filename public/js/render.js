@@ -6,7 +6,7 @@ import { TILE, CHUNK, OBJ_BY_ID, T, MAX_STAMP_W, MAX_STAMP_H, occupiedOffsets, C
 import { CHUNK_PX } from './chunks.js';
 import { drawObject, drawCharacter, drawCreep, objectGhost, terrainIcon, sheets } from './sprites.js';
 import TERRAIN_LAYOUT from '/shared/terrain.gen.js';
-import { drawVael, vaelLight, drawMoth, drawShrine, shrineLights, drawBanner, drawWell, wellLight } from './vael.js';
+import { drawVael, vaelLight, drawMoth, drawShrine, shrineLights, drawBanner, drawWell, wellLight, drawArenaBoard } from './vael.js';
 const GLOW_COLORS = { fire: '#ff8a3c', frost: '#7fe7ff', shock: '#fff27a', poison: '#7cff5a', shadow: '#b07aff', holy: '#ffd23f' };
 
 function rand(a, b) { return a + Math.random() * (b - a); }
@@ -232,6 +232,7 @@ export class Renderer {
       else if (def.custom === 'shrine') drawShrine(ctx, tx * TILE, (ty + 1) * TILE, t);
       else if (def.custom === 'banner') drawBanner(ctx, tx * TILE, (ty + 1) * TILE, t, tx, ty);
       else if (def.custom === 'well') drawWell(ctx, tx * TILE, (ty + 1) * TILE, t);
+      else if (def.custom === 'arenaboard') drawArenaBoard(ctx, tx * TILE, (ty + 1) * TILE, t, tx, ty);
       else drawObject(ctx, def, tx, ty, t, world);
       // chimney smoke curling up from homes
       if ((def.key === 'cottage' || def.key === 'stonehouse') && Math.random() < dt * 1.6) this.particles.push({ kind: 'smoke', x: (tx + 1.5) * TILE + rand(-3, 3), y: (ty - 5.2) * TILE, life: rand(3, 5), max: 5, seed: Math.random() * 10 });

@@ -105,6 +105,7 @@ export function openDb(file) {
     setInv: q('UPDATE users SET inv = ? WHERE id = ?'),
     setRef: q('UPDATE users SET ref = ? WHERE id = ? AND ref IS NULL'),
     explore: q('INSERT OR IGNORE INTO explored (user_id, cx, cy) VALUES (?, ?, ?)'),
+    arenaTopOf: q("SELECT name, json_extract(prog, '$.arenaStats.' || ? || '.wins') AS wins, json_extract(prog, '$.arenaStats.' || ? || '.losses') AS losses FROM users WHERE json_extract(prog, '$.arenaStats.' || ? || '.wins') > 0 ORDER BY wins DESC, losses ASC LIMIT 10"),
     arenaTop: q("SELECT name, json_extract(prog, '$.arena.wins') AS wins, json_extract(prog, '$.arena.losses') AS losses FROM users WHERE json_extract(prog, '$.arena.wins') > 0 ORDER BY wins DESC, losses ASC LIMIT 10"),
     topLevels: q("SELECT name, json_extract(prog, '$.level') AS level, json_extract(prog, '$.xpTotal') AS xp FROM users WHERE prog IS NOT NULL ORDER BY xp DESC LIMIT 10"),
   };
