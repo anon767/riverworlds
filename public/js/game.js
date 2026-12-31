@@ -13,6 +13,7 @@ import { BOSSES } from '/shared/bosses.js';
 import { CLASSES, skillsFor } from '/shared/classes.js';
 import { RARITIES } from '/shared/items.js';
 import { DreamRoom } from './dream.js';
+import { Critters } from './critters.js';
 import { statue, arenaInfo } from './vael.js';
 import { statueStage, STATUE_AT, MOTH_DREAMS } from '/shared/lore.js';
 import { ClientWorld } from './chunks.js';
@@ -221,7 +222,7 @@ export class Game {
         if (this.ui.modal === 'forge') this.ui.openForge();
         break;
       case 'npcs': this.npcs = m.list; this.applyNpcMarks(); break;
-      case 'folk': for (const [id, x, y, face, moving] of m.l) { const n = this.npcs.find((q) => q.id === id); if (!n) continue; if (n.gx == null || Math.hypot(x - n.x, y - n.y) > 200) { n.x = x; n.y = y; } n.gx = x; n.gy = y; n.face = face; n.moving = !!moving; } break;
+      case 'folk': for (const [id, x, y, face, moving, hidden] of m.l) { const n = this.npcs.find((q) => q.id === id); if (!n) continue; if (n.gx == null || Math.hypot(x - n.x, y - n.y) > 200) { n.x = x; n.y = y; } n.gx = x; n.gy = y; n.face = face; n.moving = !!moving; n.hidden = !!hidden; } break;
       case 'quests':
         this.quests = m;
         statue.stage = statueStage(m.doneIds || []);
@@ -483,6 +484,9 @@ export class Game {
 
     const { players, creeps } = this.sampleEntities(dt);
     this.creatureVoices(creeps);
+    if (!this.critters) this.critters = new Critters();
+    if (!this.critters.made && this.towns) this.critters.init(this.towns);
+    this.critters.step(dt, this.me);
     this.tryMothDream(creeps);
     this.seenAt = new Map(players.map((q) => [q.id, q]));
     this.lastCreeps = creeps;
@@ -498,7 +502,7 @@ export class Game {
     const day = this.dayState();
     const interact = this.findInteract(mx, my);
     const scene = {
-      world: this.world, players, creeps, fx: this.fx, me: this.myRender, night: day.night, dusk: day.dusk, rain: day.rain, rustle: this.rustle,
+      world: this.world, players, creeps, critters: this.critters?.list, fx: this.fx, me: this.myRender, night: day.night, dusk: day.dusk, rain: day.rain, rustle: this.rustle,
       build: this.build.on ? this.buildScene(mx, my) : null,
       signPopup: !this.build.on && interact && interact.kind === 'sign' ? interact : null,
       hint: this.build.on || !interact ? null : interact.kind === 'way' ? { x: interact.x * TILE + 16, y: (interact.y - 1) * TILE - 4, text: `Travel from ${interact.name}` } : interact.kind === 'statue' ? { x: (interact.x + 1) * TILE, y: (interact.y - 5) * TILE, text: 'The Statue of Vael' } : interact.kind === 'shrine' ? { x: (interact.x + 0.5) * TILE, y: (interact.y - 3) * TILE, text: 'The Shrine of Waking' } : interact.kind === 'well' ? { x: (interact.x + 1) * TILE, y: (interact.y - 2.4) * TILE, text: 'Heal well: drink to restore health and mana' } : interact.kind === 'chest' ? { x: (interact.x + 0.5) * TILE, y: (interact.y - 0.6) * TILE, text: `Open ${interact.name.toLowerCase()}` } : interact.kind === 'arenaboard' ? { x: (interact.x + 1) * TILE, y: (interact.y - 2.2) * TILE, text: `${interact.arena?.name || 'Arena'} champions` } : interact.kind === 'newsboard' ? { x: (interact.x + 1) * TILE, y: (interact.y - 1.35) * TILE, text: 'River News: what dreamers did today' } : interact.kind === 'npc' ? { x: interact.npc.x, y: interact.npc.y - (interact.npc.kind === 'moth' ? 44 : 70), text: interact.npc.kind === 'moth' ? 'Talk to Moth' : interact.npc.kind === 'folk' ? `Talk to ${interact.npc.name}` : interact.npc.kind === 'stylist' ? `${interact.npc.name}: new look` : interact.npc.kind === 'quest' ? `Talk to ${interact.npc.name}` : interact.npc.kind === 'runes' ? `${interact.npc.name}: rune forge` : `Trade with ${interact.npc.name}` } : null,
@@ -779,6 +783,7 @@ export class Game {
     // the statue, a well...): they're only offered when nothing else is close
     let folk = null, fd = 60;
     for (const n of this.npcs) {
+      if (n.hidden) continue; // off duty
       const d = Math.hypot(n.x - x, n.y - y);
       if (n.kind === 'folk') { if (d < fd) { folk = { kind: 'npc', npc: n }; fd = d; } continue; }
       if (d < 60 && d < bd) { best = { kind: 'npc', npc: n }; bd = d; }

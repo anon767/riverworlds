@@ -1615,7 +1615,7 @@ export class Game {
     }
     this.stepPlayerStatus(now);
     this.skills.step();
-    this.folk.step(1 / 30);
+    this.folk.step(1 / 30, this.isNight());
     if (this.tick % 6 === 0) this.broadcastAll({ t: 'folk', l: this.folk.positions() });
     if (this.tick % 30 === 0) { this.bosses.step(); this.trades.step(); for (const q of this.players.values()) if (!q.dead && !q.dreaming) this.attuneWays(q); }
     if (this.tick % (30 * 30) === 0) this.broadcastAll({ t: 'bosses', list: this.bosses.list() });

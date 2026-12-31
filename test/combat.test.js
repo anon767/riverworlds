@@ -1380,7 +1380,8 @@ test('chests built before storage existed belong to whoever placed them; village
 test('townsfolk stroll around their town and never walk into walls or water', () => {
   const { app, g } = harness();
   const folk = g.npcList().filter((n) => n.kind === 'folk');
-  assert.equal(folk.length, 2);
+  assert.equal(folk.length, 5);
+  assert.ok(g.folk.list.find((n) => n.key === 'folk_dorran').night, 'the watchman only walks at night');
   assert.ok(folk.every((n) => n.lines.length >= 3 && n.look));
   const start = g.folk.positions().map(([, x, y]) => [x, y]);
   let moved = 0;

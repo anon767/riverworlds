@@ -8,6 +8,7 @@ import { drawObject, drawCharacter, drawCreep, objectGhost, terrainIcon, sheets 
 import TERRAIN_LAYOUT from '/shared/terrain.gen.js';
 import { drawVael, vaelLight, drawMoth, drawShrine, shrineLights, drawBanner, drawWell, wellLight, drawArenaBoard, drawNewsBoard } from './vael.js';
 import { drawDrowned, riseOf } from './horrors.js';
+import { drawCritter } from './critters.js';
 const GLOW_COLORS = { fire: '#ff8a3c', frost: '#7fe7ff', shock: '#fff27a', poison: '#7cff5a', shadow: '#b07aff', holy: '#ffd23f' };
 
 function rand(a, b) { return a + Math.random() * (b - a); }
@@ -206,18 +207,31 @@ export class Renderer {
       }
     }
     for (const p of scene.players) items.push({ y: p.y, player: p });
-    for (const n of scene.npcs || []) items.push({ y: n.y, npc: n });
+    for (const n of scene.npcs || []) {
+      if (n.hidden) continue;
+      items.push({ y: n.y, npc: n });
+      if (n.lantern) lights.push({ x: n.x + 9, y: n.y - 22, r: 3.4 * TILE, c: '#ffcf7a', night: true, fire: true, seed: n.id }); // the watchman's lantern
+    }
     for (const c of scene.creeps || []) items.push({ y: c.y, creep: c });
+    for (const k of scene.critters || []) if (k.state !== 'gone' && k.x > o.x - 40 && k.x < o.x + vw + 40 && k.y > o.y - 40 && k.y < o.y + vh + 40) items.push({ y: k.y, critter: k });
     items.sort((a, b) => a.y - b.y);
     const t = this.time;
     for (const it of items) {
       if (it.player) { this.drawPlayer(it.player, scene); continue; }
+      if (it.critter) { drawCritter(ctx, it.critter, t); continue; }
       if (it.npc) {
         const n = it.npc;
         if (n.kind === 'moth') { drawMoth(ctx, n.x, n.y, t + n.id, scene.night > 0.6); continue; }
         ctx.fillStyle = 'rgba(30,20,40,0.28)';
         ctx.beginPath(); ctx.ellipse(n.x, n.y + 1, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
-        drawCharacter(ctx, n.look, n.x, n.y, { t: t + n.id, face: n.face || 0, moving: !!n.moving });
+        if (n.scale && n.scale !== 1) { ctx.save(); ctx.translate(n.x, n.y); ctx.scale(n.scale, n.scale); drawCharacter(ctx, n.look, 0, 0, { t: t + n.id, face: n.face || 0, moving: !!n.moving }); ctx.restore(); }
+        else drawCharacter(ctx, n.look, n.x, n.y, { t: t + n.id, face: n.face || 0, moving: !!n.moving });
+        if (n.lantern) { // a little lantern in the hand
+          const lx = Math.round(n.x + (n.face === 1 ? -10 : 9)), ly = Math.round(n.y - 24 + Math.sin(t * 6 + n.id) * (n.moving ? 1.5 : 0.4));
+          ctx.fillStyle = '#3a2a20'; ctx.fillRect(lx - 3, ly - 6, 6, 2); ctx.fillRect(lx - 1, ly - 8, 2, 2);
+          ctx.fillStyle = `rgba(255,214,120,${0.85 + 0.15 * Math.sin(t * 9 + n.id)})`; ctx.fillRect(lx - 2, ly - 4, 4, 5);
+          ctx.fillStyle = '#3a2a20'; ctx.fillRect(lx - 3, ly + 1, 6, 1);
+        }
         continue;
       }
       if (it.creep && CREEPS[it.creep.kind]?.proc === 'drowned') {
@@ -273,7 +287,7 @@ export class Renderer {
     this.drawGrade(scene);
     for (const p of scene.players) this.drawLabels(p);
     for (const c of scene.creeps || []) this.drawCreepPlate(c);
-    for (const n of scene.npcs || []) this.drawNpcPlate(n);
+    for (const n of scene.npcs || []) if (!n.hidden) this.drawNpcPlate(n);
     if (scene.fx) this.drawFloaters(scene.fx.floaters, dt);
     if (scene.markers) this.drawMarkers(scene.markers, scene.npcs);
     if (scene.signPopup) this.drawSign(scene.signPopup);
@@ -832,7 +846,7 @@ export class Renderer {
 
   drawNpcPlate(n) {
     const ctx = this.ctx;
-    const s = this.worldToScreen(n.x, n.y - (n.kind === 'moth' ? 34 : 52));
+    const s = this.worldToScreen(n.x, n.y - (n.kind === 'moth' ? 34 : 52 * (n.scale || 1)));
     ctx.font = '800 12px Nunito, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
