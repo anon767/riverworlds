@@ -378,7 +378,8 @@ export class Skills {
     p.mana -= cost;
     g.stats(p);
     const rk = Math.max(0, rank(p.prog, `cls_${s.key}`) - 1); // rank 1 = learned; ranks 2–3 add power
-    const cd = cooldownOf(p.prog.cls, s) * 1000 * (1 - 0.08 * rk);
+    // most skills cool down 8% faster per upgrade; some (Arrow Volley) lose whole seconds
+    const cd = (s.cdRank ? Math.max(1, cooldownOf(p.prog.cls, s) - s.cdRank * rk) : cooldownOf(p.prog.cls, s) * (1 - 0.08 * rk)) * 1000;
     p.skillCd[s.key] = t + cd;
     g.send(p, { t: 'skillCd', k: s.key, cd });
     // aim: clamp to range

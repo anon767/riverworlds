@@ -22,7 +22,7 @@ export const CLASSES = {
     passive: { text: '+12% swing speed, +8% crit', speedPct: 12, crit: 8 },
     gear: 'Leather armour and hoods',
     skills: [
-      { key: 'volley', name: 'Arrow Volley', level: 10, cd: 5, mult: 1.1, arrows: 5, range: 260, spread: 0.5, text: 'Fire a fan of five arrows toward your cursor.' },
+      { key: 'volley', name: 'Arrow Volley', level: 10, cd: 5, cdRank: 1, mult: 1.1, arrows: 5, range: 260, spread: 0.5, text: 'Fire a fan of five arrows toward your cursor. Each upgrade: 1 s shorter cooldown.' },
       { key: 'mark', name: 'Hunter’s Mark', level: 15, cd: 20, dur: 8, crit: 0.5, text: 'For 8 s, +50% crit chance and +30% speed.' },
       { key: 'rain', name: 'Rain of Arrows', level: 22, cd: 22, mult: 1.3, radius: 100, waves: 4, range: 300, text: 'Arrows pour down on the target area four times.' },
       { key: 'storm', name: 'Arrow Storm', level: 30, cd: 30, mult: 1.6, arrows: 24, range: 300, text: 'Spin and loose 24 arrows in every direction, twice.' },

@@ -184,6 +184,20 @@ function buildTowns(gen, m) {
     for (let y = 4; y <= 8; y++) for (let x = -9; x <= -5; x++) set(cx + x, cy + y, T.meadow, 0);
     place(cx - 7, cy + 7, 'young_tree', T.meadow);
     for (const [x, y] of [[-3, -3], [2, -3], [-3, 3], [2, 3], [-H + 1, -2], [H - 1, -2], [-2, -H + 1], [1, H - 1]]) place(cx + x, cy + y, 'torch', null);
+    // ---- care (a town called Lanternrest should glow): lanterns down both streets, a fenced
+    // vegetable garden where the chickens live, a travellers' campfire, shrubs by the houses
+    for (const [x, y] of [[-7, -2], [7, -2], [-10, 1], [-7, 1], [7, 1], [10, 1], [-2, -6], [1, -6], [-2, 6], [1, 6], [-2, 9], [1, -9]]) place(cx + x, cy + y, 'torch', null);
+    for (let x = -10; x <= -4; x++) for (const y of [3, 9]) place(cx + x, cy + y, 'picket', T.grass); // garden fence (gate on the east side)
+    for (let y = 4; y <= 8; y++) { place(cx - 10, cy + y, 'picket', T.grass); if (y !== 6) place(cx - 4, cy + y, 'picket', T.grass); }
+    const crops = ['lettuce', 'carrots', 'corn', 'tomato', 'potatoes'];
+    for (let y = 4; y <= 8; y += 2) for (let x = -9; x <= -6; x++) if (!(x === -7 && y === 7)) place(cx + x, cy + y, crops[(x + y + 20) % crops.length], T.meadow);
+    place(cx + 6, cy + 9, 'campfire', T.dirt); // the travellers' rest
+    for (const [x, y] of [[5, 9], [7, 9], [6, 8]]) place(cx + x, cy + y, 'stump', T.dirt);
+    for (let y = 8; y <= 10; y++) for (let x = 4; x <= 8; x++) if (!m.get(`${cx + x},${cy + y}`)?.o) set(cx + x, cy + y, T.dirt, 0);
+    place(cx + 9, cy + 9, 'hay', T.grass); place(cx + 9, cy + 7, 'bucket', T.grass);
+    for (const x of [-8, -6, -2, 1, 5, 8]) place(cx + x, cy - 3, 'shrub', T.grass); // greenery by the houses
+    for (const [x, y, k] of [[-9, -2, 'toadstool'], [9, 2, 'mushrooms'], [-6, 2, 'shrub']]) place(cx + x, cy + y, k, null);
+    for (const [x, y] of [[-10, 10], [10, 4]]) place(cx + x, cy + y, 'young_tree', T.grass);
     // the important bits
     const spots = { well: [cx - 4, cy + 2], waystone: [cx + 2, cy - 2], sign: [cx - 2, cy + 2], merchant: [cx + 5, cy + 2], runes: [cx + 4, cy - 2], stylist: [cx - 6, cy - 1] };
     place(spots.well[0], spots.well[1], 'well', T.cobble);

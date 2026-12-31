@@ -333,18 +333,7 @@ export class WorldFx {
     for (const c of [...(scene.creeps || []), ...(scene.players || [])]) {
       if (!(c.burn || c.chill || c.shock || c.poison || c.curse || c.root || c.silence || c.fear || c.blind || c.frozenSt) || c.dead) continue;
       const sc = (c.kind && CREEPS[c.kind]?.scale) || 1, h = 30 * sc;
-      if (c.root) {
-        // vines curling around the feet
-        ctx.save(); ctx.translate(c.x, c.y);
-        ctx.strokeStyle = '#3f8a2a'; ctx.lineWidth = 3;
-        for (let k = 0; k < 4; k++) {
-          const a0 = (k / 4) * TAU + t0 * 0.5;
-          ctx.beginPath(); ctx.moveTo(Math.cos(a0) * 14 * sc, Math.sin(a0) * 5);
-          ctx.quadraticCurveTo(Math.cos(a0 + 0.8) * 4, -10 * sc, Math.cos(a0 + 1.6) * 8 * sc, -18 * sc + Math.sin(t0 * 3 + k) * 2); ctx.stroke();
-        }
-        ctx.fillStyle = '#7cd65a'; for (let k = 0; k < 4; k++) { const a0 = (k / 4) * TAU + t0 * 0.5; ctx.beginPath(); ctx.ellipse(Math.cos(a0 + 1.6) * 8 * sc, -18 * sc, 3, 2, a0, 0, TAU); ctx.fill(); }
-        ctx.restore();
-      }
+      if (c.root) drawEntangled(ctx, c.x, c.y, sc, t0 + (c.id || 0));
       if (c.frozenSt) {
         ctx.save(); ctx.globalAlpha = 0.55; ctx.fillStyle = '#bff4ff'; ctx.strokeStyle = '#5fc8e8'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(c.x - 14, c.y + 2); ctx.lineTo(c.x - 16, c.y - 44); ctx.lineTo(c.x - 4, c.y - 54); ctx.lineTo(c.x + 14, c.y - 46); ctx.lineTo(c.x + 15, c.y + 2); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -800,4 +789,40 @@ export class WorldFx {
       }
     }
   }
+}
+
+// Entangled: thick pixel vines burst out of cracked earth and coil up around the legs; the part of
+// each coil behind the legs is darker, so they read as wrapped around. Trembles as you struggle.
+function drawEntangled(ctx, x, y, sc, t) {
+  const B = Math.max(2, Math.round(2 * sc)); // chunky pixels
+  const px = (X, Y, col, w = B, h = B) => { ctx.fillStyle = col; ctx.fillRect(Math.round(X), Math.round(Y), w, h); };
+  const shake = Math.sin(t * 38) * 0.8;
+  ctx.save();
+  ctx.translate(x + shake, y);
+  // cracked earth under the feet
+  ctx.fillStyle = 'rgba(58,40,24,0.85)'; ctx.beginPath(); ctx.ellipse(0, 1, 17 * sc, 5.5 * sc, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(96,70,42,0.9)'; ctx.beginPath(); ctx.ellipse(0, 0, 12 * sc, 3.5 * sc, 0, 0, Math.PI * 2); ctx.fill();
+  for (let k = 0; k < 6; k++) { const a = k * 1.05 + 0.3; px(Math.cos(a) * 15 * sc, Math.sin(a) * 5 * sc, '#2a1c10', B, 1); px(Math.cos(a) * 18 * sc, Math.sin(a) * 6 * sc + 1, '#2a1c10', 1, 1); }
+  // the vines: each starts at the edge of the patch and spirals up around the legs
+  const V = 5;
+  for (let pass = 0; pass < 2; pass++) { // 0 = the parts behind the legs, 1 = in front
+    for (let k = 0; k < V; k++) {
+      const a0 = (k / V) * Math.PI * 2 + 0.4, H = (16 + (k % 3) * 5) * sc, turns = 1.15 + (k % 2) * 0.3;
+      for (let i = 0; i <= 22; i++) {
+        const s = i / 22, a = a0 + s * turns * Math.PI * 2 + Math.sin(t * 2 + k) * 0.08;
+        const R = (13 - s * 6) * sc, front = Math.sin(a) > 0;
+        if ((pass === 1) !== front) continue;
+        const vx = Math.cos(a) * R, vy = Math.sin(a) * R * 0.32 - s * H;
+        px(vx - B / 2, vy - B / 2, front ? (i % 4 < 2 ? '#3f8a2a' : '#4f9e30') : '#24501a');
+        if (front && i % 4 === 0) px(vx - B / 2, vy - B / 2 - 1, '#7cd65a', B, 1); // light catching the stem
+        if (front && i % 7 === 3) { // a leaf, fluttering
+          const lf = Math.sin(t * 6 + k * 2 + i) > 0 ? 1 : 0;
+          px(vx + (Math.cos(a) > 0 ? B : -2 * B), vy - B - lf, '#6cc84a', B * 2, B);
+          px(vx + (Math.cos(a) > 0 ? B : -2 * B), vy - lf, '#3f8a2a', B, 1);
+        }
+        if (front && i === 22) px(vx - 1, vy - B - 1, '#a8e070', 2, 2); // curled tip
+      }
+    }
+  }
+  ctx.restore();
 }

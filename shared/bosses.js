@@ -141,7 +141,7 @@ export const BOSS_KEYS = Object.keys(BOSSES);
 export const bossByKind = (k) => BOSSES[k] || null;
 
 // Named regions, so the map feels like places. Sector by direction, ring by distance.
-const RINGS = [
+export const RINGS = [
   { max: 100, names: ['Northfield', 'Bramble Hills', 'Riverbend', 'Willow Shallows', 'Sunny Meadows', 'Old Orchard', 'Mossy Banks', 'Foxglove Glen'] },
   { max: 260, names: ['Whispering Pines', 'Honeycomb Heath', 'Lantern Moor', 'Saltreed Flats', 'Gloopwater Bog', 'Hollowroot Wood', 'Mirefen', 'Greywatch Downs'] },
   { max: 520, names: ['The Broken Labyrinth', 'Emberwold', 'Thornmarch', 'The Bone Orchard', 'Duskmire', 'Grubnak’s Warcamp', 'Ashen Steppe', 'Frostbarrow'] },

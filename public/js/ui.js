@@ -658,7 +658,7 @@ export class UI {
       const icon = n.kind === 'rune' ? RUNE_ICONS[n.rune] : n.kind === 'class' ? SKILL_ICONS[CLASSES[g.cls]?.skills[n.skill]?.key] : n.icon;
       const status = gated && !r ? (g.cls ? '🔒 other classes' : '🔒 needs a class') : !r && n.kind === 'rune' ? `Lv ${n.level}` : n.max > 1 ? `${n.kind !== 'passive' ? 'Rank ' : ''}${r}/${n.max}` : r ? 'Learned' : `Lv ${n.level}`;
       node.append(el('span', 'ico', icon || '✦'), el('b', '', n.name), el('small', '', status));
-      if (n.kind === 'passive') node.append(el('i', 'kind', 'passive'));
+      if (n.kind === 'passive' && !(gated && !r)) node.append(el('i', 'kind', 'passive')); // the lock note already fills that corner
       // learned active skills: a small button to put them on the hotbar (tapping the node itself ranks it up)
       if (entry) { const bb = el('span', 'tbind', '＋ bar'); bb.title = 'Put on your hotbar'; bb.onclick = (ev) => { ev.stopPropagation(); this.startBinding(entry, n.name); }; node.append(bb); }
       node.title = `${n.name}${n.kind === 'rune' ? ` (${SHAPE_NAME[RUNES[n.rune].shape]}, ${RUNES[n.rune].cd}s)` : ''}\n${n.text}\nNeeds level ${n.level}.${missing ? `\n${missing}` : ''}`;
@@ -905,7 +905,7 @@ export class UI {
     });
     const head = el('h2', '', `🏆 ${m.name}`); head.style.color = m.color;
     const close = el('button', 'ghost', 'Close'); close.onclick = () => this.closeModal();
-    this.openModal('arenaboard', [head, el('p', 'sub', 'Champions of this arena (wins here, level 5+, never against your own party).'), box, el('p', 'tip', `You here: ${m.me.wins || 0} wins · ${m.me.losses || 0} losses`), close]);
+    this.openModal('arenaboard', [head, el('p', 'sub', 'Champions of this arena'), box, el('p', 'tip', `You here: ${m.me.wins || 0} wins · ${m.me.losses || 0} losses`), close]);
   }
 
   setArenaTop(list, me) {

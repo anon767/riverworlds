@@ -318,7 +318,8 @@ export function drawCreep(ctx, kind, x, y, face, moving, t, hit, elite = false, 
   const shake = windup ? (Math.random() - 0.5) * 3 : 0;
   const filter = hit ? 'brightness(2.4)' : frozen ? 'grayscale(1) sepia(1) hue-rotate(160deg) saturate(3) brightness(1.2)' : windup ? 'brightness(1.3) saturate(1.6) hue-rotate(-20deg)' : elite ? 'sepia(1) saturate(3.5) hue-rotate(-5deg) brightness(1.15)' : (def.filter || 'none');
   const w = def.fw * sc, h = def.fh * sc;
-  ctx.drawImage(filtered(img, filter), frame * def.fw, row * def.fh, def.fw, def.fh, Math.round(x - w / 2 + shake), Math.round(y - h + 4 - lift), w, h);
+  // sink: sheets that centre the creature in the frame (crawling bugs) instead of standing it on the bottom edge
+  ctx.drawImage(filtered(img, filter), frame * def.fw, row * def.fh, def.fw, def.fh, Math.round(x - w / 2 + shake), Math.round(y - h + 4 - lift + (def.sink || 0) * sc), w, h);
 }
 
 export { TERRAIN, OBJ_BY_ID };

@@ -46,11 +46,11 @@ save(sheet(56, 71, [[back, back], [front, front2], [front, front2], [lunge, fron
 for colour, kit in (('red', 'pitchfork'), ('blue', 'sword shield')):
     save(src(f'LPC Imp 2__{colour}__walk - {kit}.png'), f'imp_{colour}')
 
-# Centipede: one 24-frame strip in a 5-wide grid of 64x64: down x6, up x6, left x6, right x6.
+# Centipede: one 24-frame strip in a 5-wide grid of 128x128 cells: down x6, up x6, left x6, right x6.
 c = src('[LPC] Centipede__png__lpc_centipede.png')
-strip = [cut(c, 64, 64, i % 5, i // 5) for i in range(24)]
+strip = [cut(c, 128, 128, i % 5, i // 5) for i in range(24)]
 down, up, left, right = strip[0:6], strip[6:12], strip[12:18], strip[18:24]
-save(sheet(64, 64, [up, left, down, right]), 'centipede')
+save(sheet(128, 128, [up, left, down, right]), 'centipede')
 
 # Mimic: 5x4 of 16x24; rows front, back, left, right; columns closed, squashed, opening, open, biting.
 m = src('chest_mimic.png')

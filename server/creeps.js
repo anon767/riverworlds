@@ -3,6 +3,7 @@
 // state machine: wander → chase → windup (telegraph) → strike → recover,
 // with a leash back home. Adding a creature is data only.
 import { CREEPS, TILE, TERRAIN, creepLevelAt } from '../shared/catalog.js';
+import { familyAt, inFamily } from '../shared/regions.js';
 import { CHAMPS, SPELLS } from '../shared/spells.js';
 import { cast, pickSpell } from './abilities.js';
 import { elementVs, WHEEL } from '../shared/elements.js';
@@ -33,9 +34,10 @@ export function inHazard(h, px, py) {
 }
 
 export class Creeps {
-  constructor(world, isSafe) {
+  constructor(world, isSafe, noSpawn = isSafe) {
     this.world = world;
     this.isSafe = isSafe; // (tx, ty) => true inside Riverhub / claimed land
+    this.noSpawn = noSpawn; // isSafe plus a quiet ring around towns
     this.list = new Map();
     this.nextId = 1;
     this.spawnT = 0;
@@ -184,17 +186,22 @@ export class Creeps {
         if (near >= PER_PLAYER) continue;
         const a = Math.random() * Math.PI * 2, r = rand(SPAWN_MIN, SPAWN_MAX);
         const tx = Math.floor(p.s.x / TILE + Math.cos(a) * r), ty = Math.floor(p.s.y / TILE + Math.sin(a) * r);
-        if (this.isSafe(tx, ty) || this.world.gen?.arenaAt(tx, ty)) continue; // no creatures in town, on claims or in arenas
+        if (this.noSpawn(tx, ty) || this.world.gen?.arenaAt(tx, ty)) continue; // no creatures in town, on claims or in arenas
         const g = this.world.tile(tx, ty).g;
         const lvlHere = creepLevelAt(tx, ty) + (night ? 1 : 0);
         const choices = Object.entries(CREEPS).filter(([, d]) => !d.noSpawn && d.where.includes(TERRAIN[g]?.key) && !(d.night && !night) && !(d.day && night) && (!d.minLvl || lvlHere >= d.minLvl) && (!d.minDist || Math.hypot(tx, ty) >= d.minDist) && (!d.nearWater || this.nearWater(tx, ty)));
-        if (!choices.length) continue;
+        // each region has its own family of creatures (shared/regions.js); if none of them fits here
+        // (terrain, time of day), the gentle wild critters fill in, more sparsely
+        const fam = familyAt(tx, ty);
+        let pool = choices.filter(([k]) => inFamily(k, fam)), thin = 1;
+        if (!pool.length) { pool = choices.filter(([k]) => inFamily(k, 'wilds')); thin = 0.5; }
+        if (!pool.length) continue;
         // level banding: creatures near their tier show up most, outlevelled ones fade away
-        const weight = (d) => { const over = lvlHere - (d.minLvl || 1); return d.density * (over > 14 ? 0.08 : over > 9 ? 0.35 : over < 6 ? 1.6 : 1); };
-        const total = choices.reduce((s, [, d]) => s + weight(d), 0);
+        const weight = (d) => { const over = lvlHere - (d.minLvl || 1); return thin * d.density * (over > 14 ? 0.08 : over > 9 ? 0.35 : over < 6 ? 1.6 : 1); };
+        const total = pool.reduce((s, [, d]) => s + weight(d), 0);
         if (Math.random() > Math.min(1, total)) continue;
-        let pick = Math.random() * total, kind = choices[0][0];
-        for (const [k, d] of choices) { pick -= weight(d); if (pick <= 0) { kind = k; break; } }
+        let pick = Math.random() * total, kind = pool[0][0];
+        for (const [k, d] of pool) { pick -= weight(d); if (pick <= 0) { kind = k; break; } }
         if (!CREEPS[kind].fly && this.world.solid(tx, ty)) continue;
         const first = this.spawn(kind, tx, ty, night);
         // Diablo-style adds: bigger packs deeper in; from level 15 most creatures roam in groups
@@ -203,7 +210,7 @@ export class Creeps {
           const extra = Math.floor(rand(pk[0], pk[1] + 1)) - 1 + Math.floor(Math.max(0, lvlHere - 8) / 9);
           for (let k = 0; k < extra; k++) {
             const ex = tx + Math.floor(rand(-2, 3)), ey = ty + Math.floor(rand(-2, 3));
-            if (!this.world.solid(ex, ey) && !this.isSafe(ex, ey)) { const m = this.spawn(kind, ex, ey, night); m.hx = first.hx; m.hy = first.hy; }
+            if (!this.world.solid(ex, ey) && !this.noSpawn(ex, ey)) { const m = this.spawn(kind, ex, ey, night); m.hx = first.hx; m.hy = first.hy; }
           }
         }
         // a healer tags along with some packs (about 30% from level 4): kill it first
@@ -211,7 +218,7 @@ export class Creeps {
           const opts = ['mender', ...(lvlHere >= 8 ? ['drummer'] : []), ...(night && lvlHere >= 9 ? ['bonepriest', 'bonepriest'] : []), ...(lvlHere >= 13 ? ['priest'] : []), ...(lvlHere >= 16 ? ['witchdoctor'] : [])];
           const hk = opts[Math.floor(Math.random() * opts.length)];
           const ex = tx + Math.floor(rand(-3, 4)), ey = ty + Math.floor(rand(-3, 4));
-          if (!this.world.solid(ex, ey) && !this.isSafe(ex, ey) && !this.world.gen?.arenaAt(ex, ey)) { const m = this.spawn(hk, ex, ey, night); m.hx = first.hx; m.hy = first.hy; }
+          if (!this.world.solid(ex, ey) && !this.noSpawn(ex, ey) && !this.world.gen?.arenaAt(ex, ey)) { const m = this.spawn(hk, ex, ey, night); m.hx = first.hx; m.hy = first.hy; }
         }
         // shooters escort melee creatures: they hang back while the others close in
         const esc = CREEPS[kind].escort;
@@ -220,7 +227,7 @@ export class Creeps {
           const n = 1 + (lvlHere >= 14 && Math.random() < 0.5 ? 1 : 0);
           for (let k = 0; k < n; k++) {
             const ex = tx + Math.floor(rand(-3, 4)), ey = ty + Math.floor(rand(-3, 4));
-            if (!this.world.solid(ex, ey) && !this.isSafe(ex, ey) && !this.world.gen?.arenaAt(ex, ey)) { const m = this.spawn(ek, ex, ey, night); m.hx = first.hx; m.hy = first.hy; }
+            if (!this.world.solid(ex, ey) && !this.noSpawn(ex, ey) && !this.world.gen?.arenaAt(ex, ey)) { const m = this.spawn(ek, ex, ey, night); m.hx = first.hx; m.hy = first.hy; }
           }
         }
       }

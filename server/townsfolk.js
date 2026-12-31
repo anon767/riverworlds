@@ -55,6 +55,18 @@ const FOLK = [
     ],
   },
   {
+    // sits by the travellers' campfire in Lanternrest and tells stories
+    key: 'folk_fenwick', name: 'Old Fenwick', title: 'the storyteller', town: 'lanternrest', off: [4, 9], r: 0, face: 2,
+    look: { bt: 'male', skin: 'taupe', head: 'human', hair: 'plain', hairColor: 'white', torso: 'cardigan', torsoColor: 'maroon', legs: 'pantaloons', legsColor: 'brown', feet: 'boots', feetColor: 'brown', weapon: null },
+    lines: [
+      'Sit, traveller. The fire’s warm and the night’s long. Want a story?',
+      'Before the bell drowned, they say the lanterns here burned blue. Blue as Vael’s eyes.',
+      'A dreamer once walked east past the last lantern. Came back a week later. Wouldn’t say a word about it. Just smiled.',
+      'Corvin says the runes remember their makers. I say the makers remember the runes.',
+      'Every lantern in this town was lit from one ember. Nobody remembers who carried it here.',
+    ],
+  },
+  {
     key: 'folk_lanternrest', name: 'Wynn the Lamplighter', town: 'lanternrest', r: 8,
     look: { bt: 'female', skin: 'light', head: 'human_f', hair: 'long', hairColor: 'ginger', torso: 'cardigan', torsoColor: 'navy', legs: 'skirt', legsColor: 'charcoal', feet: 'shoes', feetColor: 'black', hat: 'hood', hatColor: 'brown', weapon: null },
     lines: [
@@ -75,7 +87,7 @@ export class Townsfolk {
     this.list = [];
     FOLK.forEach((f, i) => {
       const town = f.town ? world.gen.towns.find((t) => t.key === f.town) : null;
-      const at = f.at ? { x: f.at[0], y: f.at[1] } : town;
+      const at = f.at ? { x: f.at[0], y: f.at[1] } : town && f.off ? { x: town.x + f.off[0], y: town.y + f.off[1] } : town;
       if (!at) return;
       const home = this.freeSpot(at.x, at.y);
       this.list.push({

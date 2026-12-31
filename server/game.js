@@ -74,7 +74,8 @@ export class Game {
     this.rosterDirty = false;
     this.epoch = Date.now();
     this.progress = new Progress(store);
-    this.creeps = new Creeps(world, (tx, ty) => this.isSafe(tx, ty));
+    // creatures never spawn within TOWN_BUFFER tiles of a town's walls (a calm walk out of town)
+    this.creeps = new Creeps(world, (tx, ty) => this.isSafe(tx, ty), (tx, ty) => this.isSafe(tx, ty) || this.nearTown(tx, ty));
     this.parties = new Map();
     this.nextParty = 1;
     this.merchants = new Merchants(world, (tx, ty) => this.isSafe(tx, ty), (m) => this.system(m));
@@ -114,6 +115,11 @@ export class Game {
     const cx = Math.floor(tx / CHUNK), cy = Math.floor(ty / CHUNK);
     if (Math.abs(cx + 0.5) <= SPAWN_PROTECT + 0.5 && Math.abs(cy + 0.5) <= SPAWN_PROTECT + 0.5) return true;
     return this.world.claims.has(`${cx},${cy}`);
+  }
+
+  nearTown(tx, ty) {
+    const B = 12;
+    return this.world.gen.towns.some((t) => Math.abs(tx - t.x) <= t.half + B && Math.abs(ty - t.y) <= t.half + B);
   }
 
   playerSafe(p) { return this.isSafe(Math.floor(p.s.x / TILE), Math.floor(p.s.y / TILE)); }
@@ -1318,8 +1324,10 @@ export class Game {
     const pos = this.world.findOpen(tx, ty);
     p.s.x = pos.x; p.s.y = pos.y;
     p.inputs.length = 0;
-    this.updateSubscriptions(p, true);
+    // tell the client it moved BEFORE streaming the new terrain, so it never treats the fresh
+    // chunks as "far away" (from where it used to be) and throws them out
     this.send(p, { t: 'teleport', x: pos.x, y: pos.y, note });
+    this.updateSubscriptions(p, true);
   }
 
   // ---- storage chests (built chests; only their owner can open them) ---------------------

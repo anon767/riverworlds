@@ -59,7 +59,7 @@ export class ClientWorld {
   setChunk(data) {
     const c = {
       cx: data.cx, cy: data.cy, g: Uint8Array.from(data.g), o: Uint16Array.from(data.o),
-      signs: data.signs || [], ways: data.ways || [], canvas: null, masks: null,
+      signs: data.signs || [], ways: data.ways || [], canvas: null, masks: null, at: performance.now(),
     };
     this.chunks.set(key(c.cx, c.cy), c);
     this.markDirty(c.cx, c.cy, true);
@@ -139,7 +139,9 @@ export class ClientWorld {
 
   dropFar(cx, cy, r) {
     for (const [k, c] of this.chunks) {
-      if (Math.abs(c.cx - cx) > r || Math.abs(c.cy - cy) > r) { this.chunks.delete(k); this.renderQueue.delete(c); }
+      // never drop a chunk that just arrived: the server streams terrain for where we're going
+      // (a waystone trip, a respawn) and won't send it again
+      if ((Math.abs(c.cx - cx) > r || Math.abs(c.cy - cy) > r) && performance.now() - c.at > 5000) { this.chunks.delete(k); this.renderQueue.delete(c); }
     }
   }
 

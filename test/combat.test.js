@@ -1130,6 +1130,7 @@ test('shooters: archers keep their distance and fire; melee packs bring ranged e
   assert.ok(shot, 'the archer fires arrows');
   // escorts: goblin packs bring archers along (55% per pack, so try a few)
   let escorted = false;
+  p.s = makeState(-150 * TILE, -150 * TILE); // Greywatch Downs: goblin country, where goblins bring archers
   for (let i = 0; i < 40 && !escorted; i++) {
     g.creeps.list.clear();
     const kinds = new Set();
@@ -1380,7 +1381,7 @@ test('chests built before storage existed belong to whoever placed them; village
 test('townsfolk stroll around their town and never walk into walls or water', () => {
   const { app, g } = harness();
   const folk = g.npcList().filter((n) => n.kind === 'folk');
-  assert.equal(folk.length, 5);
+  assert.equal(folk.length, 6);
   assert.ok(g.folk.list.find((n) => n.key === 'folk_dorran').night, 'the watchman only walks at night');
   assert.ok(folk.every((n) => n.lines.length >= 3 && n.look));
   const start = g.folk.positions().map(([, x, y]) => [x, y]);
@@ -1494,5 +1495,43 @@ test("Moth's lessons: each turning point sends its dream once", () => {
   for (const L of [3, 4, 5, 6, 7, 8, 9, 10, 11]) g.giveXp(p, xpForLevel(L - 1) + 5, 'test');
   assert.equal(p.prog.level >= 11, true);
   assert.deepEqual(lessons(), ['skills', 'items', 'health', 'bosses', 'class', 'home']);
+  app.stop();
+});
+
+test('no creature spawns within 12 tiles of a town (a calm walk out of Lanternrest)', () => {
+  const { app, g, join } = harness();
+  const t = g.world.gen.towns[0];
+  const p = join('Traveller');
+  p.s = makeState((t.x + t.half + 4) * TILE, t.y * TILE); // just outside the walls
+  for (let i = 0; i < 30 * 60; i++) g.creeps.step(1 / 30, [p], true);
+  const close = [...g.creeps.list.values()].filter((c) => Math.abs(c.hx / TILE - t.x) <= t.half + 12 && Math.abs(c.hy / TILE - t.y) <= t.half + 12);
+  assert.equal(close.length, 0, `${close.length} spawned in the quiet ring`);
+  assert.ok(g.creeps.list.size > 0, 'creatures still spawn further out');
+  app.stop();
+});
+
+test('monster regions: every creature has a home, and each region spawns its own family', async () => {
+  const { FAMILIES, familyAt, inFamily } = await import('../shared/regions.js');
+  const spawnable = Object.entries(CREEPS).filter(([, d]) => !d.noSpawn && !d.worldBoss).map(([k]) => k);
+  for (const k of spawnable) assert.ok(Object.values(FAMILIES).some((f) => f.includes(k)), `${k} belongs to a family`);
+  // region centres (no blending there)
+  assert.equal(familyAt(0, -40, 0.99), 'wilds');
+  assert.equal(familyAt(130, -130, 0.99), 'insects'); // Honeycomb Heath, north-east
+  assert.equal(familyAt(-180, 0, 0.99), 'undead'); // Mirefen, west: where Ilsa's skeletons come from
+  assert.equal(familyAt(-260, -260, 0.99), 'frost'); // Frostbarrow
+  // spawn lots of creatures around a player in the Honeycomb Heath and see who turns up
+  const { app, g, join } = harness();
+  const p = join('Naturalist');
+  p.s = makeState(150 * TILE, -150 * TILE);
+  const seen = {};
+  for (let round = 0; round < 6; round++) {
+    for (let i = 0; i < 30 * 20; i++) g.creeps.step(1 / 30, [p], false);
+    for (const c of g.creeps.list.values()) seen[c.kind] = (seen[c.kind] || 0) + 1;
+    g.creeps.list.clear();
+  }
+  const total = Object.values(seen).reduce((a, b) => a + b, 0);
+  const own = Object.entries(seen).filter(([k]) => inFamily(k, 'insects') || inFamily(k, 'wilds')).reduce((a, [, n]) => a + n, 0);
+  assert.ok(total > 20, `spawned ${total}`);
+  assert.ok(own / total > 0.8, `mostly insects (and a few critters): ${JSON.stringify(seen)}`);
   app.stop();
 });
