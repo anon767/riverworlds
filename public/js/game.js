@@ -216,6 +216,8 @@ export class Game {
         this.rpg.setInv(m);
         this.bossKills = m.bossKills;
         this.cls = m.cls; this.runes = m.runes || []; this.tree = m.tree || {}; this.sp = m.sp || 0;
+        this.ui.unspent('tree-btn', this.sp, 'Skill tree (T)', 'skill point');
+        this.ui.unspent('char-btn', m.points || 0, 'Character (C)', 'attribute point');
         if (m.bar) { this.bar = m.bar; this.ui.setBar(m.bar, m.cls, m.level); }
         this.primary = m.primary ?? null; this.ui.setPrimary(this.primary, m.cls);
         if (this.ui.modal === 'tree') this.ui.openTree(this.ui.treeShop);

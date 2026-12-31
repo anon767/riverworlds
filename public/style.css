@@ -110,6 +110,11 @@ kbd { display: inline-block; font: 700 11px var(--ui); padding: 1px 6px; border-
 .side-btns { right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); display: flex; gap: 8px; }
 .side-btns button { width: 46px; height: 46px; font-size: 20px; border: 3px solid var(--outline); border-radius: 10px; background: var(--paper); box-shadow: 0 4px 0 var(--outline); }
 .side-btns button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--outline); }
+/* points to spend: the button glows and wears a count */
+.side-btns button { position: relative; }
+.side-btns button.unspent { background: #fff3c4; animation: unspent 1.4s ease-in-out infinite; }
+.side-btns button.unspent::after { content: attr(data-n); position: absolute; top: -9px; right: -9px; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; background: #e2483d; color: #fff; border: 2px solid var(--outline); font: 900 11px/16px var(--ui); text-align: center; pointer-events: none; }
+@keyframes unspent { 0%, 100% { box-shadow: 0 4px 0 var(--outline), 0 0 0 0 rgba(255, 196, 60, 0.0); } 50% { box-shadow: 0 4px 0 var(--outline), 0 0 14px 4px rgba(255, 196, 60, 0.85); } }
 body.building #build-btn { background: var(--gold); }
 
 /* palette */

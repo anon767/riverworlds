@@ -1238,6 +1238,15 @@ export class UI {
     });
   }
 
+  // a glowing badge on a dock button while there are points to spend there
+  unspent(id, n, title, what) {
+    const b = document.getElementById(id);
+    if (!b) return;
+    b.classList.toggle('unspent', n > 0);
+    b.dataset.n = n > 9 ? '9+' : String(n);
+    b.title = n > 0 ? `${title}: ${n} ${what}${n > 1 ? 's' : ''} to spend!` : title;
+  }
+
   openWaystones(list, onPick) {
     const sorted = [...list].sort((a, b) => (b.home ? 2 : b.known ? 1 : 0) - (a.home ? 2 : a.known ? 1 : 0));
     const items = sorted.map((w) => {
