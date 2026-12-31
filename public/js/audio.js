@@ -98,7 +98,7 @@ export class Audio {
     o.frequency.setValueAtTime(f0, t);
     o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
     const g = c.createGain();
-    this.env(g, t, 0.005, dur, vol);
+    this.env(g, t, 0.005, dur, vol * (this.dist ?? 1));
     o.connect(g).connect(this.master);
     o.start(t);
     o.stop(t + dur + 0.05);
@@ -111,7 +111,7 @@ export class Audio {
     s.buffer = this.noise;
     const f = c.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
     const g = c.createGain();
-    this.env(g, t, 0.004, dur, vol);
+    this.env(g, t, 0.004, dur, vol * (this.dist ?? 1));
     s.connect(f).connect(g).connect(this.master);
     s.start(t, Math.random());
     s.stop(t + dur + 0.05);
@@ -174,14 +174,21 @@ export class Audio {
     const src = c.createBufferSource();
     src.buffer = list[Math.floor(Math.random() * list.length)];
     src.playbackRate.value = pitch * (0.93 + Math.random() * 0.14);
-    const g = c.createGain(); g.gain.value = gain;
+    const g = c.createGain(); g.gain.value = gain * (this.dist ?? 1);
     src.connect(g).connect(this.master);
     src.start();
     return true;
   }
 
-  play(name, pitch = 1) {
-    if (!this.ctx || this.volume <= 0) return;
+  // vol < 1 for sounds that happen some distance away (see Game.sfxAt)
+  play(name, pitch = 1, vol = 1) {
+    if (!this.ctx || this.volume <= 0 || vol <= 0.02) return;
+    const prev = this.dist;
+    this.dist = vol;
+    try { this.playNow(name, pitch); } finally { this.dist = prev; }
+  }
+
+  playNow(name, pitch = 1) {
     const S = SFX[name];
     if (S) {
       let ok = false;

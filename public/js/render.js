@@ -308,7 +308,7 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     if (!p.isMe || p.bubble) {
-      const label = (p.cls ? `${CLASSES[p.cls].icon} ` : '') + p.name + (p.title ? ` the ${p.title}` : '') + (p.guest ? ' ·' : '');
+      const label = (p.cls ? `${CLASSES[p.cls].icon} ` : '') + (p.level ? `Lv ${p.level} ` : '') + p.name + (p.title ? ` the ${p.title}` : '') + (p.guest ? ' ·' : '');
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(30,20,40,0.75)';
       ctx.strokeText(label, s.x, s.y - 2);

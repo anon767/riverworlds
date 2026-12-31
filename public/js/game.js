@@ -128,7 +128,7 @@ export class Game {
       }
       case 'sys': this.ui.sys(m.m); break;
       case 'toast': this.ui.toast(m.m, m.bad); if (m.bad) this.audio.play('error'); break;
-      case 'emote': { const v = this.visFor(m.id); v.emote = { e: m.e, age: 0 }; this.audio.play('emote'); break; }
+      case 'emote': { const v = this.visFor(m.id); v.emote = { e: m.e, age: 0 }; this.sfxFrom('emote', m.id); break; }
       case 'claims': this.setClaims(m.list); this.ui.updateLocation(); break;
       case 'teleport': {
         this.me.x = m.x; this.me.y = m.y;
@@ -145,7 +145,7 @@ export class Game {
       case 'arenaBoard': this.ui.openArenaBoard(m); break;
       case 'waystones': this.ui.openWaystones(m.list, (w) => this.net.send({ t: 'travel', x: w.x, y: w.y })); break;
       case 'act': {
-        if (m.id !== this.myId) { const v = this.visFor(m.id); v.slashT = 0; v.slashFace = m.f; this.audio.play('swish'); }
+        if (m.id !== this.myId) { const v = this.visFor(m.id); v.slashT = 0; v.slashFace = m.f; this.sfxFrom('swish', m.id); }
         break;
       }
       case 'stats':
@@ -271,17 +271,14 @@ export class Game {
       case 'tele': case 'boom': case 'proj': case 'projEnd': case 'summon': case 'blink': case 'dash': case 'leap':
       case 'cast': case 'pool': case 'zap': case 'fall': case 'beamfx': case 'buff': case 'novafx': case 'die': case 'lootbeam': {
         this.wfx.on(m, this.myRender, this.r);
-        const close = Math.hypot(m.x - this.me.x, m.y - this.me.y) < 520;
-        if (close) {
-          if (m.t === 'cast') this.audio.play('cast', m.el);
-          else if (m.t === 'zap' || (m.t === 'fall' && m.k === 'bolt')) this.audio.play('zap');
-          else if (m.t === 'die') this.audio.play(m.big ? 'boom' : m.e ? 'thud' : 'poof');
-          else if (m.t === 'lootbeam') this.audio.play('lootbeam');
-          else if (m.t === 'summon') this.audio.play('summonfx');
-          else if (m.t === 'buff') this.audio.play('rally');
-        }
-        if (m.t === 'tele' && m.col !== 'warn' && Math.hypot(m.x - this.me.x, m.y - this.me.y) < 500) this.audio.play('warn');
-        if (m.t === 'boom' && m.col !== 'warn' && Math.hypot(m.x - this.me.x, m.y - this.me.y) < 500) this.audio.play('thud');
+        if (m.t === 'cast') this.sfxAt('cast', m.x, m.y, m.el);
+        else if (m.t === 'zap' || (m.t === 'fall' && m.k === 'bolt')) this.sfxAt('zap', m.x, m.y);
+        else if (m.t === 'die') this.sfxAt(m.big ? 'boom' : m.e ? 'thud' : 'poof', m.x, m.y);
+        else if (m.t === 'lootbeam') this.sfxAt('lootbeam', m.x, m.y);
+        else if (m.t === 'summon') this.sfxAt('summonfx', m.x, m.y);
+        else if (m.t === 'buff') this.sfxAt('rally', m.x, m.y);
+        if (m.t === 'tele' && m.col !== 'warn') this.sfxAt('warn', m.x, m.y);
+        if (m.t === 'boom' && m.col !== 'warn') this.sfxAt('thud', m.x, m.y);
         break;
       }
       case 'bosses': this.bossList = m.list; if (this.ui.modal === 'bosses') this.ui.openBosses(); break;
@@ -295,7 +292,7 @@ export class Game {
         this.wfx.rune(m, this.r);
         const v = this.visFor(m.id);
         if (m.s !== 'strike' && m.id != null) { v.castT = 0; v.castFace = m.f; }
-        if (Math.hypot(m.x - this.me.x, m.y - this.me.y) < 600) this.audio.play(m.s === 'vortex' ? 'whirlwind' : m.s === 'nova' && m.el === 'fire' ? 'boom' : EL_SOUND[m.el] || RUNE_SOUND[m.s] || 'cast', m.el === 'shadow' || m.el === 'poison' ? 0.75 : 1);
+        this.sfxAt(m.s === 'vortex' ? 'whirlwind' : m.s === 'nova' && m.el === 'fire' ? 'boom' : EL_SOUND[m.el] || RUNE_SOUND[m.s] || 'cast', m.x, m.y, m.el === 'shadow' || m.el === 'poison' ? 0.75 : 1);
         break;
       }
       case 'pst':
@@ -314,8 +311,7 @@ export class Game {
         else if (m.k === 'judgement') { v.slashT = 0; v.slashFace = m.f; }
         else if (m.k === 'quake') { v.slashT = 0; v.slashFace = 0; }
         else if (m.k !== 'guard') { v.castT = 0; v.castFace = m.f; }
-        const near = Math.hypot(m.x - this.me.x, m.y - this.me.y) < 700;
-        if (near && m.k !== 'guard') this.audio.play(m.k);
+        if (m.k !== 'guard') { if (m.id === this.myId) this.audio.play(m.k); else this.sfxAt(m.k, m.x, m.y); }
         if (m.k === 'fireball') this.boomAt = null;
         break;
       }
@@ -373,6 +369,20 @@ export class Game {
     }
   }
 
+  // a sound that happens somewhere in the world: full volume close by, fading out towards the
+  // edge of the screen, silent beyond (other players' fights shouldn't sound like your own)
+  sfxAt(name, x, y, pitch = 1) {
+    if (x == null || y == null) return;
+    const d = Math.hypot(x - this.me.x, y - this.me.y), NEAR = 220, FAR = 760;
+    if (d >= FAR) return;
+    this.audio.play(name, pitch, d <= NEAR ? 1 : 1 - (d - NEAR) / (FAR - NEAR));
+  }
+  sfxFrom(name, id, pitch = 1) {
+    if (id === this.myId) return this.audio.play(name, pitch);
+    const q = this.seenAt?.get(id);
+    if (q) this.sfxAt(name, q.x, q.y, pitch);
+  }
+
   visFor(id) {
     let v = this.vis.get(id);
     if (!v) { v = { walkT: Math.random() * 3, bubble: null, emote: null, slashT: null }; this.vis.set(id, v); }
@@ -420,6 +430,7 @@ export class Game {
     if (Math.random() < 0.02) this.world.dropFar(ctx.cx, ctx.cy, 4);
 
     const { players, creeps } = this.sampleEntities(dt);
+    this.seenAt = new Map(players.map((q) => [q.id, q]));
     this.lastCreeps = creeps;
     const mev = this.visFor(this.myId);
     mev.walkT += dt;
@@ -462,7 +473,7 @@ export class Game {
 
   playerInfo(id) {
     const r = this.roster.get(id);
-    return { id, name: r ? r.name : '…', look: (r && r.look && r.look.bt) ? r.look : DEFAULT_LOOK, guest: r?.guest, admin: r?.admin, cls: r?.cls, title: r?.title, auras: r?.auras || [] };
+    return { id, name: r ? r.name : '…', look: (r && r.look && r.look.bt) ? r.look : DEFAULT_LOOK, guest: r?.guest, admin: r?.admin, cls: r?.cls, level: r?.level, title: r?.title, auras: r?.auras || [] };
   }
 
   // current animation for a player's visual state
