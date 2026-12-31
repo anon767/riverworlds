@@ -165,6 +165,12 @@ export class Creeps {
     return c;
   }
 
+  // on land, but within a few tiles of a river or lake (where the Drowned climb out)
+  nearWater(tx, ty) {
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const k = TERRAIN[this.world.tile(tx + dx, ty + dy).g]?.key; if (k === 'water' || k === 'deep') return true; }
+    return false;
+  }
+
   // Returns events: [{ type: 'strike', pid, dmg, cid }]
   step(dt, players, night) {
     const events = [];
@@ -181,7 +187,7 @@ export class Creeps {
         if (this.isSafe(tx, ty) || this.world.gen?.arenaAt(tx, ty)) continue; // no creatures in town, on claims or in arenas
         const g = this.world.tile(tx, ty).g;
         const lvlHere = creepLevelAt(tx, ty) + (night ? 1 : 0);
-        const choices = Object.entries(CREEPS).filter(([, d]) => !d.noSpawn && d.where.includes(TERRAIN[g]?.key) && !(d.night && !night) && !(d.day && night) && (!d.minLvl || lvlHere >= d.minLvl) && (!d.minDist || Math.hypot(tx, ty) >= d.minDist));
+        const choices = Object.entries(CREEPS).filter(([, d]) => !d.noSpawn && d.where.includes(TERRAIN[g]?.key) && !(d.night && !night) && !(d.day && night) && (!d.minLvl || lvlHere >= d.minLvl) && (!d.minDist || Math.hypot(tx, ty) >= d.minDist) && (!d.nearWater || this.nearWater(tx, ty)));
         if (!choices.length) continue;
         // level banding: creatures near their tier show up most, outlevelled ones fade away
         const weight = (d) => { const over = lvlHere - (d.minLvl || 1); return d.density * (over > 14 ? 0.08 : over > 9 ? 0.35 : over < 6 ? 1.6 : 1); };
@@ -354,7 +360,7 @@ export class Creeps {
           if (d < def.reach + 14) {
             if (c.st?.blind > Date.now() && Math.random() < 0.5) { this.fx.push({ t: 'miss', x: Math.round(target.s.x), y: Math.round(target.s.y - 40) }); break; }
             if (c.mod === 'vampiric') c.hp = Math.min(c.maxHp, c.hp + c.dmg * 0.6);
-            return { type: 'strike', pid: target.id, dmg: c.dmg * (c.st?.curse > Date.now() ? 0.75 : 1), cid: c.id };
+            return { type: 'strike', pid: target.id, dmg: c.dmg * (c.st?.curse > Date.now() ? 0.75 : 1), cid: c.id, status: def.hitStatus, el: def.hitEl };
           }
         }
         break;

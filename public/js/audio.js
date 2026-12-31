@@ -5,6 +5,16 @@ import { TILE, T } from '/shared/catalog.js';
 // plays with a little pitch wobble so repeats don't sound robotic. UI blips stay synthesised.
 // [bank, gain, pitch] (+ synth: also play the old synth layer)
 const SFX = {
+  // creature voices (CC0 creature SFX by rubberduck)
+  howl: { layers: [['howl', 0.55]] },
+  shriek: { layers: [['shriek', 0.45]] },
+  chitter: { layers: [['chitter', 0.5]] },
+  chomp: { layers: [['chomp', 0.6]] },
+  cackle: { layers: [['cackle', 0.45]] },
+  dragonroar: { layers: [['dragonroar', 0.7]] },
+  undead: { layers: [['undead', 0.5]] },
+  gurgle: { layers: [['gurgle', 0.55]] },
+  beastdie: { layers: [['beastdie', 0.5]] },
   swish: { layers: [['swish', 0.45]] },
   hit: { layers: [['hit', 0.55], ['blade', 0.22]] },
   crit: { layers: [['crit', 0.8], ['blade', 0.35]] },
@@ -182,7 +192,8 @@ export class Audio {
 
   // vol < 1 for sounds that happen some distance away (see Game.sfxAt)
   play(name, pitch = 1, vol = 1) {
-    if (!this.ctx || this.volume <= 0 || vol <= 0.02) return;
+    if (!Number.isFinite(pitch) || pitch <= 0) pitch = 1;
+    if (!this.ctx || this.volume <= 0 || !(vol > 0.02)) return;
     const prev = this.dist;
     this.dist = vol;
     try { this.playNow(name, pitch); } finally { this.dist = prev; }

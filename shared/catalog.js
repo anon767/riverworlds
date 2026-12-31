@@ -203,10 +203,26 @@ export const CREEPS = {
   drummer: { name: 'Orc War Drummer', support: 'buff', humanoid: { bt: 'muscular', skin: 'dark_green', head: 'orc', torso: 'leather', torsoColor: 'maroon', legs: 'pantaloons', legsColor: 'brown', feet: 'boots', feetColor: 'brown' }, cast: true, speed: 40, chase: 70, ai: 'wander', ranged: { kind: 'rock', range: 190, cd: 3.2, speed: 220 }, spells: ['warcry', 'haste'], where: ['grass', 'dirt', 'mud', 'sand'], density: 0.03, minLvl: 8, hp: 90, dmg: 10, xp: 70, aggro: 8, reach: 190 },
   witchdoctor: { name: 'Troll Witchdoctor', support: 'buff', humanoid: { bt: 'muscular', skin: 'olive', head: 'troll', hat: 'wizard', hatColor: 'forest', torso: 'cardigan', torsoColor: 'forest', legs: 'pants', legsColor: 'brown' }, scale: 1.15, cast: true, speed: 34, chase: 60, ai: 'wander', ranged: { kind: 'poison', range: 210, cd: 3, speed: 210 }, spells: ['warcry', 'shield', 'haste'], where: ['mud', 'dirt', 'grass'], density: 0.03, minLvl: 16, hp: 220, dmg: 22, xp: 190, aggro: 8, reach: 210 },
   pumpking: { name: 'Pumpkin King', sheet: 'pumpking', fw: 46, fh: 46, frames: 3, speed: 34, chase: 66, ai: 'wander', hop: true, where: ['grass', 'dirt', 'mud', 'meadow'], density: 0.035, night: true, hp: 220, dmg: 24, xp: 180, aggro: 7, reach: 38, boss: true },
+  // ---- night horrors and new foes (OpenGameArt; see CREDITS.md). voice = sound bank when they notice you
+  drowned: { name: 'The Drowned', proc: 'drowned', fw: 64, fh: 64, frames: 1, speed: 26, chase: 60, ai: 'wander', where: ['sand', 'grass', 'mud', 'dirt', 'meadow'], nearWater: true, density: 0.4, night: true, minLvl: 3, hp: 80, dmg: 13, xp: 46, aggro: 6, reach: 30, hitStatus: { chill: 2.5 }, voice: 'gurgle' },
+  centipede: { name: 'Giant Centipede', sheet: 'centipede', fw: 64, fh: 64, frames: 6, rows: [2, 1, 3, 0], speed: 62, chase: 118, ai: 'wander', where: ['grass', 'dirt', 'mud', 'meadow'], density: 0.2, minLvl: 5, pack: [1, 2], hp: 60, dmg: 12, xp: 40, aggro: 5, reach: 30, hitEl: 'poison', voice: 'chitter' },
+  mimic: { name: 'Mimic', sheet: 'mimic', fw: 16, fh: 24, frames: 3, col0: 2, rows: [2, 1, 3, 0], disguise: true, scale: 2, speed: 0, chase: 86, ai: 'root', where: ['grass', 'dirt', 'meadow', 'sand'], density: 0.03, minLvl: 5, hp: 140, dmg: 24, xp: 130, aggro: 1.8, reach: 30, voice: 'chomp' },
+  grue: { name: 'Grue', sheet: 'grue', fw: 56, fh: 71, frames: 2, fps: 2, rows: [2, 1, 3, 0], fly: true, speed: 30, chase: 88, ai: 'wander', spells: ['hex'], where: ['grass', 'dirt', 'mud', 'meadow'], density: 0.16, night: true, minLvl: 8, hp: 110, dmg: 20, xp: 80, aggro: 7, reach: 34, hitStatus: { root: 1 }, voice: 'shriek' },
+  imp_red: { name: 'Imp', sheet: 'imp_red', fw: 64, fh: 64, frames: 4, rows: [2, 1, 3, 0], speed: 52, chase: 105, ai: 'wander', spells: ['firebolt'], where: ['dirt', 'sand', 'grass'], density: 0.18, minLvl: 10, pack: [2, 3], hp: 70, dmg: 16, xp: 52, aggro: 7, reach: 32, voice: 'cackle' },
+  werewolf: { name: 'Werewolf', sheet: 'werewolf', fw: 48, fh: 64, frames: 3, rows: [2, 1, 3, 0], scale: 1.4, speed: 55, chase: 135, ai: 'wander', charge: { speed: 400, range: 220, cd: 6 }, where: ['grass', 'dirt', 'meadow'], density: 0.12, night: true, minLvl: 12, pack: [1, 2], hp: 160, dmg: 26, xp: 130, aggro: 8, reach: 36, voice: 'howl' },
+  fallenwarrior: { name: 'Fallen Warrior', sheet: 'fallenwarrior', fw: 48, fh: 64, frames: 3, rows: [2, 1, 3, 0], scale: 1.35, speed: 40, chase: 82, ai: 'wander', where: ['dirt', 'grass', 'sand', 'mud'], density: 0.14, minLvl: 14, hp: 150, dmg: 24, xp: 110, aggro: 7, reach: 34, voice: 'undead' },
+  imp_blue: { name: 'Frost Imp', sheet: 'imp_blue', fw: 64, fh: 64, frames: 4, rows: [2, 1, 3, 0], speed: 50, chase: 100, ai: 'wander', spells: ['frostbolt', 'frostprison'], where: ['grass', 'dirt', 'sand'], density: 0.12, minLvl: 16, pack: [2, 3], hp: 110, dmg: 22, xp: 90, aggro: 7, reach: 32, voice: 'cackle' },
+  deathknight: { name: 'Death Knight', sheet: 'deathknight', fw: 48, fh: 64, frames: 3, rows: [2, 1, 3, 0], scale: 1.45, speed: 38, chase: 80, ai: 'wander', charge: { speed: 340, range: 200, cd: 7 }, spells: ['bloodnova'], where: ['dirt', 'grass', 'sand'], density: 0.09, minLvl: 18, hp: 260, dmg: 32, xp: 200, aggro: 7, reach: 38, voice: 'undead' },
+  lich: { name: 'Lich', sheet: 'lich', fw: 48, fh: 64, frames: 3, rows: [2, 1, 3, 0], scale: 1.35, speed: 34, chase: 60, ai: 'wander', ranged: { kind: 'shadow', range: 210, cd: 2.8, speed: 220 }, spells: ['raise', 'frostnova', 'hex'], where: ['grass', 'dirt', 'mud', 'sand'], density: 0.07, night: true, minLvl: 20, hp: 200, dmg: 28, xp: 240, aggro: 8, reach: 210, voice: 'undead' },
+  // Ignivar's whelps: small dragons in three colours, only ever called in by their mother
+  whelp_ember: { name: 'Ember Whelp', sheet: 'dragon', fw: 103, fh: 81, frames: 4, fly: true, scale: 0.5, filter: 'hue-rotate(18deg) saturate(1.4) brightness(1.1)', noSpawn: true, speed: 82, chase: 130, ai: 'flutter', ranged: { kind: 'firebolt', range: 190, cd: 2.4, speed: 250 }, where: [], density: 0, hp: 90, dmg: 16, xp: 60, aggro: 9, reach: 190, voice: 'dragonroar' },
+  whelp_moss: { name: 'Moss Whelp', sheet: 'dragon', fw: 103, fh: 81, frames: 4, fly: true, scale: 0.5, filter: 'hue-rotate(115deg) saturate(1.2)', noSpawn: true, speed: 82, chase: 130, ai: 'flutter', ranged: { kind: 'poison', range: 190, cd: 2.4, speed: 240 }, where: [], density: 0, hp: 90, dmg: 14, xp: 60, aggro: 9, reach: 190, voice: 'dragonroar' },
+  whelp_frost: { name: 'Frost Whelp', sheet: 'dragon', fw: 103, fh: 81, frames: 4, fly: true, scale: 0.5, filter: 'hue-rotate(200deg) saturate(1.1) brightness(1.2)', noSpawn: true, speed: 82, chase: 130, ai: 'flutter', ranged: { kind: 'ice', range: 190, cd: 2.6, speed: 240 }, where: [], density: 0, hp: 90, dmg: 14, xp: 60, aggro: 9, reach: 190, voice: 'dragonroar' },
 };
 
 // Elements (see shared/elements.js): what each creature is made of decides what hurts it most.
 const CREEP_EL = { rat: 'poison', shroom: 'poison', beetle_fire: 'fire', beetle_poison: 'poison', beetle_ice: 'frost', spider: 'poison', beetle_black: 'earth', bear: 'earth', lion: 'fire', spider_blood: 'fire', golem: 'earth', spider_venom: 'poison', polarbear: 'frost', arachne: 'shadow', icegolem: 'frost', slime: 'poison', bee: 'poison', bat: 'shadow', snake: 'poison', ghost: 'frost', sandworm: 'earth', flower: 'poison', eyeball: 'shadow', skeleton: 'shadow', shaman: 'fire', zombie: 'shadow', lizard: 'poison', wolfman: 'frost', vampire: 'shadow', minotaur: 'earth', troll: 'frost', necro: 'shadow', brood: 'poison', bombslime: 'fire', fireeye: 'fire', wisp: 'shock', warlock: 'fire', witch: 'frost', portal: 'fire', pumpking: 'fire',
+  drowned: 'frost', centipede: 'poison', mimic: 'earth', grue: 'shadow', imp_red: 'fire', werewolf: 'earth', fallenwarrior: 'shadow', imp_blue: 'frost', deathknight: 'shadow', lich: 'shadow', ignivar: 'fire', whelp_ember: 'fire', whelp_moss: 'poison', whelp_frost: 'frost',
   gloop: 'poison', vespa: 'poison', asterion: 'earth', mordrek: 'shadow', bellwraith: 'frost', thornmother: 'poison', kragg: 'frost', umbra: 'shadow' };
 for (const [k, e] of Object.entries(CREEP_EL)) if (CREEPS[k]) CREEPS[k].el = e;
 
@@ -224,13 +240,14 @@ for (const [k, e] of Object.entries(CREEP_EL)) if (CREEPS[k]) CREEPS[k].el = e;
 
 // ---- progression ---------------------------------------------------------------
 export const MAX_LEVEL = 40;
-// xp needed to go from L to L+1. The early levels are padded so level 3 (building, the home quest) takes a little while.
+// xp needed to go from L to L+1. The early levels are padded so level 3 (building) takes a little while.
 export const xpForLevel = (L) => Math.round(55 * Math.pow(L, L <= 10 ? 1.75 : 1.75 + Math.min(0.1, (L - 10) * 0.01)) + 150 * Math.max(0, 5 - L) / 4);
 // XP from a creature by level gap: far weaker creatures give next to nothing, stronger ones a bit extra
 export const xpGapMult = (playerLevel, creepLevel) => { const gap = playerLevel - creepLevel; return gap > 2 ? Math.max(0.05, 1 - 0.15 * (gap - 2)) : gap < 0 ? Math.min(1.5, 1 + 0.05 * -gap) : 1; };
 export const maxHpFor = (L) => 100 + (L - 1) * 12;
 export const swordDamage = (L) => 6 + (L - 1) * 2.6;
-export const claimsFor = (L) => Math.min(4, 1 + Math.floor(L / 5));
+export const CLAIM_LEVEL = 11; // your own plot comes after you choose a class (guests can play the first chapters freely)
+export const claimsFor = (L) => (L < CLAIM_LEVEL ? 0 : Math.min(4, 1 + Math.floor((L - CLAIM_LEVEL) / 5)));
 export const creepLevelAt = (x, y) => 1 + Math.floor(Math.hypot(x, y) / 45); // x, y in tiles
 
 // Build pieces unlock as you level up (everything else is available from level 1).

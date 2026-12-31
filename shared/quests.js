@@ -43,46 +43,46 @@ export const MAIN = [
     id: 'm2', chapter: 1, title: 'Coin and Kin', giver: 'rowan', level: 1,
     intro: ['Monsters drop coins, and coins buy better gear.', 'Marta keeps a stall on the plaza. Sell her something you found, and see what she has in stock.'],
     steps: [{ t: 'sell', n: 1, text: 'Sell an item to Marta' }, { t: 'level', n: 3, text: 'Reach level 3' }, { t: 'talk', npc: 'rowan', text: 'Return to Elder Rowan' }],
-    done: 'Level 3 already! Then it is time you had a place of your own.',
+    done: 'Level 3 already! You’re ready for the river road. Old Fen down by the water has been asking for help.',
     reward: { xp: 80, coins: 40 },
   },
-  // ---- Chapter 2: A Place to Call Home (gate at level 3)
+  // ---- Chapter 2: Whispers in the Reeds (lv 4–8)
   {
-    id: 'm3', chapter: 2, title: 'A Place to Call Home', giver: 'rowan', level: 3, gate: 3,
-    intro: ['Riverhub was built by people like you, one fence post at a time.', 'Walk out past the village, find an empty plot and claim it as your own. Then build something there, anything at all. Even a little garden counts.', 'Until you have a home, I fear the road will not teach you much more.'],
-    steps: [{ t: 'account', text: 'Create an account (menu → Create an account)' }, { t: 'claim', text: 'Claim a plot of land (B → Claim plot)' }, { t: 'build', n: 5, onClaim: true, text: 'Place 5 things on your land' }, { t: 'talk', npc: 'rowan', text: 'Tell Elder Rowan about your new home' }],
-    done: 'A home! Now the valley is yours as much as anyone’s. The road ahead is open, and Old Fen by the river has been asking for help.',
-    reward: { xp: 200, coins: 80, item: { base: 'clover', rarity: 1 } },
-  },
-  // ---- Chapter 3: Whispers in the Reeds (lv 4–8)
-  {
-    id: 'm4', chapter: 3, title: 'Whispers in the Reeds', giver: 'fen', level: 4,
+    id: 'm4', chapter: 2, title: 'Whispers in the Reeds', giver: 'fen', level: 4,
     intro: ['Shh! Hear that? The reeds have been whispering since the bell went down. Always the same name: Vael… Vael…', 'Worms dig up the riverbank at night. Drive them off, and bring me any whispering reeds you find in their tunnels.'],
     steps: [{ t: 'collect', item: 'reed', n: 4, from: ['worm', 'sandworm', 'snake'], chance: 0.45, text: 'Collect whispering reeds from worms and snakes' }, { t: 'talk', npc: 'fen', text: 'Bring the reeds to Old Fen' }],
     done: 'Listen… "the bell sleeps where the water is deepest." I knew it! The bell is still down there.',
     reward: { xp: 260, coins: 60, item: { base: 'bronze_sword', rarity: 1 } },
   },
   {
-    id: 'm5', chapter: 3, title: 'Shards in the Shallows', giver: 'fen', level: 5,
+    id: 'm5', chapter: 2, title: 'Shards in the Shallows', giver: 'fen', level: 5,
     intro: ['When the bell fell, it cracked. Shards of it wash up and the creatures hoard them, shiny things that they are.', 'Find me five bell shards. Bees and slimes like to sit on them.'],
     steps: [{ t: 'collect', item: 'shard', n: 5, from: ['slime', 'bee', 'worm', 'snake'], chance: 0.3, text: 'Recover bell shards' }, { t: 'level', n: 7, text: 'Reach level 7' }, { t: 'talk', npc: 'fen', text: 'Return to Old Fen' }],
     done: 'Bronze, true bronze! With enough of these a smith could mend the bell. But first we must find the rest. Ranger Ilsa watches the western pines; she sees everything.',
     reward: { xp: 380, coins: 120, item: { base: 'jade_ring', rarity: 1 } },
   },
-  // ---- Chapter 4: The Hollow Pines (lv 8–12)
+  // ---- Chapter 3: The Hollow Pines (lv 8–12)
   {
-    id: 'm6', chapter: 4, title: 'The Hollow Pines', giver: 'ilsa', level: 8,
+    id: 'm6', chapter: 3, title: 'The Hollow Pines', giver: 'ilsa', level: 8,
     intro: ['Fen sent you? Then you’ve heard the reeds too.', 'At night, skeletons walk out of the pines carrying bronze. Bell bronze. Cut down five of them and we’ll see where they come from.'],
     steps: [{ t: 'kill', kind: 'skeleton', n: 5, text: 'Defeat 5 skeletons (they walk at night)' }, { t: 'explore', n: 6, text: 'Scout 6 new places' }, { t: 'talk', npc: 'ilsa', text: 'Report to Ranger Ilsa' }],
     done: 'They come from the deep west, past the lakes. Something is gathering the bronze on purpose.',
     reward: { xp: 600, coins: 180, item: { base: 'boots', rarity: 2 } },
   },
   {
-    id: 'm7', chapter: 4, title: 'Golden Eyes', giver: 'ilsa', level: 10,
+    id: 'm7', chapter: 3, title: 'Golden Eyes', giver: 'ilsa', level: 10,
     intro: ['Some creatures shine gold. They’ve been touched by the bell’s magic.', 'Defeat two golden creatures and bring me what they drop.'],
     steps: [{ t: 'kill', elite: true, n: 2, text: 'Defeat 2 golden creatures' }, { t: 'level', n: 12, text: 'Reach level 12' }, { t: 'talk', npc: 'ilsa', text: 'Return to Ranger Ilsa' }],
-    done: 'The gold fades when they die, but this… this is a bell shard humming with power. Moss will know what to do with it.',
+    done: 'The gold fades when they die, but this… this is a bell shard humming with power. Moss will know what to do with it. But first, go and see Elder Rowan: it’s time you had a home.',
     reward: { xp: 900, coins: 260, item: { base: 'rabbit_foot', rarity: 2 } },
+  },
+  // ---- Chapter 4: A Place to Call Home (level 11, after choosing a class; XP is stored until it's done)
+  {
+    id: 'm3', chapter: 4, title: 'A Place to Call Home', giver: 'rowan', level: 11, gate: 11,
+    intro: ['Ilsa tells me you’ve found your calling. Good. Then it is time you had a place of your own.', 'Riverhub was built by people like you, one fence post at a time.', 'Walk out past the village, find an empty plot and claim it as your own. Then build something there, anything at all. Even a little garden counts.', 'Until you have a home, I fear the road will not teach you much more.'],
+    steps: [{ t: 'account', text: 'Create an account (menu → Create an account)' }, { t: 'claim', text: 'Claim a plot of land (B → Claim plot)' }, { t: 'build', n: 5, onClaim: true, text: 'Place 5 things on your land' }, { t: 'talk', npc: 'rowan', text: 'Tell Elder Rowan about your new home' }],
+    done: 'A home! Now the valley is yours as much as anyone’s. The road ahead is open, and Moss in the eastern meadows has been asking for you.',
+    reward: { xp: 200, coins: 80, item: { base: 'clover', rarity: 1 } },
   },
   // ---- Chapter 5: Flowers That Bite (lv 12–16)
   {

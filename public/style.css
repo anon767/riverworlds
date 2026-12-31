@@ -552,3 +552,15 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.4); }
 .social a svg { width: 18px; height: 18px; }
 .social a.discord { background: #5865f2; } .social a.github { background: #24292f; }
 .social a:hover { filter: brightness(1.1); transform: translateY(-1px); }
+
+#emote-pop { position: absolute; right: 0; bottom: calc(100% + 8px); display: grid; grid-template-columns: repeat(4, 54px); gap: 6px; padding: 8px; background: #fff8e8; border: 3px solid #3a2a20; border-radius: 12px; box-shadow: 0 6px 0 rgba(30,20,10,0.35); z-index: 30; }
+#emote-pop button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 2px; border: 2px solid #c9b48a; border-radius: 9px; background: #fff; cursor: pointer; font: inherit; }
+#emote-pop button span { font-size: 20px; line-height: 1; }
+#emote-pop button small { font-size: 10px; font-weight: 700; color: #5a4636; }
+#emote-pop button:hover { background: #ffe9b0; }
+/* narrow phones: nine dock buttons must fit (9 × 36 + 8 × 4 = 356 px) */
+@media (max-width: 440px) {
+  .side-btns { gap: 4px; }
+  .side-btns button, body.touch .side-btns button { width: 36px; height: 36px; min-width: 36px; min-height: 36px; font-size: 17px; border-width: 2px; border-radius: 8px; box-shadow: 0 3px 0 var(--outline); }
+  #emote-pop { grid-template-columns: repeat(4, 50px); }
+}

@@ -23,3 +23,15 @@ cp golem-walk.png ../extra/golem.png; for b in fire ice poison black; do cp beet
 cp "$A/bear, grizzly.png" ../extra/bear_grizzly.png; cp "$A/bear, polar.png" ../extra/bear_polar.png; cp "$A/lion.png" ../extra/lion.png
 cp "$A/giant rat (Sevarihk).png" ../extra/giant_rat.png; cp "$A/mushroom walker (Sevarihk).png" ../extra/shroom.png; cp ar/PNG/48x64/arachne-NESW.png ../extra/arachne.png
 echo "sources ready in $D — now: python3 tools/build_assets.py $D"
+
+# night monsters + creature voices (tools/build_monsters.py): Grue, LPC Imp 2, LPC Centipede, Chest and Mimic,
+# Werewolf (LPC), Lich/Death knight/Fallen warrior, Red Dragon; "80 CC0 creature SFX" 1 + 2 by rubberduck
+cd "$D" && mkdir -p monsters creature_sfx && cd monsters
+O=https://opengameart.org/sites/default/files
+curl -sL -o "LPC Imp 2_0.zip" "$O/LPC%20Imp%202_0.zip"
+for u in Grue_1.zip lpc_centipede.zip chest_mimic.png werewolf-NESW_1.png undead1.zip reddragonfly.png reddragonfly2.png reddragonfly3.png reddragonfly4.png; do curl -sL -o "$u" "$O/$u"; done
+unzip -ojq Grue_1.zip Grue.png; unzip -oq "LPC Imp 2_0.zip" -d imp2; unzip -oq lpc_centipede.zip -d centi; unzip -ojq undead1.zip 'undead1/*.png' -d .
+cp "imp2/LPC Imp 2/red/walk - pitchfork.png" "LPC Imp 2__red__walk - pitchfork.png"; cp "imp2/LPC Imp 2/blue/walk - sword shield.png" "LPC Imp 2__blue__walk - sword shield.png"
+cp centi/*/png/lpc_centipede.png "[LPC] Centipede__png__lpc_centipede.png"; for k in dead_lich death_knight fallen_warrior; do cp "$k.png" "undead1__$k.png"; done
+cd ../creature_sfx && curl -sL -o c1.zip "$O/80-CC0-creature-SFX_0.zip" && curl -sL -o c2.zip "$O/80-CC0-creature-sfx-2.zip" && unzip -ojq c1.zip '*.ogg' && unzip -ojq c2.zip '*.ogg'
+echo "monsters ready — now: python3 tools/build_monsters.py $D/monsters $D/creature_sfx"

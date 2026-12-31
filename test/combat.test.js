@@ -272,7 +272,7 @@ test('economy: starter kit, origin story, stat points, loot, equip, shop buy/sel
   app.stop();
 });
 
-test('tutorial: building locked below level 3, XP gated at 3 until you claim land and build', () => {
+test('tutorial: building locked below level 3; guests level freely; your own plot (and the XP gate) come at level 11', () => {
   const { app, g, join, wild } = harness();
   const p = join('Newcomer', { account: true });
   const conn = { ws: p.ws, player: p };
@@ -281,14 +281,20 @@ test('tutorial: building locked below level 3, XP gated at 3 until you claim lan
   const tx = Math.floor(p.s.x / TILE), ty = Math.floor(p.s.y / TILE);
   g.onEdit(p, { t: 'edit', list: [[tx + 2, ty, 'o', OBJ.sprout.id]] });
   assert.ok(p.msgs.some((m) => m.t === 'toast' && /Building unlocks at level 3/.test(m.m)));
-  // Rowan offers chapter 1; skip ahead to the gate quest
+  // after the intro you keep levelling: no wall at level 3 any more
   p.prog.q.done.push('m1', 'm2');
-  g.giveXp(p, xpForLevel(1) + xpForLevel(2), 'test');
-  assert.equal(p.prog.level, 3);
-  assert.equal(p.prog.xp, 0, 'stopped exactly at level 3');
-  // more XP is banked, not applied
+  g.giveXp(p, xpForLevel(1) + xpForLevel(2) + xpForLevel(3) + 10, 'test');
+  assert.equal(p.prog.level, 4);
+  assert.ok(!p.prog.banked, 'nothing stored');
+  // claiming land waits for level 11
+  p.msgs.length = 0;
+  g.command(p, '/claim');
+  assert.ok(p.msgs.some((m) => m.t === 'toast' && /level 11/.test(m.m)), 'claim refused below 11');
+  // after Fen's and Ilsa's chapters (and a class), the home quest is next: XP is stored from 11
+  p.prog.q.done.push('m4', 'm5', 'm6', 'm7');
+  p.prog.level = 11; p.prog.xp = 0; g.recompute(p);
   g.giveXp(p, 500, 'test');
-  assert.equal(p.prog.level, 3);
+  assert.equal(p.prog.level, 11);
   assert.ok(p.prog.banked >= 500);
   // talk to Rowan (teleport next to him) → accept "A Place to Call Home"
   const rp = g.quests.npcPos.rowan;
@@ -315,7 +321,7 @@ test('tutorial: building locked below level 3, XP gated at 3 until you claim lan
   g.onMessage(conn, { t: 'talk', npc: 'rowan' });
   assert.ok(p.prog.q.done.includes('m3'));
   assert.equal(p.prog.banked, 0);
-  assert.ok(p.prog.level > 3, `level after release: ${p.prog.level}`);
+  assert.ok(p.prog.level > 11 || p.prog.xp > 0, `XP released: level ${p.prog.level}, xp ${p.prog.xp}`);
   app.stop();
 });
 
@@ -635,7 +641,7 @@ test('crowd control: monsters can be held, muted, feared and blinded; players ca
   app.stop();
 });
 
-test('reaching level 3 mid-intro: Elder Rowan goes straight to the home quest', () => {
+test('reaching level 3 mid-intro: the intro is skipped and Old Fen is next (the home quest waits for level 11)', () => {
   const { app, g, join } = harness();
   const p = join('Speedy', { account: true });
   const conn = { ws: p.ws, player: p };
@@ -648,8 +654,22 @@ test('reaching level 3 mid-intro: Elder Rowan goes straight to the home quest', 
   assert.equal(p.prog.level, 3);
   p.msgs.length = 0;
   g.onMessage(conn, { t: 'talk', npc: 'rowan' });
-  const d = p.msgs.find((m) => m.t === 'dialog');
-  assert.equal(d.accept, 'm3', `offered ${d.accept}`);
+  assert.equal(g.quests.nextMain(p).id, 'm4');
+  assert.equal(g.quests.gateLevel(p), 0);
+  app.stop();
+});
+
+test('players caught by the old level-3 home gate get moved on and their stored XP back', () => {
+  const { app, g, join } = harness();
+  const p = join('Stuck', { account: true });
+  p.prog.q.done.push('m1', 'm2');
+  p.prog.q.main = { id: 'm3', step: 0, have: 0 };
+  p.prog.level = 3; p.prog.xp = 0; p.prog.banked = 900;
+  g.quests.skipIntro(p, g);
+  assert.equal(p.prog.q.main, null, 'off the old home quest');
+  assert.equal(p.prog.banked, 0);
+  assert.ok(p.prog.level > 3, `stored XP released: level ${p.prog.level}`);
+  assert.equal(g.quests.nextMain(p).id, 'm4');
   app.stop();
 });
 
@@ -1361,5 +1381,105 @@ test('townsfolk stroll around their town and never walk into walls or water', ()
   }
   g.folk.positions().forEach(([, x, y], i) => { if (Math.hypot(x - start[i][0], y - start[i][1]) > 16) moved++; });
   assert.ok(moved >= 1, 'they actually walk');
+  app.stop();
+});
+
+test('new monsters: every sheet exists with the right frame layout', async () => {
+  const fs = await import('node:fs');
+  const { BOSSES } = await import('../shared/bosses.js');
+  const size = (f) => { const b = fs.readFileSync(f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+  for (const k of ['centipede', 'mimic', 'grue', 'imp_red', 'werewolf', 'fallenwarrior', 'imp_blue', 'deathknight', 'lich', 'whelp_ember', 'whelp_moss', 'whelp_frost', 'ignivar']) {
+    const d = CREEPS[k];
+    assert.ok(d, k);
+    const [w, h] = size(`public/assets/lpc/creeps/${d.sheet}.png`);
+    assert.ok(w >= ((d.col0 || 0) + d.frames) * d.fw, `${k}: sheet wide enough`);
+    assert.equal(h, d.fh * 4, `${k}: four direction rows`);
+  }
+  assert.ok(BOSSES.ignivar && CREEPS.ignivar.worldBoss, 'Ignivar is a world boss');
+});
+
+test('the Drowned only climb out on land near water, at night', () => {
+  const { app, g } = harness();
+  const C = g.creeps;
+  // find a land tile right next to water, and one far from any
+  let near = null, far = null;
+  for (let r = 4; r < 200 && !(near && far); r++) for (let a = 0; a < 24 && !(near && far); a++) {
+    const tx = Math.round(Math.cos(a / 24 * Math.PI * 2) * r), ty = Math.round(Math.sin(a / 24 * Math.PI * 2) * r);
+    if (g.world.solid(tx, ty)) continue;
+    const w = C.nearWater(tx, ty);
+    if (w && !near) near = [tx, ty];
+    if (!w && !far && r > 40) far = [tx, ty];
+  }
+  assert.ok(near && far, 'found both kinds of tile');
+  assert.equal(C.nearWater(...near), true);
+  assert.equal(C.nearWater(...far), false);
+  assert.equal(CREEPS.drowned.night, true);
+  assert.ok(!CREEPS.drowned.fly && !CREEPS.drowned.where.includes('water'), 'never in the water itself');
+  app.stop();
+});
+
+test('monster hits leave their mark: centipede poisons, the Drowned chill, a grue roots you in terror', () => {
+  const { app, g, join, wild } = harness();
+  for (const [kind, check] of [['centipede', (p) => p.st.poison?.until > Date.now()], ['drowned', (p) => p.st.chill > Date.now()], ['grue', (p) => p.st.root > Date.now()]]) {
+    const p = join('Bait' + kind);
+    wild(p);
+    p.prog.level = 30; g.recompute(p); p.hp = p.maxHp = 99999;
+    const c = g.creeps.spawn(kind, Math.floor(p.s.x / TILE), Math.floor(p.s.y / TILE), true);
+    c.x = p.s.x + 20; c.y = p.s.y; c.spells = []; c.ranged = null;
+    let hit = false;
+    for (let i = 0; i < 30 * 20 && !hit; i++) {
+      for (const ev of g.creeps.step(1 / 30, [p], true)) if (ev.type === 'strike' && ev.pid === p.id && !ev.dot) { g.hurt(p, 1, { name: kind, el: ev.el, status: ev.status, cid: ev.cid }); hit = true; }
+      c.x = p.s.x + 20; c.y = p.s.y;
+    }
+    assert.ok(hit, `${kind} attacked`);
+    assert.ok(check(p), `${kind} left its effect`);
+    g.creeps.list.delete(c.id);
+  }
+  app.stop();
+});
+
+test('a mimic sits still like a chest until you come close, then gives chase', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Looter');
+  wild(p);
+  const c = g.creeps.spawn('mimic', Math.floor(p.s.x / TILE) + 6, Math.floor(p.s.y / TILE), false);
+  const x0 = c.x, y0 = c.y;
+  for (let i = 0; i < 60; i++) g.creeps.step(1 / 30, [p], false);
+  assert.equal(Math.round(c.x), Math.round(x0)); assert.equal(Math.round(c.y), Math.round(y0));
+  assert.ok(c.state !== 'chase', 'still pretending at 6 tiles');
+  p.s = makeState(c.x - 30, c.y);
+  for (let i = 0; i < 30; i++) g.creeps.step(1 / 30, [p], false);
+  p.s = makeState(c.x - 150, c.y);
+  for (let i = 0; i < 30; i++) g.creeps.step(1 / 30, [p], false);
+  assert.ok(Math.hypot(c.x - x0, c.y - y0) > 10, 'it chased');
+  app.stop();
+});
+
+test('Ignivar calls in its whelps in three colours', async () => {
+  const { BOSSES } = await import('../shared/bosses.js');
+  const sum = BOSSES.ignivar.phases.flatMap((ph) => ph.abilities).find((a) => a.t === 'summon');
+  assert.deepEqual(sum.kind, ['whelp_ember', 'whelp_moss', 'whelp_frost']);
+  for (const k of sum.kind) { assert.ok(CREEPS[k].noSpawn, `${k} only comes with its mother`); assert.ok(CREEPS[k].scale <= 0.5, `${k} is small`); }
+  assert.notEqual(CREEPS.whelp_moss.filter, CREEPS.whelp_frost.filter);
+});
+
+test("Moth's lessons: each turning point sends its dream once", () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Pupil');
+  wild(p);
+  const lessons = () => p.msgs.filter((m) => m.t === 'mothDream').map((m) => m.key);
+  g.giveXp(p, xpForLevel(1) + 5, 'test'); // level 2: your first skill point
+  assert.deepEqual(lessons(), ['skills']);
+  g.giveItem(p, makeItem('bronze_sword'), 'test'); // first gear
+  g.giveItem(p, makeItem('bronze_sword'), 'test');
+  assert.deepEqual(lessons(), ['skills', 'items']);
+  p.hp = 0; g.knockOut(p, { name: 'a slime' }); // first fall
+  g.respawn?.(p);
+  p.dead = false; p.hp = 0; g.knockOut(p, { name: 'a slime' });
+  assert.deepEqual(lessons(), ['skills', 'items', 'health']);
+  p.dead = false;
+  for (const L of [3, 4, 5, 6, 7, 8, 9, 10, 11]) g.giveXp(p, xpForLevel(L - 1) + 5, 'test');
+  assert.equal(p.prog.level >= 11, true);
+  assert.deepEqual(lessons(), ['skills', 'items', 'health', 'bosses', 'class', 'home']);
   app.stop();
 });

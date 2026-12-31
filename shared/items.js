@@ -148,6 +148,7 @@ export const BASES = {
   bellringers_edge: { el: 'holy', slot: 'weapon', name: 'Bellringer\u2019s Edge', ward: 'sword', metal: 'gold', unique: 'bellwraith', dmg: 32, crit: 8, xp: 15, req: 30, value: 6000, weight: 0 },
   thornheart: { slot: 'charm', name: 'Thornheart', icon: 'ember', gem: '#4fd08a', unique: 'thornmother', dmgPct: 18, regen: 50, hp: 60, req: 34, value: 8000, weight: 0 },
   kragg_knuckle: { slot: 'ring', name: 'Kragg\u2019s Frozen Knuckle', icon: 'ring', gem: '#7fe7ff', unique: 'kragg', str: 6, hp: 100, def: 8, req: 37, value: 10000, weight: 0 },
+  wyrmscale: { slot: 'amulet', name: 'Wyrmscale Amulet', icon: 'amulet', gem: '#ff6a3a', unique: 'ignivar', hp: 80, def: 7, str: 4, dmgPct: 8, req: 28, value: 5000, weight: 0 },
   nightfall: { el: 'shadow', slot: 'weapon', name: 'Nightfall', ward: 'sword', metal: 'ceramic', unique: 'umbra', dmg: 52, crit: 10, skill: 20, speed: 1.1, req: 40, value: 20000, weight: 0 },
   // consumables
   rune: { slot: 'use', name: 'Tome of Insight', icon: 'tome', req: 1, value: 120, weight: 0 },

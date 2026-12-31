@@ -2,7 +2,7 @@ import { Townsfolk } from './townsfolk.js';
 import { track } from './metrics.js';
 import crypto from 'node:crypto';
 import { TICK_RATE, BTN_MASK, makeState, stepPlayer } from '../shared/sim.js';
-import { MAX_LEVEL, CREEPS, CHUNK, TILE, OBJ_BY_ID, sanitizeLook, maxHpFor, swordDamage, xpForLevel, xpGapMult, unlockLevel, claimsFor, UNLOCKS, OBJ } from '../shared/catalog.js';
+import { MAX_LEVEL, CREEPS, CHUNK, TILE, OBJ_BY_ID, sanitizeLook, maxHpFor, swordDamage, xpForLevel, xpGapMult, unlockLevel, claimsFor, CLAIM_LEVEL, UNLOCKS, OBJ } from '../shared/catalog.js';
 import { Progress } from './progress.js';
 import { derive, originResult, ATTR_KEYS, BASES, makeItem, randomBase, WEAPON_EL } from '../shared/items.js';
 import { loadInv, starterKit, addItem, takeFromBag, equip, unequip, sellPrice, lookFromGear, rollLoot, shopStock } from './inventory.js';
@@ -22,7 +22,7 @@ import { Creeps } from './creeps.js';
 import { Trades } from './trade.js';
 
 import { ALL_QUESTS } from '../shared/quests.js';
-import { SHRINE_AT, RESPAWN_AT, respawnDelay, FALL_LINES, SHRINE_LINES, STATUE_AT, MOTH_AT, ARRIVE_AT, PLAQUE, SCRATCHED, STATUE_LINES, HOOD, MOTH_WHISPERS, FRAGMENTS, statueStage, mothStage } from '../shared/lore.js';
+import { SHRINE_AT, RESPAWN_AT, respawnDelay, FALL_LINES, SHRINE_LINES, STATUE_AT, MOTH_AT, ARRIVE_AT, PLAQUE, SCRATCHED, STATUE_LINES, HOOD, MOTH_WHISPERS, FRAGMENTS, MOTH_DREAMS, statueStage, mothStage } from '../shared/lore.js';
 const ALL_STEPS_VISIT = (a) => ALL_QUESTS[a.id]?.steps[a.step]?.t === 'visit';
 const PARTY_MAX = 5;
 export const inscribeCost = (w) => 150 + 60 * (w.req || 1);
@@ -158,7 +158,7 @@ export class Game {
   }
 
   giveItem(p, item, why) {
-    if (addItem(p.inv, item)) { this.send(p, { t: 'loot', item, why }); return true; }
+    if (addItem(p.inv, item)) { this.send(p, { t: 'loot', item, why }); if (['weapon', 'offhand', 'hat', 'torso', 'legs', 'feet', 'ring', 'amulet', 'charm'].includes(BASES[item.base]?.slot)) this.mothDream(p, 'items'); return true; }
     const c = sellPrice(item);
     p.inv.coins += c;
     this.send(p, { t: 'toast', m: `Bag full: sold ${item.name} for ${c} coins.` });
@@ -294,6 +294,8 @@ export class Game {
       this.broadcastAll({ t: 'sys', m: `🎉 ${p.name} reached level ${L}!` });
       this.rosterDirty = true;
       if (L === REF_LEVEL) this.payReferral(p);
+      const lesson = { 2: 'skills', 6: 'bosses', 10: 'class', [CLAIM_LEVEL]: 'home' }[L];
+      if (lesson) this.mothDream(p, lesson);
     }
     if (r.levels.length) { this.recompute(p); p.hp = p.maxHp; this.sendInv(p); this.quests.evaluate(p, this); }
     this.stats(p);
@@ -452,6 +454,7 @@ export class Game {
     if (p.frostArmorUntil > now && source.cid) { const c = this.creeps.list.get(source.cid); if (c) { c.st ||= {}; c.st.chill = Math.max(c.st.chill || 0, now + 2000); } }
     if (source.status) {
       for (const [k, secs] of Object.entries(source.status)) p.st[k] = Math.max(p.st[k] || 0, now + secs * 1000 * (1 - (p.der?.res?.[el] || 0)));
+      if (source.status.chill || source.status.curse) this.recompute(p);
       this.sendStatus(p);
     }
     p.hp = Math.max(0, p.hp - dmg);
@@ -466,6 +469,7 @@ export class Game {
 
   knockOut(p, source) {
     p.dead = true;
+    this.mothDream(p, 'health');
     track.knockout(!!source?.player);
     p.fellAt = { x: p.s.x, y: p.s.y };
     // falling to monsters costs a tenth of the coins you carry (arena fights are free)
@@ -580,6 +584,12 @@ export class Game {
 
   // Rewards for one fighter when a world boss dies.
   // story knowledge: statue read, hood looked under, dream fragments. true if it's new.
+  // Moth's lessons: a short dream the first time you reach a turning point (shared/lore.js MOTH_DREAMS)
+  mothDream(p, key) {
+    if (!MOTH_DREAMS[key] || p.dreaming) return;
+    if (this.addLore(p, `md:${key}`)) this.send(p, { t: 'mothDream', key });
+  }
+
   addLore(p, id) {
     p.prog.lore ||= [];
     if (p.prog.lore.includes(id)) return false;
@@ -1423,6 +1433,7 @@ export class Game {
         return reply(`Level ${pr.level} · ${pr.killsTotal} creatures defeated · best combo ${pr.bestCombo}× · ${pr.explored} places discovered · ${pr.deaths} knockouts · ${pr.streak.n}-day streak`);
       }
       case 'claim': {
+        if (claimsFor(p.prog.level) < 1 && !p.user.admin) return reply('Claiming your own plot unlocks at level 11, after you choose a class.', true);
         const r = this.world.claim(p.user, cx, cy, claimsFor(p.prog.level));
         if (r.error) return reply(r.error, true);
         this.broadcastAll({ t: 'claims', list: this.world.claimsList() });

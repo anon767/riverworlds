@@ -118,6 +118,7 @@ export const FRAGMENTS = {
   vespa: 'You dream of a bell ringing under water. Every toll is a heartbeat. Then it stops, and something begins to dream instead.',
   grubnak: 'You dream of a hooded figure kneeling by the river, carving a face into stone. It carves your face. Then it scrapes it away.',
   asterion: 'You dream of a maze with seven doors. Six stand open. Behind the seventh a cat is waiting, and it is not small.',
+  ignivar: 'You dream of a red wyrm circling the drowned bell, breathing on the river until it boils. It is not trying to destroy the bell. It is trying to bring it back up.',
   mordrek: 'You dream of Riverhub a hundred years ago. The townsfolk scratch the statue’s face away with knives. They are crying. They are afraid of what it looked like.',
   bellwraith: 'You dream that you are the bell, sinking. Hands push you down. They wear rings you have seen somewhere before.',
   thornmother: 'You dream of the Dreaming Room. All seven beds are full, and every sleeper has your face.',
@@ -143,3 +144,55 @@ export const TAGLINES = [
   'Vael sleeps beneath the water. Don’t look under the hood.',
   'The river borrows dreamers from other worlds. It doesn’t always give them back.',
 ];
+
+// ---- Moth's lessons: short dreams at turning points, where Moth explains why you do what you do.
+// Each plays once per dreamer (server/game.js mothDream), when no creature is hunting you.
+export const MOTH_DREAMS = {
+  // your first skill point (level 2)
+  skills: [
+    { mood: 'wake', say: 'You’re dreaming again, {name}. Don’t worry. It’s only me.' },
+    { mood: 'lean', say: 'You felt it, didn’t you? When you grew stronger, something in you woke up.' },
+    { mood: 'smug', say: 'The river remembers everything you were before it found you. Each time you grow, it gives a little of it back. That’s a skill point.' },
+    { mood: 'tilt', say: 'Spend it in your book of skills (T). Every skill in there is something your hands already knew how to do. They just forgot.' },
+    { mood: 'lean', say: 'Skills cost mana, the blue in you. It’s the same water the river is made of. It flows back on its own, faster in town, and a blue potion fills it at once.' },
+    { mood: 'smug', say: 'Run dry in the middle of a fight and you’ll find out why I nap so much. Go on. Wake up.' },
+  ],
+  // your first knockout
+  health: [
+    { mood: 'sad', say: 'There you are. You fell. Everyone falls the first time, {name}.' },
+    { mood: 'lean', say: 'The red in you is your life. When it runs out, the river carries you back to the nearest shrine or town. It always will. It doesn’t let go of its dreamers that easily.' },
+    { mood: 'tilt', say: 'But the river keeps a tenth of the coins you were carrying. It likes shiny things. Keep the rest in a chest, once you have a home.' },
+    { mood: 'wake', say: 'Your life comes back slowly on its own. Faster from a well, faster still from a red potion. R drinks one.' },
+    { mood: 'smug', say: 'And run when you have to. Bravery is for people who come back. You will. Wake up.' },
+  ],
+  // your first piece of gear
+  items: [
+    { mood: 'tilt', say: 'Shiny. You picked something up.' },
+    { mood: 'lean', say: 'Things in this valley keep a little of whoever carried them before. That’s why one sword can be better than another sword.' },
+    { mood: 'smug', say: 'Wear what makes you stronger. C opens your bag. Grey is plain, green is good, blue is rare, purple is… well. Gold has a story in it.' },
+    { mood: 'lean', say: 'Some weapons can hold a rune. Ysolde in Riverhub knows how. She won’t tell you where the runes come from.' },
+    { mood: 'smug', say: 'I will, one day. Wake up.' },
+  ],
+  // level 6: the world bosses stir
+  bosses: [
+    { mood: 'wake', say: 'Something big is awake out there. You felt it too.' },
+    { mood: 'sad', say: 'Old things sleep in this valley, each in a lair of its own. While the bell rang, they stayed asleep. Now nothing keeps them quiet.' },
+    { mood: 'lean', say: 'They’re too strong for one dreamer. Bring friends. And watch the ground: when it turns red, move.' },
+    { mood: 'tilt', say: 'When one of them falls, it dreams. Sometimes it dreams of Vael. Remember those dreams for me.' },
+    { mood: 'smug', say: 'The skull (K) shows you where they sleep. Don’t wake them all at once. Wake up.' },
+  ],
+  // level 10: who are you going to be?
+  class: [
+    { mood: 'wake', say: 'Ten times you’ve grown, {name}. The river is asking a question now.' },
+    { mood: 'lean', say: 'Who are you going to be?' },
+    { mood: 'tilt', say: 'Bran at the north gate teaches the Knight: steel and nerve. Ilsa in the western pines teaches the Ranger: patience and distance. Moss in the meadows teaches the Mage: fire, frost and the river itself.' },
+    { mood: 'smug', say: 'Choose one. Your skills will follow your choice. And whichever you pick, I already knew.' },
+  ],
+  // level 11: a place of your own
+  home: [
+    { mood: 'proud', say: 'You’ve walked a long way for someone who woke up in an attic.' },
+    { mood: 'lean', say: 'Elder Rowan wants you to have a home. Give the river your name for good (make an account), then claim a plot of land and build anything at all.' },
+    { mood: 'tilt', say: 'A chest at home keeps your coins safe when you fall. A garden keeps you coming back.' },
+    { mood: 'smug', say: 'Places matter here. The river remembers where people loved something. Wake up.' },
+  ],
+};

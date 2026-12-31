@@ -78,7 +78,7 @@ export class DreamRoom {
   // ---- the script -------------------------------------------------------------------
   async script() {
     const o = this.opts;
-    if (!this.skipping) {
+    if (!this.skipping && !o.short) {
       for (const line of PROLOGUE) {
         this.prolog.textContent = line; this.prolog.classList.add('on');
         await this.wait(2300);
@@ -89,9 +89,9 @@ export class DreamRoom {
     }
     this.prolog.remove();
     this.mood = 'wake'; this.moodT = 0;
-    await this.wait(3000);
+    await this.wait(o.short ? 1400 : 3000);
     this.box.hidden = false;
-    for (const beat of o.ask ? INTRO : REVISIT) {
+    for (const beat of o.beats || (o.ask ? INTRO : REVISIT)) {
       if (beat.ask != null) {
         if (this.skipping) { this.skipping = false; this.skipBtn.hidden = true; }
         await this.question(beat.ask);

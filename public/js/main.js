@@ -217,6 +217,7 @@ async function boot() {
     else if (code === 'KeyP') game.ui.openParty();
     else if (/^Digit[1-8]$/.test(code) && !e.altKey && game.useBar(Number(code.slice(5)) - 1)) { /* hotbar */ }
     else if (code === 'KeyT' || code === 'KeyV') game.ui.openTree();
+    else if (code === 'KeyG') toggleEmotes();
     else if (code === 'KeyQ' && game.build.on) game.pick();
     else if (code === 'KeyX' && game.build.on) game.setTool(game.build.tool === 'erase' ? 'paint' : 'erase');
     else if (code === 'KeyZ' && (e.ctrlKey || e.metaKey)) game.undo();
@@ -271,6 +272,19 @@ async function boot() {
   $('act-btn').onclick = () => game && game.interactKey();
   $('party-btn').onclick = () => game && game.ui.openParty();
   $('chat-btn').onclick = () => game && ui.openChat();
+  // emote picker: 😊 button or G (Alt+1–8 still works, but browsers often use it to switch tabs)
+  const EMOTES = [['❤', 'Love'], ['!', 'Hey!'], ['?', 'Huh?'], ['♪', 'Sing'], ['☺', 'Smile'], ['z', 'Sleepy'], ['👋', 'Wave'], ['★', 'Cheer']];
+  const pop = $('emote-pop');
+  EMOTES.forEach(([icon, label], i) => {
+    const b = document.createElement('button');
+    b.innerHTML = `<span>${icon}</span><small>${label}</small>`;
+    b.title = `${label} (Alt+${i + 1})`;
+    b.onclick = (e) => { e.stopPropagation(); if (game) game.emote(i); pop.hidden = true; };
+    pop.append(b);
+  });
+  function toggleEmotes() { if (game) pop.hidden = !pop.hidden; }
+  $('emote-btn').onclick = (e) => { e.stopPropagation(); toggleEmotes(); };
+  document.addEventListener('pointerdown', (e) => { if (!pop.hidden && !e.target.closest('#emote-pop, #emote-btn')) pop.hidden = true; });
 
   showTitle();
 }

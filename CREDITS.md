@@ -16,6 +16,13 @@ Riverworlds uses artwork from the Liberated Pixel Cup (LPC) family of assets. Th
 - **LPC animals 2022** (grizzly and polar bear, lion): tapatilorenzo; giant rat and walking mushroom adapted from work by Sevarihk. CC-BY 4.0. https://opengameart.org/content/lpc-bears-deer-lions-and-more
 - **Arachne**: Stephen Challener (Redshrike), William.ThompsonJ, Svetlana Kushnariova (Cabbit) and Jordan Irwin (AntumDeluge). CC-BY 3.0, OGA-BY 3.0. https://opengameart.org/content/arachne
 - **[LPC] Cats and Dogs** (Moth, the black cat in Riverhub): bluecarrot16. CC-BY 3.0, GPL 3.0/2.0, OGA-BY 3.0. https://opengameart.org/content/lpc-cats-and-dogs
+- **Grue**: Jesse McCarthy (jesse-mccarthy). CC-BY 3.0. https://opengameart.org/content/grue
+- **[LPC] Imp 2** (red and blue imps): Stephen "Redshrike" Challener (graphic artist), William.ThompsonJ (contributor). CC-BY 3.0/4.0, GPL 2.0/3.0, OGA-BY 3.0. https://opengameart.org/content/lpc-imp-2
+- **[LPC] Centipede**: FiveBrosStopMosYt, with thanks to bluecarrot16, bzt and Ragnar Random. CC-BY-SA 3.0/4.0, OGA-BY 3.0. https://opengameart.org/content/lpc-centipede
+- **Chest and Mimic**: Stephen "Redshrike" Challener, arranged by IndigoFenix. CC-BY 3.0, OGA-BY 3.0. https://opengameart.org/content/chest-and-mimic
+- **Werewolf (LPC)**: Jordan Irwin (AntumDeluge), from LPC bases by Stephen "Redshrike" Challener and William.ThompsonJ. CC-BY-SA 3.0. https://opengameart.org/content/werewolf-lpc
+- **Lich, death knight and fallen warrior**: jastiv. CC-BY 3.0/4.0. https://opengameart.org/content/lich-death-knight-and-fallen-warrior
+- **Red Dragon** (Ignivar and its whelps): ZaPaper, commissioned by Buko Studios. CC-BY 3.0. https://opengameart.org/content/red-dragon
 
 ## Characters
 
@@ -98,6 +105,7 @@ Layers from the [Universal LPC Spritesheet Character Generator](https://github.c
 ## Sound effects (CC0)
 
 - **80 CC0 RPG SFX** by rubberduck: https://opengameart.org/content/80-cc0-rpg-sfx
+- **80 CC0 creature SFX** and **80 CC0 creature SFX #2** by rubberduck (monster voices): https://opengameart.org/content/80-cc0-creature-sfx · https://opengameart.org/content/80-cc0-creture-sfx-2
 - **RPG Sound Pack** by artisticdude: https://opengameart.org/content/rpg-sound-pack
 - **Impact Sounds** and **RPG Audio** by Kenney (kenney.nl): https://kenney.nl/assets/impact-sounds · https://kenney.nl/assets/rpg-audio
 

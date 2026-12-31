@@ -110,6 +110,18 @@ export const BOSSES = {
       { at: 0.2, cd: 1.7, speed: 1.4, shout: 'KRAGG… NEVER… FALL!!', abilities: [{ t: 'leap', r: 130, delay: 0.9, mult: 2.4 }, { t: 'ring', r: 240, delay: 1.0, mult: 2.2 }, { t: 'summon', kind: 'troll', n: 2 }] },
     ],
   },
+  ignivar: {
+    name: 'Ignivar, the Ember Wyrm', short: 'Ignivar', level: 28, lair: [-40, 520], zone: 'Cinder Ridge',
+    hp: 42000, dmg: 66, xp: 15000, coins: 4200, respawn: 15, leash: 20, speed: 72, fly: true,
+    look: { sheet: 'dragon', fw: 103, fh: 81, frames: 4, fly: true, scale: 1.7 },
+    unique: 'wyrmscale', title: 'Wyrmslayer',
+    intro: 'Little dreamer. I have circled this valley since before your river had a name.',
+    phases: [
+      { at: 1, cd: 3.0, abilities: [{ t: 'cone', len: 230, arc: 0.9, delay: 0.9, mult: 2 }, { t: 'volley', n: 5, spread: 0.6, speed: 260, kind: 'firebolt', mult: 1 }, { t: 'charge', len: 320, w: 60, delay: 0.8, mult: 2 }] },
+      { at: 0.6, cd: 2.6, shout: 'Burn with the rest of them!', abilities: [{ t: 'rain', n: 6, r: 64, delay: 1.2, mult: 1.6 }, { t: 'cone', len: 260, arc: 1.1, delay: 0.8, mult: 2.2 }, { t: 'summon', kind: ['whelp_ember', 'whelp_moss', 'whelp_frost'], n: 3 }] },
+      { at: 0.25, cd: 2.0, speed: 1.3, shout: 'THE BELL WILL NOT RING AGAIN!', abilities: [{ t: 'spiral', n: 30, speed: 200, kind: 'firebolt', mult: 0.8, dur: 1.8 }, { t: 'ring', r: 170, delay: 1.1, mult: 2 }, { t: 'charge', len: 360, w: 66, delay: 0.6, mult: 2.4 }] },
+    ],
+  },
   umbra: {
     name: 'Umbra, the Night Eternal', short: 'Umbra', level: 40, lair: [600, -560], zone: 'Gloomhollow', final: true,
     hp: 110000, dmg: 100, xp: 0, coins: 20000, respawn: 25, leash: 22, speed: 70,

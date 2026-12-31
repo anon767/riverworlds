@@ -14,7 +14,7 @@ import { CLASSES, skillsFor } from '/shared/classes.js';
 import { RARITIES } from '/shared/items.js';
 import { DreamRoom } from './dream.js';
 import { statue, arenaInfo } from './vael.js';
-import { statueStage } from '/shared/lore.js';
+import { statueStage, STATUE_AT, MOTH_DREAMS } from '/shared/lore.js';
 import { ClientWorld } from './chunks.js';
 
 const BUILD_RANGE = 12;
@@ -246,6 +246,7 @@ export class Game {
         this.fx.bursts.push({ x: this.me.x, y: this.me.y - 30, t: 0, max: 1.2, gold: true });
         break;
       case 'dream': this.enterDream(!!m.ask); break;
+      case 'mothDream': (this.mothQueue ||= []).push(m.key); break;
       case 'fragment': setTimeout(() => { if (!this.ui.modal) this.ui.openFragment(m.text); else this.ui.toast('🌙 You had a strange dream. (Journal: J)'); }, 200); break;
       case 'chest': { const first = this.ui.modal !== 'chest'; this.rpg.openChest(m); if (first) this.audio.play('click'); break; }
       case 'shopOpen': {
@@ -271,9 +272,9 @@ export class Game {
       case 'tele': case 'boom': case 'proj': case 'projEnd': case 'summon': case 'blink': case 'dash': case 'leap':
       case 'cast': case 'pool': case 'zap': case 'fall': case 'beamfx': case 'buff': case 'novafx': case 'die': case 'lootbeam': {
         this.wfx.on(m, this.myRender, this.r);
-        if (m.t === 'cast') this.sfxAt('cast', m.x, m.y, m.el);
+        if (m.t === 'cast') this.sfxAt('cast', m.x, m.y);
         else if (m.t === 'zap' || (m.t === 'fall' && m.k === 'bolt')) this.sfxAt('zap', m.x, m.y);
-        else if (m.t === 'die') this.sfxAt(m.big ? 'boom' : m.e ? 'thud' : 'poof', m.x, m.y);
+        else if (m.t === 'die') this.sfxAt(CREEPS[m.k]?.voice && CREEPS[m.k].hp >= 100 ? 'beastdie' : m.big ? 'boom' : m.e ? 'thud' : 'poof', m.x, m.y);
         else if (m.t === 'lootbeam') this.sfxAt('lootbeam', m.x, m.y);
         else if (m.t === 'summon') this.sfxAt('summonfx', m.x, m.y);
         else if (m.t === 'buff') this.sfxAt('rally', m.x, m.y);
@@ -369,6 +370,55 @@ export class Game {
     }
   }
 
+  // background music follows where you are: dream, boss fight, the statue, Lanternrest, your
+  // own plot, the wild at night, or the usual lo-fi. A new mood must hold for 3 s before it plays.
+  pickMood(x, y, day, creeps) {
+    const tx = x / TILE, ty = y / TILE;
+    let mood = 'town', seed;
+    const boss = (creeps || []).some((c) => CREEPS[c.kind]?.worldBoss && (c.angry || c.windup || c.casting) && Math.hypot(c.x - x, c.y - y) < 700);
+    const town = (this.towns || []).find((t) => Math.abs(tx - t.x) <= t.half + 2 && Math.abs(ty - t.y) <= t.half + 2);
+    const claim = this.claimAt(Math.floor(tx / CHUNK), Math.floor(ty / CHUNK));
+    if (this.ui.dreaming) mood = 'dream';
+    else if (boss) mood = 'boss';
+    else if (Math.hypot(tx - STATUE_AT[0] - 1, ty - STATUE_AT[1]) < 9) mood = 'statue';
+    else if (town?.key === 'lanternrest') mood = 'lanternrest';
+    else if (claim && claim === this.myName) { mood = 'home'; seed = this.myName; }
+    else if (day.night > 0.55 && claim !== 'protected' && !town) mood = 'night';
+    const now = performance.now();
+    if (mood !== this.moodWant) { this.moodWant = mood; this.moodSince = now; }
+    if (now - this.moodSince > (mood === 'boss' || mood === 'dream' ? 600 : 3000)) this.music.setMood(mood, seed);
+  }
+
+  // Moth's lessons wait until nothing is hunting you: no angry creature within a screen for 3 s,
+  // not knocked out, no window open
+  tryMothDream(creeps) {
+    if (!this.mothQueue?.length || this.ui.dreaming) return;
+    const now = performance.now();
+    const danger = this.dead || this.build.on || this.ui.modal || (creeps || []).some((c) => (c.angry || c.windup) && Math.hypot(c.x - this.me.x, c.y - this.me.y) < 650);
+    if (danger || this.calmSince == null) { this.calmSince = danger ? null : now; return; }
+    if (now - this.calmSince < 3000) return;
+    const q = new URLSearchParams(location.search);
+    const key = this.mothQueue.shift();
+    if (q.has('debug') && !q.has('dream') && !q.has('moth')) return; // automated test runs skip the dreams
+    this.ui.dreaming = true;
+    new DreamRoom(this.audio).run({ beats: MOTH_DREAMS[key], short: true, name: this.myName, look: this.look }).then(() => { this.ui.dreaming = false; this.calmSince = null; });
+  }
+
+  // monsters with a voice cry out when they notice you, and a mimic snaps when it bites
+  creatureVoices(creeps) {
+    const mood = (this.creepMood ||= new Map()), now = performance.now();
+    if (mood.size > 600) mood.clear();
+    for (const c of creeps) {
+      const voice = CREEPS[c.kind]?.voice;
+      if (!voice) continue;
+      const prev = mood.get(c.id) || { angry: false, windup: false, at: -1e9 };
+      const woke = c.angry && !prev.angry, bite = voice === 'chomp' && c.windup && !prev.windup;
+      if ((woke || bite) && now - prev.at > 6000 && now - (this.voiceAt || 0) > 350) { this.sfxAt(voice, c.x, c.y); prev.at = now; this.voiceAt = now; }
+      prev.angry = c.angry; prev.windup = c.windup;
+      mood.set(c.id, prev);
+    }
+  }
+
   // a sound that happens somewhere in the world: full volume close by, fading out towards the
   // edge of the screen, silent beyond (other players' fights shouldn't sound like your own)
   sfxAt(name, x, y, pitch = 1) {
@@ -430,6 +480,8 @@ export class Game {
     if (Math.random() < 0.02) this.world.dropFar(ctx.cx, ctx.cy, 4);
 
     const { players, creeps } = this.sampleEntities(dt);
+    this.creatureVoices(creeps);
+    this.tryMothDream(creeps);
     this.seenAt = new Map(players.map((q) => [q.id, q]));
     this.lastCreeps = creeps;
     const mev = this.visFor(this.myId);
@@ -464,7 +516,7 @@ export class Game {
     }
 
     this.audio.listener(this.world, mx, my, day.night, this.me.moving);
-    if (this.music) this.music.setRain(day.rain);
+    if (this.music) { this.music.setRain(day.rain); this.pickMood(mx, my, day, creeps); }
     this.ui.frame({ x: mx, y: my, day, rtt: this.net.rtt, world: this.world });
     this.ui.tickSkills(this.skillCd);
     this.audio.ambient(dt, day.night, day.rain);

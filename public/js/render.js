@@ -7,6 +7,7 @@ import { CHUNK_PX } from './chunks.js';
 import { drawObject, drawCharacter, drawCreep, objectGhost, terrainIcon, sheets } from './sprites.js';
 import TERRAIN_LAYOUT from '/shared/terrain.gen.js';
 import { drawVael, vaelLight, drawMoth, drawShrine, shrineLights, drawBanner, drawWell, wellLight, drawArenaBoard } from './vael.js';
+import { drawDrowned, riseOf } from './horrors.js';
 const GLOW_COLORS = { fire: '#ff8a3c', frost: '#7fe7ff', shock: '#fff27a', poison: '#7cff5a', shadow: '#b07aff', holy: '#ffd23f' };
 
 function rand(a, b) { return a + Math.random() * (b - a); }
@@ -217,6 +218,14 @@ export class Renderer {
         ctx.fillStyle = 'rgba(30,20,40,0.28)';
         ctx.beginPath(); ctx.ellipse(n.x, n.y + 1, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
         drawCharacter(ctx, n.look, n.x, n.y, { t: t + n.id, face: n.face || 0, moving: !!n.moving });
+        continue;
+      }
+      if (it.creep && CREEPS[it.creep.kind]?.proc === 'drowned') {
+        const c = it.creep;
+        ctx.fillStyle = 'rgba(20,30,40,0.35)'; ctx.beginPath(); ctx.ellipse(c.x, c.y, 13, 4, 0, 0, Math.PI * 2); ctx.fill();
+        if (c.hit) ctx.filter = 'brightness(2.2)';
+        drawDrowned(ctx, c.x, c.y, t + c.id, riseOf(c.id), c.face, c.moving);
+        ctx.filter = 'none';
         continue;
       }
       if (it.creep) { const c = it.creep; drawCreep(ctx, c.kind, c.x, c.y, c.face, c.moving, t + c.id, c.hit, c.elite, c.windup, c.angry, c.frozen, c.casting); continue; }

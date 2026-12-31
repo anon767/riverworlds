@@ -23,14 +23,18 @@ export class Quests {
     }
   }
 
-  // Reached the home gate before finishing the intro? Skip straight to the home quest.
+  // Past the intro quests already? Skip them. Also moves players off the old level-3 home quest
+  // (the home quest now comes at level 11, after choosing a class) and frees XP that old gate stored.
   skipIntro(p, game) {
     const q = this.state(p);
+    if (q.main?.id === 'm3' && !q.done.includes('m7')) q.main = null;
+    const gate = this.gateLevel(p);
+    if (p.prog.banked && (!gate || p.prog.level < gate) && game) { const b = p.prog.banked; p.prog.banked = 0; game.giveXp(p, b, 'Stored XP released'); }
     if (p.prog.level < 3 || q.done.includes('m3')) return;
     let skipped = 0;
     for (const id of ['m1', 'm2']) if (!q.done.includes(id)) { q.done.push(id); skipped++; }
     if (q.main && (q.main.id === 'm1' || q.main.id === 'm2')) q.main = null;
-    if (skipped && game) { p.inv.coins += 40 * skipped; game.send(p, { t: 'toast', m: 'Elder Rowan has something important to tell you about a home of your own!' }); game.sendInv(p); }
+    if (skipped && game) { p.inv.coins += 40 * skipped; game.send(p, { t: 'toast', m: 'Old Fen down by the river has been asking for you!' }); game.sendInv(p); }
   }
 
   state(p) {
@@ -47,11 +51,11 @@ export class Quests {
     return MAIN.find((m) => !q.done.includes(m.id)) || null;
   }
 
-  // the build-a-home gate: XP is banked while it applies
+  // the build-a-home gate: XP is banked while it applies, but only once that quest is the next one
+  // (players who skip the story are never stuck behind it)
   gateLevel(p) {
-    const q = this.state(p);
-    const gated = MAIN.find((m) => m.gate && !q.done.includes(m.id));
-    return gated ? gated.gate : 0;
+    const next = this.nextMain(p);
+    return next?.gate || 0;
   }
 
   activeList(p) {
