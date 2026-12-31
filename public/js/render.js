@@ -6,7 +6,7 @@ import { TILE, CHUNK, OBJ_BY_ID, T, MAX_STAMP_W, MAX_STAMP_H, occupiedOffsets, C
 import { CHUNK_PX } from './chunks.js';
 import { drawObject, drawCharacter, drawCreep, objectGhost, terrainIcon, sheets } from './sprites.js';
 import TERRAIN_LAYOUT from '/shared/terrain.gen.js';
-import { drawVael, vaelLight, drawMoth, drawShrine, shrineLights, drawBanner, drawWell, wellLight, drawArenaBoard } from './vael.js';
+import { drawVael, vaelLight, drawMoth, drawShrine, shrineLights, drawBanner, drawWell, wellLight, drawArenaBoard, drawNewsBoard } from './vael.js';
 import { drawDrowned, riseOf } from './horrors.js';
 const GLOW_COLORS = { fire: '#ff8a3c', frost: '#7fe7ff', shock: '#fff27a', poison: '#7cff5a', shadow: '#b07aff', holy: '#ffd23f' };
 
@@ -242,6 +242,7 @@ export class Renderer {
       else if (def.custom === 'banner') drawBanner(ctx, tx * TILE, (ty + 1) * TILE, t, tx, ty);
       else if (def.custom === 'well') drawWell(ctx, tx * TILE, (ty + 1) * TILE, t);
       else if (def.custom === 'arenaboard') drawArenaBoard(ctx, tx * TILE, (ty + 1) * TILE, t, tx, ty);
+      else if (def.custom === 'newsboard') drawNewsBoard(ctx, tx * TILE, (ty + 1) * TILE, t, tx);
       else drawObject(ctx, def, tx, ty, t, world);
       // chimney smoke curling up from homes
       if ((def.key === 'cottage' || def.key === 'stonehouse') && Math.random() < dt * 1.6) this.particles.push({ kind: 'smoke', x: (tx + 1.5) * TILE + rand(-3, 3), y: (ty - 5.2) * TILE, life: rand(3, 5), max: 5, seed: Math.random() * 10 });
@@ -274,7 +275,7 @@ export class Renderer {
     for (const c of scene.creeps || []) this.drawCreepPlate(c);
     for (const n of scene.npcs || []) this.drawNpcPlate(n);
     if (scene.fx) this.drawFloaters(scene.fx.floaters, dt);
-    if (scene.markers) this.drawMarkers(scene.markers);
+    if (scene.markers) this.drawMarkers(scene.markers, scene.npcs);
     if (scene.signPopup) this.drawSign(scene.signPopup);
     if (scene.hint) this.drawHint(scene.hint);
   }
@@ -789,17 +790,23 @@ export class Renderer {
     }
   }
 
-  drawMarkers(list) {
+  drawMarkers(list, npcs) {
     const ctx = this.ctx;
     const pad = 46;
     for (const m of list) {
-      const s = this.worldToScreen(m.x * TILE + 16, m.y * TILE);
+      // quest givers: follow the person (their x is their centre, y their feet), and float above
+      // the name and the "!"; anything else points at the middle of its tile
+      const who = m.npc && (npcs || []).find((n) => n.key === m.npc);
+      // anchored where the name plate is (52 world px above the feet, like drawNpcPlate), then lifted
+      // above the name and its "!" in screen px, so it lines up at any zoom
+      const s = who ? this.worldToScreen(who.x, who.y - 52) : this.worldToScreen(m.x * TILE + 16, m.y * TILE);
+      const lift = who ? 60 : 70;
       const on = s.x > pad && s.x < this.w - pad && s.y > pad && s.y < this.h - pad;
       const col = m.main ? '#ffd23f' : '#9fe6ff';
       ctx.save();
       if (on) {
         const bob = Math.sin(this.time * 4) * 5;
-        ctx.translate(s.x, s.y - 70 + bob);
+        ctx.translate(s.x, s.y - lift + bob);
         ctx.fillStyle = col; ctx.strokeStyle = '#3e2731'; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.moveTo(-10, -12); ctx.lineTo(10, -12); ctx.lineTo(10, 0); ctx.lineTo(16, 0); ctx.lineTo(0, 16); ctx.lineTo(-16, 0); ctx.lineTo(-10, 0); ctx.closePath();
         ctx.fill(); ctx.stroke();

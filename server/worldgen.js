@@ -190,6 +190,7 @@ function buildTowns(gen, m) {
     place(spots.waystone[0], spots.waystone[1], 'waystone', T.cobble);
     m.extras.waystones.push({ x: spots.waystone[0], y: spots.waystone[1], name: d.name });
     place(spots.sign[0], spots.sign[1], 'sign', T.cobble);
+    place(cx + 1, cy + 2, 'newsboard', T.cobble);
     m.extras.signs.push({ x: spots.sign[0], y: spots.sign[1], text: d.sign });
     // a road home: from Riverhub's east road to the west gate (bridges over water)
     for (let x = 41; x < cx - H; x++) {
@@ -320,6 +321,7 @@ function buildVillage(gen) {
   place(2, -2, 'waystone', T.cobble);
   m.extras.waystones.push({ x: 2, y: -2, name: 'Riverhub' });
   place(-4, 2, 'well', T.cobble); // the heal well: drink to be whole again
+  place(5, 4, 'newsboard', T.cobble); // River News: what dreamers did today (east of the plaza, clear of Ysolde)
 
   // 7. market (south-east): stalls of barrels, crates and hay
   for (let y = 2; y <= Math.min(7, south - 2); y++) for (let x = 7; x <= 12; x++) set(x, y, T.tiles, 0);

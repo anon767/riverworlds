@@ -295,6 +295,7 @@ export class Game {
       this.broadcastAll({ t: 'sys', m: `🎉 ${p.name} reached level ${L}!` });
       this.rosterDirty = true;
       if (L === REF_LEVEL) this.payReferral(p);
+      if ([3, 5, 10, 15, 20, 25, 30, 35, 40].includes(L)) this.addNews(`${p.name} reached level ${L}`, p);
       const lesson = { 2: 'skills', 6: 'bosses', 10: 'class', [CLAIM_LEVEL]: 'home' }[L];
       if (lesson) this.mothDream(p, lesson);
     }
@@ -585,6 +586,25 @@ export class Game {
 
   // Rewards for one fighter when a world boss dies.
   // story knowledge: statue read, hood looked under, dream fragments. true if it's new.
+  // ---- life in the valley: a feed of real milestones, and how many dreamers came by today ----
+  static isBot(name) { return /^(Testbot|Dreambot)\d+$/.test(name || ''); } // the post-deploy smoke test
+  addNews(text, who) {
+    if (who && Game.isBot(who.name)) return;
+    const ts = Date.now();
+    this.s.addNews.run(ts, text);
+    if (Math.random() < 0.05) this.s.pruneNews.run(ts - 7 * 86400000);
+    this.broadcastAll({ t: 'news', items: [{ ts, text }] });
+  }
+  recentNews() { return this.s.recentNews.all(Date.now() - 86400000).map((r) => ({ ts: r.ts, text: r.text })); }
+  todayCount() {
+    const now = Date.now();
+    if (this.todayCache && now - this.todayCache.at < 60000 && this.todayCache.online === this.players.size) return this.todayCache.n;
+    const ids = new Set(this.s.seenSince.all(now - 86400000).map((r) => r.id));
+    for (const p of this.players.values()) if (!Game.isBot(p.name)) ids.add(p.id);
+    this.todayCache = { at: now, online: this.players.size, n: ids.size };
+    return ids.size;
+  }
+
   // Moth's lessons: a short dream the first time you reach a turning point (shared/lore.js MOTH_DREAMS)
   mothDream(p, key) {
     if (!MOTH_DREAMS[key] || p.dreaming) return;
@@ -611,6 +631,7 @@ export class Game {
     else this.teleport(p, ARRIVE_AT[0], ARRIVE_AT[1], first ? 'You wake on cold cobblestones at the feet of a hooded statue. Riverhub.' : null);
     this.creeps.fx.push({ t: 'summon', x: Math.round(p.s.x), y: Math.round(p.s.y), col: 'arcane' });
     this.broadcastAll({ t: 'sys', m: `🌙 A new dreamer, ${p.name}, has washed up in Riverhub.` });
+    this.addNews(`A new dreamer, ${p.name}, washed up in Riverhub`, p);
     this.rosterDirty = true;
   }
 
@@ -865,6 +886,7 @@ export class Game {
       this.giveXp(p, 60, 'Friend starter boost');
     }
     console.log(`[join] ${p.name}${user.guest ? ' (guest)' : ''} — ${this.players.size} online`);
+    this.send(p, { t: 'news', items: this.recentNews(), init: true });
   }
 
   leave(p, replaced = false) {
@@ -1145,6 +1167,7 @@ export class Game {
         this.rosterDirty = true;
         this.send(p, { t: 'classChosen', cls: msg.cls });
         this.broadcastAll({ t: 'sys', m: `${c.icon} ${p.name} became a ${c.name}!` });
+        this.addNews(`${p.name} became a ${c.name}`, p);
         this.quests.evaluate(p, this);
         return;
       }
@@ -1175,7 +1198,7 @@ export class Game {
       case 'upgrade': {
         const r = this.auth.upgrade(p.user, msg.pass);
         if (r.error) this.send(p, { t: 'toast', m: r.error, bad: true });
-        else { p.user = r.user; this.send(p, { t: 'upgraded' }); this.quests.evaluate(p, this); this.send(p, { t: 'toast', m: 'Account created — your progress is saved. Welcome!' }); this.rosterDirty = true; }
+        else { p.user = r.user; this.addNews(`${p.name} gave the river their name and stayed`, p); this.send(p, { t: 'upgraded' }); this.quests.evaluate(p, this); this.send(p, { t: 'toast', m: 'Account created — your progress is saved. Welcome!' }); this.rosterDirty = true; }
         return;
       }
       default: return this.bad(conn);
@@ -1438,6 +1461,7 @@ export class Game {
         const r = this.world.claim(p.user, cx, cy, claimsFor(p.prog.level));
         if (r.error) return reply(r.error, true);
         this.broadcastAll({ t: 'claims', list: this.world.claimsList() });
+        this.addNews(`${p.name} claimed a home in the valley`, p);
         this.quests.evaluate(p, this);
         return reply('This plot is yours! Only you can build here now.');
       }
@@ -1622,7 +1646,7 @@ export class Game {
   broadcastState() {
     if (this.rosterDirty) {
       this.rosterDirty = false;
-      this.broadcastAll({ t: 'roster', list: [...this.players.values()].map((p) => [p.id, p.name, p.look, p.user.guest ? 1 : 0, p.user.admin ? 1 : 0, p.prog.level, p.party, p.prog.cls || null, p.prog.title || null, p.auraKey || '']) });
+      this.broadcastAll({ t: 'roster', today: this.todayCount(), list: [...this.players.values()].map((p) => [p.id, p.name, p.look, p.user.guest ? 1 : 0, p.user.admin ? 1 : 0, p.prog.level, p.party, p.prog.cls || null, p.prog.title || null, p.auraKey || '']) });
     }
     const all = [...this.players.values()];
     const now = Date.now();

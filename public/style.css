@@ -564,3 +564,8 @@ button:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.4); }
   .side-btns button, body.touch .side-btns button { width: 36px; height: 36px; min-width: 36px; min-height: 36px; font-size: 17px; border-width: 2px; border-radius: 8px; box-shadow: 0 3px 0 var(--outline); }
   #emote-pop { grid-template-columns: repeat(4, 50px); }
 }
+
+/* River News board (read with E) */
+.newslist { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; }
+.newslist .nrow { display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; background: #fff; border: 2px solid #e2d3b0; border-radius: 8px; font-weight: 700; }
+.newslist .nago { color: #8a7360; font-weight: 600; font-size: 12px; white-space: nowrap; }

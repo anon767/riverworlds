@@ -212,7 +212,7 @@ export class Quests {
     const def = ALL_QUESTS[a.id];
     const s = def.steps[a.step];
     if (!s) return null;
-    if (s.t === 'talk') { const n = this.npcPos[s.npc]; return { x: n.x / TILE, y: n.y / TILE, label: QUEST_NPCS[s.npc].name }; }
+    if (s.t === 'talk') { const n = this.npcPos[s.npc]; return { x: n.x / TILE, y: n.y / TILE, label: QUEST_NPCS[s.npc].name, npc: s.npc }; }
     if (s.t === 'kill' && this.lairPos[s.kind]) return this.lairPos[s.kind];
     if (s.t === 'visit') { const v = this.visitPos[`${def.id}:${a.step}`]; return v && { x: v.x, y: v.y, label: v.label }; }
     if (s.t === 'claim') {
@@ -254,7 +254,7 @@ export class Quests {
       if (!p.prog.cls && p.prog.level >= CLASS_LEVEL) npcMarks[c.trainer] = '!';
       else if (p.prog.cls === k && q.side.length < MAX_SIDE && SIDE.some((s) => s.cls === k && p.prog.level >= s.level && !q.done.includes(s.id) && !q.side.some((x) => x.id === s.id))) npcMarks[c.trainer] = '!';
     }
-    const nextMarker = !q.main && next ? { x: this.npcPos[next.giver].x / TILE, y: this.npcPos[next.giver].y / TILE, label: QUEST_NPCS[next.giver].name } : null;
+    const nextMarker = !q.main && next ? { x: this.npcPos[next.giver].x / TILE, y: this.npcPos[next.giver].y / TILE, label: QUEST_NPCS[next.giver].name, npc: next.giver } : null;
     return {
       main: q.main ? fmt(q.main) : null,
       side: q.side.map(fmt),

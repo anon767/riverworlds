@@ -5,6 +5,7 @@ import { mountCreator, portrait } from './creator.js';
 import { mothPortrait } from './dream.js';
 import { vaelPortrait } from './vael.js';
 import { MYSTERIES, FRAGMENTS, PLAQUE } from '/shared/lore.js';
+import { newsInfo } from './vael.js';
 import { BOSSES as BOSS_DEFS } from '/shared/bosses.js';
 import { MAIN } from '/shared/quests.js';
 import { arenaAt, ARENA_HALF } from '/shared/arenas.js';
@@ -1060,10 +1061,34 @@ export class UI {
     g.fillRect(R - 1, R - 1, 3, 3);
   }
 
+  // how many different dreamers came by in the last 24 hours (real players only)
+  setToday(n) { this.today = n; this.showOnline(); }
+  // a busy world shows who's here now; a quiet one shows everyone who came by today
+  showOnline() {
+    const now = this.roster?.size || 1, today = this.today || 0;
+    $('online').textContent = now > 3 ? `● ${now} online${today > now ? ` · ${today} today` : ''}` : today > 1 ? `● ${today} dreamers today` : `● ${now} online`;
+  }
+
+  // River News: real milestones from the last day, read at the notice boards in Riverhub and Lanternrest
+  addNews(items, init) {
+    this.news = init ? [...items] : [...items, ...(this.news || [])].slice(0, 12);
+    const fresh = this.news.filter((n) => Date.now() - n.ts < 86400000);
+    newsInfo.count = fresh.length; newsInfo.latest = fresh[0]?.ts || 0;
+    if (this.modal === 'news') this.openNews();
+  }
+  openNews() {
+    const list = (this.news || []).filter((n) => Date.now() - n.ts < 86400000);
+    const ago = (ts) => { const m = Math.round((Date.now() - ts) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`; };
+    const box = el('div', 'newslist');
+    if (!list.length) box.append(el('p', 'sub', 'A quiet day on the river. Go and make some news.'));
+    for (const n of list) { const row = el('div', 'nrow'); row.append(el('span', 'ntext', n.text), el('span', 'nago', ago(n.ts))); box.append(row); }
+    this.openModal('news', [el('h2', '', '📜 River News'), el('p', 'sub', 'Pinned to the board: what dreamers did in the last day.'), box]);
+  }
+
   setRoster(roster, myId) {
     this.roster = roster;
     if (this.modal === 'party') this.openParty();
-    $('online-count').textContent = roster.size;
+    this.showOnline();
     const me = roster.get(myId);
     if (me) {
       const holder = $('me-avatar');

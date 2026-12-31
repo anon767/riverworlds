@@ -193,6 +193,37 @@ export function drawArenaBoard(ctx, x, bottom, t, tx, ty) {
   ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(cx + 1, bottom - 70); ctx.lineTo(cx + 15 + sw, bottom - 66); ctx.lineTo(cx + 1, bottom - 62); ctx.closePath(); ctx.fill();
 }
 
+// ---- River News: a notice board with a note pinned for each thing that happened today --------
+export const newsInfo = { count: 0, latest: 0 };
+export function drawNewsBoard(ctx, x, bottom, t, tx) {
+  const cx = x + 32;
+  ctx.fillStyle = 'rgba(30,20,40,0.28)'; ctx.beginPath(); ctx.ellipse(cx, bottom - 3, 28, 5, 0, 0, Math.PI * 2); ctx.fill();
+  // posts, board and a little roof
+  ctx.fillStyle = '#5a3e2c'; ctx.fillRect(x + 8, bottom - 52, 5, 50); ctx.fillRect(x + 51, bottom - 52, 5, 50);
+  ctx.fillStyle = '#7a5434'; ctx.fillRect(x + 4, bottom - 56, 56, 36);
+  ctx.fillStyle = '#6a4a2e'; for (let i = 0; i < 4; i++) ctx.fillRect(x + 4, bottom - 52 + i * 9, 56, 1);
+  ctx.fillStyle = '#8a3a2a'; ctx.beginPath(); ctx.moveTo(x, bottom - 56); ctx.lineTo(cx, bottom - 68); ctx.lineTo(x + 64, bottom - 56); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#a84a34'; ctx.fillRect(x + 2, bottom - 58, 60, 2);
+  // pinned notes: one per piece of news (up to six), gently stirring in the wind
+  const spots = [[9, -52, 14, 11], [26, -53, 13, 14], [42, -51, 13, 10], [12, -38, 12, 12], [28, -37, 15, 10], [44, -38, 11, 13]];
+  const n = Math.min(spots.length, Math.max(1, newsInfo.count));
+  for (let i = 0; i < n; i++) {
+    const [ox, oy, w, h] = spots[i];
+    const lift = Math.max(0, Math.sin(t * 2.2 + i * 1.7 + tx)) * 1.5;
+    ctx.fillStyle = i % 3 === 0 ? '#f6ecd2' : i % 3 === 1 ? '#efe2c0' : '#f9f1dc';
+    ctx.fillRect(x + ox, bottom + oy, w, h - lift);
+    ctx.fillStyle = 'rgba(80,60,40,0.55)';
+    for (let k = 0; k < Math.floor((h - 4) / 3); k++) ctx.fillRect(x + ox + 2, bottom + oy + 4 + k * 3, w - 4 - ((k * 5 + i) % 4), 1);
+    ctx.fillStyle = '#c8402e'; ctx.fillRect(x + ox + Math.floor(w / 2) - 1, bottom + oy - 1, 2, 2);
+  }
+  // fresh news (last 10 minutes): the newest pin glows
+  if (newsInfo.latest && Date.now() - newsInfo.latest < 600000) {
+    const g = 0.5 + 0.5 * Math.sin(t * 5);
+    ctx.fillStyle = `rgba(255,215,90,${0.35 + g * 0.4})`; ctx.beginPath(); ctx.arc(x + 16, bottom - 53, 4 + g * 2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd23f'; ctx.fillRect(x + 15, bottom - 54, 2, 2);
+  }
+}
+
 // ---- heal wells: a stone well with a little roof; its water glows ------------------------
 export function drawWell(ctx, x, bottom, t) {
   const cx = x + 32;

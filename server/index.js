@@ -97,7 +97,7 @@ export function createServer({ dbFile = path.join(ROOT, 'data', 'world.db'), cla
       return;
     }
     if (route === 'status' && req.method === 'GET') {
-      return json(res, 200, { online: game.players.size, players: [...game.players.values()].map((p) => p.name), builders: store.st.countUsers.get().n, editedTiles: store.st.countTiles.get().n, classic });
+      return json(res, 200, { online: game.players.size, today: game.todayCount(), players: [...game.players.values()].map((p) => p.name), builders: store.st.countUsers.get().n, editedTiles: store.st.countTiles.get().n, classic });
     }
     if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
     if (limited(clientIp(req))) return json(res, 429, { error: 'Too many attempts — wait a minute.' });

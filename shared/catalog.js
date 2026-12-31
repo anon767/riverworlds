@@ -37,6 +37,7 @@ const LANDMARKS = [
   { key: 'banner', name: 'Arena banner', cat: 'hidden', hidden: 1, custom: 'banner', rect: [0, 0, 32, 96], w: 1, h: 3, foot: [[0, 0]] },
   { key: 'well', name: 'Heal well', cat: 'hidden', hidden: 1, custom: 'well', rect: [0, 0, 64, 96], w: 2, h: 3, foot: [[0, 0], [1, 0]] },
   { key: 'arenaboard', name: 'Arena champions board', cat: 'hidden', hidden: 1, custom: 'arenaboard', rect: [0, 0, 64, 64], w: 2, h: 2, foot: [[0, 0], [1, 0]] },
+  { key: 'newsboard', name: 'River News board', cat: 'hidden', hidden: 1, custom: 'newsboard', rect: [0, 0, 64, 64], w: 2, h: 2, foot: [[0, 0], [1, 0]] },
 ];
 export const OBJECTS = [...OBJECT_DATA, ...LANDMARKS].map((o, i) => ({ ...o, id: i + 1, solid: o.foot.length > 0 }));
 export const OBJ = Object.fromEntries(OBJECTS.map((o) => [o.key, o]));

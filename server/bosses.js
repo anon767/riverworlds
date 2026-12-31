@@ -138,6 +138,7 @@ export class Bosses {
     for (const p of fighters) g.bossReward(p, k, h);
     track.bossKill(k);
     g.broadcastAll({ t: 'sys', m: `🏆 ${b.name} was defeated by ${fighters.map((p) => p.name).join(', ') || 'someone'}!` });
+    if (fighters.length) g.addNews(`${fighters.map((p) => p.name).join(' & ')} defeated ${b.short}`, fighters[0]);
     g.broadcastAll({ t: 'bosses', list: this.list() });
     // clean up its minions
     for (const m of [...g.creeps.list.values()]) if (m.summoner === h.id) g.creeps.list.delete(m.id);

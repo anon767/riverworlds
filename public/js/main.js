@@ -89,7 +89,8 @@ async function boot() {
   function stopPreview() { preview.on = false; document.body.classList.remove('title'); }
 
   // ---------- login card ----------
-  $('online-now').textContent = status.online ? `${status.online} wandering the world right now` : 'The river is quiet — be the first one here';
+  const today = status.today > status.online ? ` · ${status.today} dreamers today` : '';
+  $('online-now').textContent = status.online > 3 ? `${status.online} wandering the world right now${today}` : status.today > 1 ? `${status.today} dreamers wandered the river today` : status.online ? `${status.online} wandering the world right now` : 'The river is quiet: be the first one here';
   look = { ...look, ...STARTER_OUTFIT };
   mountCreator($('creator'), look, (l) => { look = { ...l, ...STARTER_OUTFIT }; store.set('rw.look', JSON.stringify(look)); }, { classic: status.classic, outfit: false });
 

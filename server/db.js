@@ -63,6 +63,7 @@ export function openDb(file) {
   if (!cols.includes('prog')) db.exec('ALTER TABLE users ADD COLUMN prog TEXT');
   if (!cols.includes('ref')) db.exec('ALTER TABLE users ADD COLUMN ref INTEGER');
   if (!cols.includes('inv')) db.exec('ALTER TABLE users ADD COLUMN inv TEXT');
+  db.exec('CREATE TABLE IF NOT EXISTS news (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, text TEXT NOT NULL)');
   db.exec('CREATE TABLE IF NOT EXISTS chests (x INTEGER NOT NULL, y INTEGER NOT NULL, owner INTEGER NOT NULL, items TEXT NOT NULL DEFAULT \'[]\', coins INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (x, y))');
   db.exec('CREATE TABLE IF NOT EXISTS explored (user_id INTEGER NOT NULL, cx INTEGER NOT NULL, cy INTEGER NOT NULL, PRIMARY KEY (user_id, cx, cy))');
   const q = (sql) => db.prepare(sql);
@@ -92,6 +93,10 @@ export function openDb(file) {
     waystonesInRect: q('SELECT x, y, name FROM waystones WHERE x >= ? AND x < ? AND y >= ? AND y < ?'),
     upsertWaystone: q('INSERT INTO waystones (x, y, name, owner) VALUES (?, ?, ?, ?) ON CONFLICT(x, y) DO UPDATE SET name = excluded.name, owner = excluded.owner'),
     deleteWaystone: q('DELETE FROM waystones WHERE x = ? AND y = ?'),
+    addNews: q('INSERT INTO news (ts, text) VALUES (?, ?)'),
+    recentNews: q('SELECT ts, text FROM news WHERE ts > ? ORDER BY id DESC LIMIT 12'),
+    pruneNews: q('DELETE FROM news WHERE ts < ?'),
+    seenSince: q("SELECT id FROM users WHERE last_seen > ? AND name NOT GLOB 'Testbot[0-9]*' AND name NOT GLOB 'Dreambot[0-9]*'"),
     chestAt: q('SELECT * FROM chests WHERE x = ? AND y = ?'),
     insertChest: q('INSERT OR IGNORE INTO chests (x, y, owner) VALUES (?, ?, ?)'),
     saveChest: q('UPDATE chests SET items = ?, coins = ? WHERE x = ? AND y = ?'),
