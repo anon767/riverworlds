@@ -893,7 +893,7 @@ export class UI {
     if (zone !== this.zone) {
       const first = this.zone == null;
       this.zone = zone;
-      if (!first) this.zoneBanner(zone, ar ? 'Arena · PvP from level 5' : town || owner === 'protected' ? 'Safe haven' : `Creatures level ${creepLevelAt(tx, ty)}–${creepLevelAt(tx, ty) + 1}`);
+      if (!first) this.zoneBanner(zone, dreaming ? 'Creatures match your party’s level (the Warden a little above)' : ar ? 'Arena · PvP from level 5' : town || owner === 'protected' ? 'Safe haven' : `Creatures level ${creepLevelAt(tx, ty)}–${creepLevelAt(tx, ty) + 1}`);
     }
   }
 
