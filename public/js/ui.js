@@ -1257,14 +1257,14 @@ export class UI {
   }
 
   // ---- Dream Rifts ------------------------------------------------------------------------------
-  confirmRift(party, onYes) {
-    const go = el('button', 'primary rift-go', '👁 Enter the dream');
+  confirmRift(party, onYes, fee = 0) {
+    const go = el('button', 'primary rift-go', `👁 Enter the dream · 🪙 ${fee}`);
     go.onclick = () => { this.closeModal(); onYes(); };
     const no = el('button', '', 'Step back');
     no.onclick = () => this.closeModal();
     this.openModal('rift', [el('h2', 'rift-title', 'The Riftstone'),
       el('p', 'tip', 'The eye opens as you reach for it. Beyond it the river’s bad dreams pool: a run of random floors (fights, chases, a shrinking circle of light, a siege) and something old waiting at the bottom.'),
-      el('p', 'tip', party ? 'Your party members standing with you come along.' : 'You’ll go alone. (Party members standing with you would come along.)'),
+      el('p', 'tip', `The stone takes ${fee} coins from each dreamer.`), el('p', 'tip', party ? 'Your party members standing with you come along.' : 'You’ll go alone. (Party members standing with you would come along.)'),
       el('p', 'tip', 'Fall, and you stay down until the floor is cleared. If everyone falls, you wake up back here.'),
       (() => { const r = el('div', 'row'); r.append(go, no); return r; })()]);
     document.querySelector('#modal-root .card')?.classList.add('riftcard');

@@ -16,7 +16,7 @@ import { DreamRoom } from './dream.js';
 import { Critters } from './critters.js';
 import { statue, arenaInfo } from './vael.js';
 import { statueStage, STATUE_AT, MOTH_DREAMS } from '/shared/lore.js';
-import { inRiftZone, RIFT_DREAM_FIRST, RIFT_DREAM_AGAIN, RIFT_LEVEL, RIFT_MOTH_SAYS } from '/shared/rifts.js';
+import { inRiftZone, RIFT_DREAM_FIRST, RIFT_DREAM_AGAIN, RIFT_LEVEL, RIFT_MOTH_SAYS, riftFee } from '/shared/rifts.js';
 import { ClientWorld } from './chunks.js';
 
 const BUILD_RANGE = 12;
@@ -271,13 +271,13 @@ export class Game {
         new DreamRoom(this.audio).run({ beats: m.first ? RIFT_DREAM_FIRST : RIFT_DREAM_AGAIN, short: !m.first, name: this.myName, look: this.look }).then(go);
         break;
       }
-      case 'riftIn': this.riftState = null; this.ui.riftHud(null); this.audio.play('blink'); break;
+      case 'riftIn': this.riftActive = true; this.riftState = null; this.ui.riftHud(null); this.audio.play('blink'); break;
       case 'riftFloor': { const L = RIFT_MOTH_SAYS[m.type] || []; if (L.length) this.mothSay = { text: L[Math.floor(Math.random() * L.length)], at: performance.now() + 1500 }; }
         this.ui.riftBanner(m.label, m.text); this.audio.play(m.type === 'boss' ? 'bossroar' : 'unlock'); break;
-      case 'rift': this.riftState = m; this.ui.riftHud(m); break;
+      case 'rift': if (!this.riftActive) break; this.riftState = m; this.ui.riftHud(m); break; // (a late status after the run ended is ignored)
       case 'riftCleared': this.ui.toast(m.caught === false ? `The thief got away… floor cleared (+${m.coins} 🪙)` : `${m.caught ? 'Caught the thief! ' : ''}Floor cleared! +${m.coins} 🪙`); this.audio.play('bounty'); break;
       case 'riftDown': this.ui.toast('You fell in the dream. Hold on: you’ll stand again when the floor is cleared.', true); break;
-      case 'riftEnd': this.riftState = null; this.ui.riftHud(null); this.ui.riftSummary(m); this.audio.play(m.win ? 'levelup' : 'down'); break;
+      case 'riftEnd': this.riftActive = false; this.riftState = null; this.ui.riftHud(null); this.ui.riftSummary(m); this.audio.play(m.win ? 'levelup' : 'down'); break;
       case 'riftBoard': this.ui.openRiftBoard(m.list); break;
       case 'news': this.ui.addNews(m.items, m.init); break;
       case 'fragment': setTimeout(() => { if (!this.ui.modal) this.ui.openFragment(m.text); else this.ui.toast('🌙 You had a strange dream. (Journal: J)'); }, 200); break;
@@ -565,6 +565,11 @@ export class Game {
     for (const [key, val] of this.rustle) { const nv = val * Math.exp(-dt * 4); if (Math.abs(nv) < 0.002) this.rustle.delete(key); else this.rustle.set(key, nv); }
 
     const day = this.dayState();
+    // safety net: out of the Dreaming for a couple of seconds means no rift, whatever the last message said
+    if ((this.riftState || this.riftActive) && !inRiftZone(Math.floor(this.me.x / TILE), Math.floor(this.me.y / TILE))) {
+      this.riftOutT = (this.riftOutT || 0) + dt;
+      if (this.riftOutT > 2) { this.riftState = null; this.riftActive = false; this.ui.riftHud(null); }
+    } else this.riftOutT = 0;
     const interact = this.findInteract(mx, my);
     const scene = {
       world: this.world, players, creeps, critters: this.critters?.list, fx: this.fx, me: this.myRender, rift: this.riftState, mothSay: this.mothSay, inRift: inRiftZone(Math.floor(this.me.x / TILE), Math.floor(this.me.y / TILE)), night: this.riftState?.c ? 0.92 : day.night, dusk: this.riftState?.c ? 0 : day.dusk, rain: this.riftState?.c ? 0 : day.rain, rustle: this.rustle,
@@ -950,7 +955,7 @@ export class Game {
     if (this.interact?.kind === 'riftboard') return this.net.send({ t: 'riftBoard' });
     if (this.interact?.kind === 'riftstone') {
       if ((this.st?.level || 1) < RIFT_LEVEL) return this.ui.toast(`The eye looks through you. Come back at level ${RIFT_LEVEL}.`, true);
-      return this.ui.confirmRift(this.party?.length > 1, () => this.net.send({ t: 'riftEnter' }));
+      return this.ui.confirmRift(this.party?.length > 1, () => this.net.send({ t: 'riftEnter' }), riftFee(this.ui.level || 1));
     }
     if (this.interact?.kind === 'arenaboard' && this.interact.arena) this.net.send({ t: 'arenaBoard', key: this.interact.arena.key });
     if (this.interact?.kind === 'chest') return this.net.send({ t: 'chest', x: this.interact.x, y: this.interact.y });

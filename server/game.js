@@ -1511,6 +1511,11 @@ export class Game {
         this.dropElRune(p, args[0], { x: p.s.x, y: p.s.y });
         return this.sendInv(p);
       }
+      case 'coins': { // admin: set your coins (testing)
+        if (!p.user.admin) return reply('Admins only.', true);
+        p.inv.coins = Math.max(0, Math.floor(Number(args[0]) || 0)); this.sendInv(p);
+        return reply(`Coins: ${p.inv.coins}.`);
+      }
       case 'riftnext': case 'riftskip': { // admin: steer a rift for testing
         if (!p.user.admin) return reply('Admins only.', true);
         const run = this.rifts.runs.get(p.rift);

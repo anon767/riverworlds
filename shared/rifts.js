@@ -4,6 +4,8 @@
 // the map in the Dreaming (no one else can walk there).
 
 export const RIFT_LEVEL = 11;
+// what the Riftstone takes from each dreamer to let them in (a full run pays back several times that)
+export const riftFee = (level) => 50 + 8 * level;
 export const RIFT_Y0 = 1700; // tile row where the Dreaming begins (world limit is 2048)
 export const RIFT_SLOT = 52; // tiles between arena centres
 export const RIFT_R = 13; // arena radius in tiles

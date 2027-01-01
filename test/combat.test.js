@@ -1720,7 +1720,13 @@ test('dream rifts: a Riftstone by town, Moth first, then random floors and a bos
   g.onMessage(conn, { t: 'riftEnter' });
   assert.ok(!p.rift && p.msgs.some((m) => m.t === 'toast' && /level/.test(m.m)), 'level 11 and up');
   p.prog.level = RIFT_LEVEL + 3; g.recompute(p); p.msgs.length = 0;
+  const { riftFee } = await import('../shared/rifts.js');
+  p.inv.coins = riftFee(p.prog.level) - 1;
   g.onMessage(conn, { t: 'riftEnter' });
+  assert.ok(!p.rift && p.msgs.some((m) => m.t === 'toast' && /coins/.test(m.m)), 'the Riftstone wants paying');
+  p.inv.coins = riftFee(p.prog.level) + 5; p.msgs.length = 0;
+  g.onMessage(conn, { t: 'riftEnter' });
+  assert.equal(p.inv.coins, 5, 'fee taken');
   assert.ok(p.rift && p.msgs.some((m) => m.t === 'riftIntro' && m.first), 'Moth explains the first time');
   g.onMessage(conn, { t: 'riftGo' });
   g.rifts.step(1 / 30);
@@ -1742,12 +1748,14 @@ test('dream rifts: a Riftstone by town, Moth first, then random floors and a bos
   assert.ok(!p.rift, 'the run ended');
   assert.ok(seen.has('boss') && FLOOR_TYPES, 'reached the Warden');
   assert.ok(p.msgs.some((m) => m.t === 'riftEnd' && m.win), 'victory');
+  const endAt = p.msgs.findIndex((m) => m.t === 'riftEnd');
+  assert.ok(!p.msgs.slice(endAt + 1).some((m) => m.t === 'rift'), 'no status after the run ended');
   assert.ok(p.inv.coins > coins0, 'coins for the floors');
   assert.ok(Math.hypot(p.s.x / TILE - st.x, p.s.y / TILE - st.y) < 5, 'woke by the Riftstone');
   const top = g.rifts.records();
   assert.equal(top[0].name, 'Dreamer'); assert.equal(top[0].floor, 6);
   // falling in a dream: down until the floor is cleared, and if everyone falls the run ends
-  p.s = makeState((st.x + 1) * TILE, (st.y + 2) * TILE); p.msgs.length = 0;
+  p.s = makeState((st.x + 1) * TILE, (st.y + 2) * TILE); p.msgs.length = 0; p.inv.coins += 1000;
   g.onMessage(conn, { t: 'riftEnter' }); g.onMessage(conn, { t: 'riftGo' }); g.rifts.step(1 / 30);
   const run2 = g.rifts.runs.get(p.rift); run2.t = 0; g.rifts.step(1 / 30);
   g.knockOut(p, { name: 'a dream' });
@@ -1763,7 +1771,7 @@ test('dream rifts: the thief outruns a walking dreamer (but trips), siege raider
   const { app, g, join } = harness();
   const st = g.rifts.riftstones().find((s) => s.town === 'riverhub');
   const p = join('Chaser', { account: true }), conn = { ws: p.ws, player: p };
-  p.s = makeState((st.x + 1) * TILE, (st.y + 2) * TILE); p.prog.level = RIFT_LEVEL + 3; g.recompute(p);
+  p.s = makeState((st.x + 1) * TILE, (st.y + 2) * TILE); p.prog.level = RIFT_LEVEL + 3; g.recompute(p); p.inv.coins = 5000;
   g.onMessage(conn, { t: 'riftEnter' }); g.onMessage(conn, { t: 'riftGo' }); g.rifts.step(1 / 30);
   const run = g.rifts.runs.get(p.rift);
   const goTo = (type) => { run.floors[run.floor + 1] = type; for (const id of run.creeps) g.creeps.list.delete(id); run.creeps.clear(); run.t = 0; run.wave = run.waves || 0; if (run.thief) g.creeps.list.delete(run.thief);

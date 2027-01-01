@@ -2,7 +2,7 @@
 // then FLOORS random floors (fight / chase / circle / siege) and a boss, in a private arena in the
 // Dreaming. Fallen members stay down until the floor is cleared; if everyone falls, the run ends.
 import { TILE, CREEPS } from '../shared/catalog.js';
-import { RIFT_LEVEL, RIFT_R, FLOORS, FLOOR_TYPES, RIFT_FACTIONS, slotCentre } from '../shared/rifts.js';
+import { riftFee, RIFT_LEVEL, RIFT_R, FLOORS, FLOOR_TYPES, RIFT_FACTIONS, slotCentre } from '../shared/rifts.js';
 import { makeItem, randomBase } from '../shared/items.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -27,12 +27,16 @@ export class Rifts {
     if (!stone) return g.send(p, { t: 'toast', m: 'Walk up to the Riftstone.', bad: true });
     if (p.prog.level < RIFT_LEVEL) return g.send(p, { t: 'toast', m: `The Riftstone ignores you. Come back at level ${RIFT_LEVEL}.`, bad: true });
     if (p.dead) return;
-    // the party members standing with you come along
+    if (p.inv.coins < riftFee(p.prog.level)) return g.send(p, { t: 'toast', m: `The Riftstone wants ${riftFee(p.prog.level)} coins to let you dream.`, bad: true });
+    // the party members standing with you come along (if they can pay their own way)
     const members = [p];
     if (p.party) for (const q of g.players.values()) {
       if (q === p || q.party !== p.party || q.rift || q.dead || q.prog.level < RIFT_LEVEL) continue;
-      if (Math.hypot(q.s.x - p.s.x, q.s.y - p.s.y) < 8 * TILE) members.push(q);
+      if (Math.hypot(q.s.x - p.s.x, q.s.y - p.s.y) >= 8 * TILE) continue;
+      if (q.inv.coins < riftFee(q.prog.level)) { g.send(q, { t: 'toast', m: `You can’t pay the Riftstone (${riftFee(q.prog.level)} coins): your party dreams without you.`, bad: true }); continue; }
+      members.push(q);
     }
+    for (const m of members) { const fee = riftFee(m.prog.level); m.inv.coins -= fee; g.sendInv(m); g.send(m, { t: 'toast', m: `🪙 −${fee} coins: the Riftstone takes its due.` }); }
     let slot = 0;
     const used = new Set([...this.runs.values()].map((r) => r.slot));
     while (used.has(slot)) slot++;
@@ -74,6 +78,7 @@ export class Rifts {
       if (run.phase !== 'floor') continue;
       if (members.every((m) => m.dead)) { this.end(run, members, false, 'Everyone fell. The dream lets you go.'); continue; }
       this[`step_${run.type}`](run, members, dt);
+      if (!this.runs.has(run.id)) continue; // that floor ended the run: no more status for it
       this.broadcast(run, members, dt);
     }
   }
