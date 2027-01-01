@@ -141,6 +141,17 @@ HATS = [
 ]
 ANIMS7 = ['walk', 'idle', 'slash', 'hurt', 'spellcast', 'thrust', 'shoot']
 
+def ensure_idle(dd):
+    """a standing pose for layers that only come with a walk: the first walk frame (twice)"""
+    idle, walk = os.path.join(dd, 'idle.png'), os.path.join(dd, 'walk.png')
+    if os.path.exists(idle) or not os.path.exists(walk):
+        return
+    w = Image.open(walk).convert('RGBA'); s = w.height // 4
+    out = Image.new('RGBA', (2 * s, w.height))
+    for c in range(2):
+        out.alpha_composite(w.crop((0, 0, s, w.height)), (c * s, 0))
+    out.save(idle)
+
 def import_hat(key, name, rel, colour, visor):
     d = json.load(open(os.path.join(GEN, 'sheet_definitions', 'headwear', rel)))
     v = json.load(open(os.path.join(GEN, 'sheet_definitions', 'headwear', visor))) if visor else None
@@ -166,6 +177,7 @@ def import_hat(key, name, rel, colour, visor):
                     img.alpha_composite(vi); used.append(os.path.relpath(os.path.join(SS, vp, f'{a}.png'), SS))
             img.save(os.path.join(dd, f'{a}.png')); got += 1
         if got:
+            ensure_idle(dd)
             item['paths'][bt] = f'char/hat/{key}/{bt}/'
     return item if 'male' in item['paths'] and 'female' in item['paths'] else None
 
@@ -225,6 +237,7 @@ def import_layer(slot, key, name, rel, colour, li):
                 continue
             used.append(os.path.relpath(src, SS)); img.save(os.path.join(dd, f'{a}.png')); got += 1
         if got:
+            ensure_idle(dd)
             item['paths'][bt] = f'char/{slot}/{key}/{bt}/'
     return item if 'male' in item['paths'] and 'female' in item['paths'] else None
 

@@ -97,7 +97,24 @@ export function itemIcon(it) {
   const cached = iconCache.get(key);
   if (cached) { paint(cached); return c; }
   const done = (canvas) => { iconCache.set(key, canvas); paint(canvas); };
-  if (b.ward && !['sword', 'mace', 'axe', 'spear', 'staff', 'wand', 'shield_round', 'shield_kite'].includes(b.ward)) {
+  const ww = b.ward && WARDROBE_ITEMS[b.ward];
+  if (ww?.weapon && ww.files && !['sword', 'mace', 'axe', 'spear', 'staff', 'wand', 'shield_round', 'shield_kite'].includes(b.ward)) {
+    // new weapons and shields: the weapon on its own, taken from its walking sprite (facing down), trimmed to fit
+    const v = (ww.variants || []).includes(b.metal) ? b.metal : (ww.variants || ['base'])[0];
+    const which = ww.files.includes('walk_fg') ? 'fg' : 'bg';
+    const anim = ww.files.includes(`walk_${which}`) ? 'walk' : ww.files.find((x) => x.endsWith('_fg'))?.split('_')[0] || 'slash';
+    loadImage(`/assets/lpc/${ww.paths.male}${anim}_${which}_${v}.png`).then((img) => {
+      const fs = img.height / 4, t = document.createElement('canvas'); t.width = t.height = fs;
+      const tg = t.getContext('2d'); tg.drawImage(img, 0, fs * 2, fs, fs, 0, 0, fs, fs);
+      const d = tg.getImageData(0, 0, fs, fs).data;
+      let x0 = fs, y0 = fs, x1 = 0, y1 = 0;
+      for (let y = 0; y < fs; y++) for (let x = 0; x < fs; x++) if (d[(y * fs + x) * 4 + 3] > 20) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      const out = document.createElement('canvas'); out.width = out.height = 40;
+      const og = out.getContext('2d'); og.imageSmoothingEnabled = false;
+      if (x1 >= x0) { const w2 = x1 - x0 + 1, h2 = y1 - y0 + 1, sc = Math.min(36 / w2, 36 / h2, 3); og.drawImage(t, x0, y0, w2, h2, 20 - (w2 * sc) / 2, 20 - (h2 * sc) / 2, w2 * sc, h2 * sc); }
+      done(out);
+    }).catch(() => {});
+  } else if (b.ward && !['sword', 'mace', 'axe', 'spear', 'staff', 'wand', 'shield_round', 'shield_kite'].includes(b.ward)) {
     const w = WARDROBE_ITEMS[b.ward];
     loadImage(`/assets/lpc/${w.paths.male}idle.png`).then((img) => {
       const rc = recolorCanvas(img, w.material, it.color || b.metal);
