@@ -889,6 +889,7 @@ export class UI {
     this.arenaNow = arKey;
     const dreaming = inRiftZone(tx, ty);
     if (dreaming) { loc.textContent = '👁 The Dreaming'; loc.className = 'loc pvp'; }
+    document.body.classList.toggle('dreaming', dreaming); // (daily bounties and such stay outside the dream)
     const zone = dreaming ? 'The Dreaming' : ar ? ar.name : town ? town.name : owner === 'protected' ? 'Riverhub' : zoneAt(tx, ty);
     if (zone !== this.zone) {
       const first = this.zone == null;

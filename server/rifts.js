@@ -116,7 +116,8 @@ export class Rifts {
     c.rift = run.id;
     c.hx = run.c.x * TILE; c.hy = run.c.y * TILE; // their home is the middle of the arena
     const target = [...run.members].map((id) => this.g.players.get(id)).filter((q) => q && !q.dead);
-    if (target.length && !opts.thief) { c.target = pick(target).id; c.state = 'chase'; c.angry = true; }
+    if (run.type === 'siege' && !opts.thief && Math.random() < 0.75) { c.siege = true; c.target = 0; c.state = 'wander'; } // for the lantern
+    else if (target.length && !opts.thief) { c.target = pick(target).id; c.state = 'chase'; c.angry = true; }
     run.creeps.add(c.id);
     return c;
   }
@@ -141,13 +142,23 @@ export class Rifts {
     for (const m of members) { if (m.dead) continue; const d = Math.hypot(m.s.x - th.x, m.s.y - th.y); if (d < nd) { nd = d; near = m; } }
     if (near) {
       const cx = run.c.x * TILE, cy = run.c.y * TILE;
-      let ax = th.x - near.s.x, ay = th.y - near.s.y;
-      const fromC = Math.hypot(th.x - cx, th.y - cy);
-      if (fromC > (RIFT_R - 3) * TILE) { ax += (cx - th.x) * 1.5; ay += (cy - th.y) * 1.5; } // don't get cornered against the edge
-      const L = Math.hypot(ax, ay) || 1, sp = (nd < 5 * TILE ? 118 : 70) * dt;
-      this.g.creeps.move(th, (ax / L) * sp, (ay / L) * sp, CREEPS[th.kind]);
-      th.moving = true; th.face = Math.abs(ax) > Math.abs(ay) ? (ax < 0 ? 1 : 2) : (ay < 0 ? 3 : 0);
-      th.target = 0; th.state = 'flee';
+      // every few seconds it stumbles for a moment: that's your chance
+      th.trip = (th.trip ?? 3.5 + Math.random() * 2) - dt;
+      if (th.trip < 0) { if (th.trip < -0.6) th.trip = 3.5 + Math.random() * 2.5; th.moving = false; th.target = 0; th.state = 'flee'; }
+      else {
+        // away from you, and sideways around the arena rather than into a wall
+        let ax = th.x - near.s.x, ay = th.y - near.s.y;
+        const La = Math.hypot(ax, ay) || 1; ax /= La; ay /= La;
+        const rx = th.x - cx, ry = th.y - cy, fromC = Math.hypot(rx, ry) || 1;
+        th.spin ||= Math.random() < 0.5 ? 1 : -1;
+        const edge = Math.max(0, (fromC - (RIFT_R - 5) * TILE) / (2 * TILE)); // 0 inside, 1+ near the stones
+        ax = ax * (1 - Math.min(1, edge)) + (-ry / fromC) * th.spin * Math.min(1, edge) - (rx / fromC) * edge * 0.6;
+        ay = ay * (1 - Math.min(1, edge)) + (rx / fromC) * th.spin * Math.min(1, edge) - (ry / fromC) * edge * 0.6;
+        const L = Math.hypot(ax, ay) || 1, sp = (nd < 6 * TILE ? 175 : 95) * dt; // faster than walking, slower than sprinting
+        if (!this.g.creeps.move(th, (ax / L) * sp, (ay / L) * sp, CREEPS[th.kind])) th.spin = -th.spin; // blocked: turn the other way
+        th.moving = true; th.face = Math.abs(ax) > Math.abs(ay) ? (ax < 0 ? 1 : 2) : (ay < 0 ? 3 : 0);
+        th.target = 0; th.state = 'flee';
+      }
     }
     if (run.t <= 0) { this.g.creeps.list.delete(th.id); this.cleared(run, members, { caught: false }); }
   }
@@ -172,7 +183,15 @@ export class Rifts {
     // creatures that reach the lantern gnaw at it
     const lx = run.c.x * TILE + 16, ly = run.c.y * TILE + 16;
     let gnaw = 0;
-    for (const id of run.creeps) { const c = this.g.creeps.list.get(id); if (c && Math.hypot(c.x - lx, c.y - ly) < 56) { gnaw++; if (!c.target || Math.random() < dt * 0.3) { c.target = 0; c.state = 'wander'; c.hx = lx; c.hy = ly; } } }
+    for (const id of run.creeps) {
+      const c = this.g.creeps.list.get(id); if (!c) continue;
+      const d = Math.hypot(c.x - lx, c.y - ly);
+      if (c.siege && !c.target) {
+        if (d > 40) { const sp = (CREEPS[c.kind].chase || CREEPS[c.kind].speed || 60) * 0.8 * dt, dx = (lx - c.x) / d, dy = (ly - c.y) / d; this.g.creeps.move(c, dx * sp, dy * sp, CREEPS[c.kind]); c.moving = true; c.face = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 0); }
+        else { c.moving = false; c.face = ly < c.y ? 3 : 0; }
+      }
+      if (d < 56) gnaw++;
+    }
     run.lantern.hp = Math.max(0, run.lantern.hp - gnaw * 3.2 * dt);
     if (run.lantern.hp <= 0) return this.end(run, members, false, 'The lantern went out. The dream closes around you…');
     if (run.t <= 0) { for (const id of run.creeps) this.g.creeps.list.delete(id); run.creeps.clear(); this.cleared(run, members); }

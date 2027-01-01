@@ -261,6 +261,7 @@ export class Creeps {
       }
       if (c.frozenUntil > Date.now()) { c.moving = false; if (c.state === 'windup') { c.state = 'recover'; c.t = RECOVER; } continue; }
       if (c.thief) continue; // the dream thief is steered by its rift
+      if (c.siege && !c.target) continue; // so are siege raiders heading for the lantern (until someone hits them)
       const ev = this.think(c, def, dt, players, byId);
       if (ev) events.push(ev);
     }

@@ -1756,3 +1756,38 @@ test('dream rifts: a Riftstone by town, Moth first, then random floors and a bos
   assert.ok(!p.rift && !p.dead && p.msgs.some((m) => m.t === 'riftEnd' && !m.win), 'everyone fell: back to the Riftstone');
   app.stop();
 });
+
+test('dream rifts: the thief outruns a walking dreamer (but trips), siege raiders go for the lantern', async () => {
+  const { WALK_SPEED } = await import('../shared/sim.js');
+  const { RIFT_LEVEL } = await import('../shared/rifts.js');
+  const { app, g, join } = harness();
+  const st = g.rifts.riftstones().find((s) => s.town === 'riverhub');
+  const p = join('Chaser', { account: true }), conn = { ws: p.ws, player: p };
+  p.s = makeState((st.x + 1) * TILE, (st.y + 2) * TILE); p.prog.level = RIFT_LEVEL + 3; g.recompute(p);
+  g.onMessage(conn, { t: 'riftEnter' }); g.onMessage(conn, { t: 'riftGo' }); g.rifts.step(1 / 30);
+  const run = g.rifts.runs.get(p.rift);
+  const goTo = (type) => { run.floors[run.floor + 1] = type; for (const id of run.creeps) g.creeps.list.delete(id); run.creeps.clear(); run.t = 0; run.wave = run.waves || 0; if (run.thief) g.creeps.list.delete(run.thief);
+    for (let i = 0; i < 600 && !(run.type === type && run.phase === 'floor'); i++) { g.rifts.step(1 / 30); if (run.phase !== 'floor') run.t = 0; } };
+  goTo('chase');
+  assert.equal(run.type, 'chase');
+  const th = g.creeps.list.get(run.thief);
+  // walk straight at it for 8 s: it gets away, yet stumbles now and then
+  let minD = Infinity, tripped = false, close = 0;
+  p.s = makeState(th.x - 3 * TILE, th.y);
+  for (let i = 0; i < 240; i++) {
+    const dx = th.x - p.s.x, dy = th.y - p.s.y, d = Math.hypot(dx, dy) || 1;
+    p.s.x += (dx / d) * WALK_SPEED / 30; p.s.y += (dy / d) * WALK_SPEED / 30;
+    g.creeps.step(1 / 30, [...g.players.values()], true); g.rifts.step(1 / 30);
+    if (i > 30) { minD = Math.min(minD, d); if (d < 40) close++; }
+    if (th.trip < 0) tripped = true;
+  }
+  assert.ok(close < 40, `walking keeps up only while it stumbles (${close} of 210 ticks within reach, closest ${Math.round(minD)} px)`);
+  assert.ok(tripped, 'it trips sometimes');
+  // siege: raiders walk up to the lantern and drain it while nobody stops them
+  goTo('siege');
+  assert.equal(run.type, 'siege');
+  p.s = makeState((run.c.x + 10) * TILE, run.c.y * TILE); p.god = true;
+  for (let i = 0; i < 30 * 20; i++) { g.creeps.step(1 / 30, [...g.players.values()], true); g.rifts.step(1 / 30); }
+  assert.ok(run.lantern && run.lantern.hp < 100, `the lantern was attacked (hp ${run.lantern && Math.round(run.lantern.hp)})`);
+  app.stop();
+});
