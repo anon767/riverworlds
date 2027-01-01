@@ -668,3 +668,5 @@ body.touch #dash-btn[data-n]:not([data-n=""])::after { content: attr(data-n); po
 #hint { top: calc(max(8px, env(safe-area-inset-top)) + 4px); bottom: auto; font-size: 12px; gap: 12px; opacity: 0.9; }
 @media (max-width: 1180px) { #hint { display: none; } }
 body:has(#bossbar:not([hidden])) #hint { display: none; }
+/* desktop: keep a little air between the hotbar and the menu buttons below it */
+body:not(.touch) #skillbar { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 58px); }
