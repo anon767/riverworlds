@@ -51,6 +51,17 @@ export const RIFT_DREAM_FIRST = [
   { mood: 'lean', say: 'If you fall in there, you stay down until your friends clear the way. If everyone falls, you wake up back here. With a headache.' },
   { mood: 'wake', say: 'Hold on to me. Don’t look at the eye.' },
 ];
+// what the Moth sitting by each Riftstone says when you talk to it
+export const RIFT_MOTH_LINES = [
+  'I keep an eye on it. Well, it keeps an eye on me. We have an arrangement.',
+  'Every town has one now. The river dreams louder than it used to.',
+  'If you go in, bring friends. Fallen dreamers stand again when the floor is cleared, but only if someone clears it.',
+  'The thief is quick, but it always runs in circles. Dreams are lazy like that.',
+  'Stay in the light when it shrinks. I mean it. I’ve seen what lives outside.',
+  'The lantern floors are the worst. Everything wants the light. So do you.',
+  'At the bottom there’s always a Warden. I’ve never asked what it guards. It’s never offered to tell.',
+  'Look at the board. Some dreamers go very deep. Some of them even come back smiling.',
+];
 export const RIFT_DREAM_AGAIN = [
   { mood: 'tilt', say: 'Back into the dream? Stay close to the light.' },
 ];
