@@ -2,7 +2,7 @@ import { Townsfolk } from './townsfolk.js';
 import { track } from './metrics.js';
 import crypto from 'node:crypto';
 import { TICK_RATE, BTN_MASK, BTN, DASH, dashCooldown, dashCharges, dashTicks, makeState, stepPlayer } from '../shared/sim.js';
-import { MAX_LEVEL, CREEPS, CHUNK, TILE, OBJ_BY_ID, sanitizeLook, maxHpFor, swordDamage, xpForLevel, xpGapMult, unlockLevel, claimsFor, CLAIM_LEVEL, UNLOCKS, OBJ } from '../shared/catalog.js';
+import { MAX_LEVEL, CREEPS, CHUNK, TILE, OBJ_BY_ID, sanitizeLook, maxHpFor, swordDamage, xpForLevel, xpGapMult, unlockLevel, claimsFor, CLAIM_LEVEL, UNLOCKS, OBJ, buildCost, REFUND } from '../shared/catalog.js';
 import { Progress } from './progress.js';
 import { derive, originResult, ATTR_KEYS, BASES, makeItem, randomBase, WEAPON_EL } from '../shared/items.js';
 import { loadInv, starterKit, addItem, takeFromBag, equip, unequip, sellPrice, lookFromGear, rollLoot, shopStock } from './inventory.js';
@@ -1253,6 +1253,7 @@ export class Game {
     let err = null;
     let placed = 0;
     let placedOnClaim = 0;
+    let spent = 0;
     for (const e of msg.list) {
       if (!Array.isArray(e) || e.length !== 4) continue;
       const [x, y, layer, v] = e;
@@ -1263,8 +1264,19 @@ export class Game {
       if (p.prog.level < BUILD_LEVEL && !p.user.admin) { err = `You build on your own plot, and claiming one unlocks at level ${BUILD_LEVEL}, after you choose a class.`; rejected.push([x, y]); continue; }
       if (def?.hidden) { err = 'That can\u2019t be built.'; rejected.push([x, y]); continue; }
       if (def && unlockLevel(def) > p.prog.level && !p.user.admin) { err = `${def.name} unlocks at level ${unlockLevel(def)}.`; rejected.push([x, y]); continue; }
+      // building costs coins; taking down your own work gives half back (the land's own trees give nothing)
+      const free = p.user.admin || this.freeBuild;
+      const cost = free ? 0 : buildCost(layer, v);
+      if (cost && (p.inv.coins || 0) < cost) { err = `Not enough coins: ${def ? def.name : 'that'} costs ${cost} 🪙.`; rejected.push([x, y]); continue; }
+      let refund = 0;
+      if (!free && layer === 'o' && !v) {
+        let oid = this.world.tile(x, y).o, ax = x, ay = y;
+        if (!oid) { const cov = this.world.coverAt(x, y); if (cov) { oid = cov.id; ax = cov.ax; ay = cov.ay; } }
+        if (oid && this.s.placerOf.get(ax, ay, oid)?.user_id === p.id) refund = Math.floor(buildCost('o', oid) * REFUND);
+      }
       const r = this.world.edit(p.user, x, y, layer, v, { text: msg.text, name: msg.name });
       if (r.error) { err = r.error; rejected.push([x, y]); continue; }
+      if (r.changes?.length && (cost || refund)) { p.inv.coins = (p.inv.coins || 0) - cost + refund; spent += cost - refund; }
       this.collect(byChunk, r.changes);
       if (def && r.changes?.length) {
         placed++;
@@ -1286,6 +1298,7 @@ export class Game {
     }
     for (const { c, list } of fix.values()) this.send(p, { t: 'tiles', cx: c.cx, cy: c.cy, list, signs: c.signs, ways: c.ways });
     if (err) this.send(p, { t: 'toast', m: err, bad: true });
+    if (spent) { this.sendInv(p); this.send(p, { t: 'spent', n: spent }); }
     if (placed) {
       // building earns a little XP (capped per minute so it can't be farmed)
       const now = Date.now();
@@ -1311,8 +1324,13 @@ export class Game {
     const extra = {};
     if (e.layer === 'o' && OBJ_BY_ID[before]?.sign) extra.text = '…';
     if (e.layer === 'o' && OBJ_BY_ID[before]?.waystone) extra.name = 'Waystone';
+    // undoing a placement gives its price back; undoing a removal buys it again (at the refund price)
+    const free = p.user.admin || this.freeBuild;
+    const back = free ? 0 : buildCost(e.layer, e.after) - (e.layer === 'o' && !e.after ? Math.floor(buildCost('o', before) * REFUND) : 0);
+    if (back < 0 && (p.inv.coins || 0) < -back) { this.send(p, { t: 'toast', m: `Not enough coins to put it back (${-back} 🪙).`, bad: true }); p.undone.delete(e.id); return; }
     const r = this.world.edit(p.user, e.x, e.y, e.layer, before, extra);
     if (r.error) { this.send(p, { t: 'toast', m: r.error, bad: true }); return; }
+    if (back) { p.inv.coins = (p.inv.coins || 0) + back; this.sendInv(p); }
     // the undo itself is logged as an edit; mark it so repeated undo walks further back
     const latest = this.s.editsByUserSince.all(p.id, since)[0];
     if (latest) p.undone.add(latest.id);

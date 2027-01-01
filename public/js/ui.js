@@ -1,4 +1,4 @@
-import { TILE, CHUNK, OBJECTS, OBJ_BY_ID, TERRAIN, CATEGORIES, unlockLevel, creepLevelAt } from '/shared/catalog.js';
+import { TILE, CHUNK, OBJECTS, OBJ_BY_ID, TERRAIN, CATEGORIES, unlockLevel, creepLevelAt, buildCost } from '/shared/catalog.js';
 import { ClientWorld } from './chunks.js';
 import { objectIcon, terrainIcon } from './sprites.js';
 import { mountCreator, portrait } from './creator.js';
@@ -839,7 +839,7 @@ export class UI {
       const locked = lv > (this.level || 1) && !(this.game && this.game.admin);
       it.classList.toggle('locked', locked);
       it.dataset.lv = `Lv ${lv}`;
-      it.title = `${OBJ_BY_ID[Number(it.dataset.id)].name}${locked ? ` (unlocks at level ${lv})` : ''}`;
+      it.title = `${OBJ_BY_ID[Number(it.dataset.id)].name} · ${buildCost('o', Number(it.dataset.id))} 🪙${locked ? ` (unlocks at level ${lv})` : ''}`;
     }
   }
 
@@ -1153,7 +1153,8 @@ export class UI {
       : OBJECTS.filter((o) => o.cat === this.tab).map((o) => ({ layer: 'o', id: o.id, name: o.name, icon: objectIcon(o) }));
     for (const it of items) {
       const b = el('button', 'item');
-      b.title = it.name;
+      const price = buildCost(it.layer, it.id);
+      b.title = `${it.name} · ${price} 🪙`;
       b.dataset.layer = it.layer;
       b.dataset.id = it.id;
       const c = document.createElement('canvas');
@@ -1163,7 +1164,7 @@ export class UI {
       g.imageSmoothingEnabled = false;
       const s = it.icon.width <= 32 ? 1.5 : 1;
       g.drawImage(it.icon, (48 - it.icon.width * s) / 2, (48 - it.icon.height * s) / 2, it.icon.width * s, it.icon.height * s);
-      b.append(c);
+      b.append(c, el('span', 'price', `${price}`));
       b.addEventListener('click', () => this.game.select(it.layer, it.id));
       grid.append(b);
     }

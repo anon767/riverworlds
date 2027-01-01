@@ -18,6 +18,7 @@ function harness() {
   const g = app.game;
   g.creeps.noRandomElite = true; // deterministic: no surprise champion packs
   g.freeMana = true; // most tests fire skills back to back; the mana test turns this off
+  g.freeBuild = true; // building costs coins; the cost test turns this off
   const join = (name, opts = {}) => {
     const r = opts.account ? app.auth.register(name, 'secret12') : app.auth.guest(name);
     if (opts.ref) app.store.st.setRef.run(opts.ref, r.user.id);
@@ -1614,5 +1615,34 @@ test('dash twists: Rangers carry two charges, Knights stun what they charge into
   const k2 = mk('Cheater', 'knight');
   x0 = k2.s.x; go(k2, BTN.RIGHT | BTN.DASH | BTN.SPRINT, 2); const fake = k2.s.x - x0;
   assert.ok(fake < 50, `a knight can't blink: ${fake}`);
+  app.stop();
+});
+
+test('building costs coins: prices by size, refused when broke, half back when you take it down, undo refunds', async () => {
+  const { OBJ, buildCost } = await import('../shared/catalog.js');
+  const { app, g, join, own } = harness();
+  g.freeBuild = false;
+  const p = join('Mason', { account: true }), conn = { ws: p.ws, player: p };
+  p.prog.level = 20; g.recompute(p);
+  p.s = makeState(300 * TILE + 16, -160 * TILE + 16); own(p);
+  const tx = 300, ty = -158;
+  assert.ok(buildCost('o', OBJ.cottage.id) > buildCost('o', OBJ.torch.id) * 10, 'a house costs far more than a torch');
+  p.inv.coins = 5;
+  g.onMessage(conn, { t: 'edit', list: [[tx, ty, 'o', OBJ.torch.id]] });
+  assert.equal(g.world.tile(tx, ty).o, 0, 'too poor for a torch');
+  assert.ok(p.msgs.some((m) => m.t === 'toast' && /Not enough coins/.test(m.m)));
+  p.inv.coins = 100;
+  g.onMessage(conn, { t: 'edit', list: [[tx, ty, 'o', OBJ.torch.id]] });
+  assert.equal(g.world.tile(tx, ty).o, OBJ.torch.id);
+  assert.equal(p.inv.coins, 100 - buildCost('o', OBJ.torch.id));
+  // take it down: half back
+  g.onMessage(conn, { t: 'edit', list: [[tx, ty, 'o', 0]] });
+  assert.equal(p.inv.coins, 100 - buildCost('o', OBJ.torch.id) + Math.floor(buildCost('o', OBJ.torch.id) / 2));
+  // place and undo: all of it back
+  const before = p.inv.coins;
+  g.onMessage(conn, { t: 'edit', list: [[tx + 2, ty, 'o', OBJ.barrel.id]] });
+  assert.equal(p.inv.coins, before - buildCost('o', OBJ.barrel.id));
+  g.onMessage(conn, { t: 'undo' });
+  assert.equal(p.inv.coins, before, 'undo refunds');
   app.stop();
 });

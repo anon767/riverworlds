@@ -274,3 +274,28 @@ export const BOUNTIES = [
   { id: 'explore', text: 'Discover {n} new places', kind: 'explore', n: [3, 5], xp: 140 },
   { id: 'far', text: 'Defeat a level {n}+ creature', kind: 'killLevel', n: [3, 4], xp: 200 },
 ];
+
+// ---- building costs coins: small touches are cheap, houses and monuments are an investment ----
+const GROUND_COST = { grass: 1, dirt: 1, sand: 1, mud: 1, meadow: 2, cobble: 3, planks: 3, tiles: 4, water: 5, deep: 8 };
+const OBJECT_COST = {
+  // nature
+  shrub: 4, mushrooms: 3, toadstool: 3, stump: 4, cattails: 4, lily: 3, lily_pink: 3, lily_white: 3, bush: 12, bush2: 12,
+  young_tree: 15, oak: 25, oak2: 25, pine: 25, pine2: 25, tall_pine: 25, great_oak: 60,
+  // rocks
+  pebbles: 2, stone: 4, boulder: 15, rock: 15, rock2: 15, menhir: 35, ivy_pillar: 45, pillar: 45,
+  // farm
+  sprout: 2, lettuce: 4, tomato: 4, carrots: 4, potatoes: 4, corn: 6, hay: 10, bucket: 8,
+  // buildings
+  fence: 3, picket: 4, birdbath: 60, lion: 250, cottage: 400, stonehouse: 600, torii: 900,
+  // decor & magic
+  sign: 10, barrel: 15, barrels: 30, torch: 12, campfire: 25, chest: 80, chest2: 200, waystone: 500,
+};
+// what placing this costs (layer 'g' = ground terrain id, 'o' = object id; 0 = removing, free)
+export function buildCost(layer, v) {
+  if (!v) return 0;
+  if (layer === 'g') return GROUND_COST[TERRAIN[v]?.key] ?? 1;
+  const def = OBJECTS[v - 1];
+  if (!def || def.hidden) return 0;
+  return OBJECT_COST[def.key] ?? Math.max(5, (def.w || 1) * (def.h || 1) * 4);
+}
+export const REFUND = 0.5; // taking down something you built gives half back

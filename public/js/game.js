@@ -153,6 +153,9 @@ export class Game {
         { const v = this.visFor(m.id); v.slashT = 0; v.slashFace = m.f; this.sfxFrom('swish', m.id); }
         break;
       }
+      case 'spent':
+        this.fx.floaters.push({ x: this.me.x, y: this.me.y - 58, text: m.n > 0 ? `-${m.n} 🪙` : `+${-m.n} 🪙`, color: m.n > 0 ? '#ffd23f' : '#9dff8a', size: 14, t: 0, max: 1, vy: -40 });
+        break;
       case 'dodged':
         this.fx.floaters.push({ x: this.me.x, y: this.me.y - 56, text: 'Dodged!', color: '#bfe8ff', size: 15, t: 0, max: 0.8, vy: -50 });
         break;
