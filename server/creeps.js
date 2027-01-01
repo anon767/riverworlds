@@ -401,7 +401,8 @@ export class Creeps {
     c.st ||= {};
     const shockAmp = c.st.shock > now ? (c.st.overload ? 1.5 : 1.25) : 1;
     const shat = opts.shatter && (c.frozenUntil > now || c.st.chill > now) ? 1.4 : 1;
-    const amount = Math.round(dmg * (crit ? 2 : 1) * (0.9 + Math.random() * 0.2) * (c.shieldUntil > now ? 0.5 : 1) * ev.mult * shockAmp * shat * gap);
+    const armor = 1 - (CREEPS[c.kind].armor || 0); // a carried shield blocks part of every blow
+    const amount = Math.round(dmg * (crit ? 2 : 1) * (0.9 + Math.random() * 0.2) * (c.shieldUntil > now ? 0.5 : 1) * ev.mult * shockAmp * shat * gap * armor);
     // statuses
     if (pid) c.st.src = pid;
     if (opts.burn) c.st.burn = { until: now + 3000, dps: Math.max(c.st.burn?.until > now ? c.st.burn.dps : 0, (dmg * opts.burn) * ev.mult) };

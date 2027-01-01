@@ -18,6 +18,7 @@ const SFX = {
   swish: { layers: [['swish', 0.45]] },
   // Knights: heavy blade swings and metal-on-metal hits (JC Sounds Fantasy SFX Pack Vol 1, CC-BY 4.0)
   kswing: { layers: [['kswing', 0.5]] },
+  arrowshot: { layers: [['swish', 0.35, 1.5]] },
   khit: { layers: [['khit', 0.5], ['hit', 0.2]] },
   kcrit: { layers: [['khit', 0.7, 0.85], ['crit', 0.35]] },
   // the Mage's fireball and the flamebolt rune (same pack)

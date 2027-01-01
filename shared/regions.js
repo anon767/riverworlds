@@ -15,17 +15,25 @@ export const FAMILIES = {
   marsh: ['lizard', 'slinger', 'snake', 'sandworm', 'spitter', 'beetle_poison', 'worm', 'shroom', 'witch'],
   demons: ['fireeye', 'portal', 'imp_red', 'warlock', 'priest', 'beetle_fire', 'bombslime', 'golem'],
   frost: ['imp_blue', 'witch', 'frostarcher', 'icegolem', 'polarbear', 'beetle_ice', 'wisp', 'ghost'],
-  warband: ['minotaur', 'troll', 'witchdoctor', 'orc', 'spearthrower', 'drummer', 'crossbow', 'golem'],
+  warband: ['minotaur', 'troll', 'witchdoctor', 'orc', 'orc_berserker', 'spearthrower', 'drummer', 'crossbow', 'golem'],
+  // factions in matching gear: out by day as well as by night
+  warcamp: ['goblin', 'goblin_raider', 'goblin_shield', 'gobarcher', 'shaman', 'mender', 'rat'],
+  legion: ['skel_legionary', 'skel_centurion', 'legion_archer', 'bonepriest', 'skeleton', 'skelarcher', 'fallenwarrior'],
+  bandits: ['bandit', 'bandit_captain', 'crossbow', 'boar', 'rat', 'snake'],
+  raiders: ['frost_raider', 'raider_archer', 'polarbear', 'icegolem', 'wisp'],
+  lizards: ['lizard', 'lizard_guard', 'slinger', 'snake', 'sandworm', 'spitter'],
   any: ['mimic', 'drowned'], // anywhere (the Mimic is rare; the Drowned only climb out near water)
 };
 
-// family of each named place: RINGS[ring].names[sector], sectors N, NE, E, SE, S, SW, W, NW
+// family of each region: each named place (RINGS[ring].names[sector], sectors N, NE, E, SE, S, SW, W, NW)
+// is split into two halves, so there are 16 regions per ring (clockwise from due north)
 const ZONE_FAMILY = [
-  ['wilds', 'wilds', 'wilds', 'wilds', 'wilds', 'wilds', 'wilds', 'wilds'],
-  ['spiders', 'insects', 'marsh', 'beasts', 'bog', 'spiders', 'undead', 'goblins'], // Whispering Pines … Greywatch Downs
-  ['warband', 'demons', 'beasts', 'undead', 'marsh', 'goblins', 'insects', 'frost'], // The Broken Labyrinth … Frostbarrow
-  ['frost', 'warband', 'insects', 'demons', 'beasts', 'marsh', 'spiders', 'undead'], // The Northern Reach … Ravenreach
+  Array(16).fill('wilds'),
+  ['spiders', 'bandits', 'insects', 'insects', 'marsh', 'lizards', 'beasts', 'bandits', 'bog', 'bog', 'spiders', 'warcamp', 'undead', 'undead', 'goblins', 'warcamp'], // Whispering Pines … Greywatch Downs
+  ['warband', 'legion', 'demons', 'warcamp', 'beasts', 'bandits', 'undead', 'legion', 'marsh', 'lizards', 'warcamp', 'goblins', 'insects', 'bandits', 'frost', 'raiders'], // The Broken Labyrinth … Frostbarrow
+  ['frost', 'raiders', 'warband', 'warband', 'insects', 'bandits', 'demons', 'demons', 'beasts', 'legion', 'marsh', 'lizards', 'spiders', 'legion', 'undead', 'raiders'], // The Northern Reach … Ravenreach
 ];
+const SLICES = 16;
 const BLEND = 14; // tiles either side of a border where the neighbours mix
 // around each world boss's lair, its own kind live (Vespa's bees, Gloop's slimes, Grubnak's goblins…)
 const LAIR_FAMILY = { gloop: 'bog', vespa: 'insects', grubnak: 'goblins', asterion: 'warband', mordrek: 'undead', bellwraith: 'undead', thornmother: 'spiders', kragg: 'frost', umbra: 'demons', ignivar: 'demons' };
@@ -34,7 +42,8 @@ const LAIR_R = 40;
 function place(tx, ty) {
   const d = Math.hypot(tx, ty);
   const a = (Math.atan2(tx, -ty) + Math.PI * 2) % (Math.PI * 2); // 0 = north, clockwise
-  const sector = Math.round(a / (Math.PI / 4)) % 8;
+  // slices 2k and 2k+1 are the two halves of named place k (which is centred on k × 45°)
+  const sector = Math.floor(((a + Math.PI * 2 / SLICES) % (Math.PI * 2)) / (Math.PI * 2 / SLICES)) % SLICES;
   const ring = RINGS.findIndex((r) => d < r.max);
   return { d, a, sector, ring };
 }
@@ -48,10 +57,11 @@ export function familyAt(tx, ty, r = Math.random()) {
   const { d, a, sector, ring } = place(tx, ty);
   let s = sector, g = ring;
   // near a sector edge: sometimes the neighbour
-  const off = a - sector * (Math.PI / 4); // signed angle from the sector's centre
+  const W = Math.PI * 2 / SLICES;
+  const off = a - (sector - 0.5) * W; // signed angle from the region's centre line
   const wrapped = Math.atan2(Math.sin(off), Math.cos(off));
-  const toEdge = (Math.PI / 8 - Math.abs(wrapped)) * d;
-  if (toEdge < BLEND && r < 0.35 * (1 - toEdge / BLEND)) s = (sector + (wrapped > 0 ? 1 : 7)) % 8;
+  const toEdge = (W / 2 - Math.abs(wrapped)) * d;
+  if (toEdge < BLEND && r < 0.35 * (1 - toEdge / BLEND)) s = (sector + (wrapped > 0 ? 1 : SLICES - 1)) % SLICES;
   // near a ring edge: sometimes the next ring in or out
   const inner = ring > 0 ? RINGS[ring - 1].max : 0, outer = RINGS[ring].max;
   const r2 = (r * 7.31) % 1;

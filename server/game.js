@@ -538,7 +538,7 @@ export class Game {
     this.stats(p);
   }
 
-  onSlash(p, face) {
+  onSlash(p, face, msg = {}) {
     const now = Date.now();
     if (p.dead || !p.look.weapon || now - p.slashAt < p.der.cooldown - 40 || p.st?.freeze > now) return;
     p.slashAt = now;
@@ -553,8 +553,24 @@ export class Game {
     const proc0 = imb ? { burn: imb.burn, poison: imb.poison } : el && Math.random() < (p.der.runed ? 0.45 : 0.3) ? { fire: { burn: 0.4 }, frost: { chill: 1.5 }, shock: { shock: 2 }, poison: { poison: 1 }, shadow: { curse: 3 }, holy: {} }[el] : {};
     const proc = { ...proc0, ...stunProc };
     if (p.st?.blind > now && Math.random() < 0.5) this.broadcastNear(p, { t: 'miss', x: Math.round(p.s.x + [0, -30, 30, 0][p.s.face]), y: Math.round(p.s.y - 40 + [20, 0, 0, -20][p.s.face]) });
+    else if (BASES[p.inv.eq.weapon?.base]?.range) { this.shootArrow(p, msg, dmg * (el ? masteryMult(p, el) : 1) * (imb ? imb.mult : 1), now, critChance, treeOpts(p, el, { el, ...proc })); return; }
     else this.creepHits(p, this.creeps.slash(p, p.s.face, dmg * (el ? masteryMult(p, el) : 1) * (imb ? imb.mult : 1), now, critChance, treeOpts(p, el, { el, ...proc, reach: p.der.reach })));
     this.pvpSlash(p, dmg * (el ? masteryMult(p, el) : 1) * (imb ? imb.mult : 1), now, { el, crit: critChance, ...proc });
+  }
+
+  // bows, crossbows and slingshots: the basic attack is a shot toward where you aim (the cursor, or the
+  // nearest enemy on phones); it flies up to the weapon's range and hits the first thing in its way
+  shootArrow(p, msg, dmg, now, crit, opts) {
+    const B = BASES[p.inv.eq.weapon.base];
+    const ox = p.s.x, oy = p.s.y - 20;
+    let dx = Number(msg.x) - ox, dy = Number(msg.y) - oy;
+    if (!Number.isFinite(dx) || !Number.isFinite(dy) || Math.hypot(dx, dy) < 4) [dx, dy] = [[0, 1], [-1, 0], [1, 0], [0, -1]][p.s.face];
+    const d = Math.hypot(dx, dy), ux = dx / d, uy = dy / d;
+    p.s.face = Math.abs(ux) > Math.abs(uy) ? (ux < 0 ? 1 : 2) : (uy < 0 ? 3 : 0);
+    const hit = this.creeps.ray(ox, oy, ux, uy, B.range, dmg, now, crit, { ...opts, pid: p.id });
+    if (hit) this.creepHits(p, [hit]);
+    this.pvpCone(p, ox, oy, Math.atan2(uy, ux), 0.14, hit ? hit.dist : B.range, dmg, { ...opts, crit });
+    this.broadcastNear(p, { t: 'fx', k: 'arrowshot', id: p.id, x: Math.round(ox), y: Math.round(oy), f: p.s.face, bolt: B.family === 'crossbow' ? 1 : B.family === 'sling' ? 2 : 0, shots: [[Math.round(ux * 1000) / 1000, Math.round(uy * 1000) / 1000, hit ? Math.round(hit.dist) : B.range]] });
   }
 
   // Everything that happens when a player's attack or skill lands on creeps.
@@ -1115,7 +1131,7 @@ export class Game {
         return this.sendInv(p);
       }
       case 'act':
-        if (msg.a === 'slash') this.onSlash(p, msg.f);
+        if (msg.a === 'slash') this.onSlash(p, msg.f, msg);
         return;
       case 'invite': return this.invite(p, this.players.get(msg.id));
       case 'tradeReq': return this.trades.request(p, this.players.get(msg.id));

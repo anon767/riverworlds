@@ -81,6 +81,16 @@ export function lookFromGear(base, eq) {
     L[slot] = it ? BASES[it.base].ward : null;
     if (it) L[`${slot}Color`] = it.color || BASES[it.base].metal || L[`${slot}Color`];
   }
+  const tb = eq.torso && BASES[eq.torso.base];
+  L.under = tb?.under || null; // a tabard is worn over chainmail
+  L.underColor = tb?.underMetal || undefined;
+  L.waist = tb?.under ? 'belt' : null;
+  // the rest of the outfit that comes with the chest piece
+  for (const part of ['shoulders', 'arms', 'cape']) { L[part] = tb?.[part] || null; L[`${part}Color`] = tb?.[`${part}Color`] || undefined; }
+  // a bow comes with a quiver on your back; an amulet shows as a pendant
+  const fam = eq.weapon && BASES[eq.weapon.base]?.family;
+  L.back = fam === 'bow' || fam === 'crossbow' ? 'quiver' : null;
+  L.neck = eq.amulet ? ['amulet_star', 'amulet_spider', 'amulet_dangle'][[...eq.amulet.base].reduce((a, c) => a + c.charCodeAt(0), 0) % 3] : null;
   if (L.legs == null) L.legs = 'pants'; // never fully bare-legged
   const wb = eq.weapon && BASES[eq.weapon.base];
   L.weapon = wb ? wb.ward : null;

@@ -158,6 +158,9 @@ function statLines(it) {
   for (const [k, v] of Object.entries(it.stats || {})) lines.push(`+${v}${k === 'crit' || k === 'xp' || k === 'coin' || k === 'dmgPct' || k === 'regen' ? '%' : ''} ${STAT_NAMES[k] || k}`);
   if (it.speed && it.speed !== 1) lines.push(`${it.speed > 1 ? 'Fast' : 'Slow'} swing (×${it.speed})`);
   const b = BASES[it.base];
+  const parts = [b?.under && 'chainmail', b?.shoulders && 'shoulder guards', b?.arms && 'arm guards', b?.cape && 'a cape'].filter(Boolean);
+  if (parts.length) lines.push(`Outfit: with ${parts.join(', ').replace(/, ([^,]*)$/, ' and $1')}`);
+  if (b?.range) lines.push(`Shoots up to ${Math.round(b.range / 32)} tiles`);
   if (b.heal) lines.push(`Restores ${Math.round(b.heal * 100)}% HP`);
   if (b.buff === 'xp') lines.push('+25% XP for 10 minutes');
   return lines;

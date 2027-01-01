@@ -228,14 +228,16 @@ function draw(r, ctx, e, scene) {
       if (wave >= 0 && wave !== e.lastWave && wave < e.n) { e.lastWave = wave; r.shake(3); sparks(r, e.ax, e.ay + 10, 14, '#e8fdff', 160, 10); }
       return true;
     }
+    case 'arrowshot': // a bow, crossbow or slingshot's basic shot (one arrow, bolt or stone)
     case 'volley': {
-      const SPEED = 760;
+      const SPEED = e.k === 'arrowshot' && e.bolt === 1 ? 900 : 760;
       let alive = false;
       for (const [ux, uy, len] of e.shots) {
         const d = Math.min(len, t * SPEED);
         if (t * SPEED < len + 80) alive = true;
         if (t * SPEED > len + 80) continue;
-        arrow(ctx, e.x + ux * d, e.y + uy * d, ux, uy);
+        if (e.bolt === 2) { ctx.fillStyle = '#8a8a8a'; ctx.fillRect(Math.round(e.x + ux * d) - 2, Math.round(e.y + uy * d) - 2, 4, 4); }
+        else arrow(ctx, e.x + ux * d, e.y + uy * d, ux, uy);
         if (d >= len && !e[`hit${len}${ux}`]) { e[`hit${len}${ux}`] = 1; sparks(r, e.x + ux * d, e.y + uy * d, 5, '#fff', 90); }
       }
       return alive;

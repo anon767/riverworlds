@@ -1657,3 +1657,37 @@ test('rune skills scale with three different stats: strength, agility and intell
   assert.ok(nimble.finesse > base.finesse + 10, 'agility raises agility power');
   assert.equal(nimble.spell, base.spell, 'but not spell power');
 });
+
+test('bows shoot: a ranger hits what they aim at from afar; a sword at that distance does not', async () => {
+  const { makeItem: mk } = await import('../shared/items.js');
+  const { app, g, join, wild } = harness();
+  const p = join('Archer'); wild(p);
+  p.prog.level = 12; p.prog.cls = 'ranger';
+  p.inv.eq.weapon = mk('hunting_bow', { ilvl: 12 }); g.gearChanged(p); g.recompute(p);
+  const c = g.creeps.spawn('goblin', Math.floor(p.s.x / TILE), Math.floor(p.s.y / TILE), false);
+  c.x = p.s.x + 200; c.y = p.s.y + 14; c.hp = c.maxHp = 100000; c.ai = 'idle';
+  p.slashAt = 0; p.msgs.length = 0;
+  g.onMessage({ ws: p.ws, player: p }, { t: 'act', a: 'slash', f: 2, x: c.x, y: c.y - 12 });
+  assert.ok(c.hp < c.maxHp, 'the arrow hit');
+  assert.ok(p.msgs.some((m) => m.t === 'fx' && m.k === 'arrowshot' && m.shots[0][2] < 260), 'everyone sees the arrow fly and stop at the goblin');
+  // same spot with a sword: out of reach
+  p.inv.eq.weapon = mk('iron_sword', { ilvl: 12 }); g.gearChanged(p); g.recompute(p);
+  const hp = c.hp; p.slashAt = 0;
+  g.onMessage({ ws: p.ws, player: p }, { t: 'act', a: 'slash', f: 2 });
+  assert.equal(c.hp, hp, 'a sword does not reach 6 tiles');
+  app.stop();
+});
+
+test('chest armour is a whole outfit: a tabard brings chainmail, shoulders, arms and a cape (no extra slots)', async () => {
+  const { makeItem: mk, SLOTS: IS } = await import('../shared/items.js');
+  const { sanitizeLook } = await import('../shared/catalog.js');
+  assert.deepEqual(IS, ['weapon', 'offhand', 'hat', 'torso', 'legs', 'feet', 'charm', 'ring', 'amulet'], 'the same nine slots');
+  const { app, g, join } = harness();
+  const p = join('Paladin'); p.prog.level = 30; p.prog.cls = 'knight';
+  p.inv.eq.torso = mk('tabard_red', { ilvl: 30 }); p.inv.eq.weapon = mk('recurve_bow', { ilvl: 30 }); g.gearChanged(p);
+  const L = sanitizeLook(p.look, { server: true });
+  assert.equal(L.torso, 'tabard_red'); assert.equal(L.under, 'chainmail');
+  assert.equal(L.shoulders, 'pauldrons'); assert.equal(L.arms, 'gauntlets'); assert.equal(L.cape, 'cape'); assert.equal(L.waist, 'belt');
+  assert.equal(L.back, 'quiver', 'a bow comes with a quiver');
+  app.stop();
+});

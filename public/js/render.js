@@ -256,7 +256,7 @@ export class Renderer {
         ctx.filter = 'none';
         continue;
       }
-      if (it.creep) { const c = it.creep; drawCreep(ctx, c.kind, c.x, c.y, c.face, c.moving, t + c.id, c.hit, c.elite, c.windup, c.angry, c.frozen, c.casting); continue; }
+      if (it.creep) { const c = it.creep; drawCreep(ctx, c.kind, c.x, c.y, c.face, c.moving, t + c.id, c.hit, c.elite, c.windup, c.angry, c.frozen, c.casting, c.id); continue; }
       const { def, tx, ty } = it;
       if (def.sway) {
         const base = (ty + 1) * TILE;

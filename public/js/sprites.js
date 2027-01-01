@@ -104,6 +104,7 @@ const ANIM = {
   hurt: { frames: 6, size: 64 },
   spellcast: { frames: 7, size: 64 },
   thrust: { frames: 8, size: 64 },
+  shoot: { frames: 13, size: 64 }, // drawing and loosing a bow
 };
 const FACE_ROW = [2, 1, 3, 0]; // our face (down,left,right,up) → LPC row (up,left,down,right)
 const imgCache = new Map();
@@ -174,9 +175,9 @@ async function composeLook(look) {
     const it = WARDROBE_ITEMS.skeleton;
     parts.push({ it, path: it.paths.skeleton, material: null, variant: null });
   }
-  const add = (slot, key, color) => {
+  const add = (slot, key, color, fromSlot = slot) => {
     const it = key && WARDROBE_ITEMS[key];
-    if (!it || it.slot !== slot) return;
+    if (!it || it.slot !== fromSlot) return;
     const material = slot === 'body' || slot === 'head' ? 'body' : it.material;
     const variant = slot === 'body' || slot === 'head' ? look.skin : color;
     // monster bodies (skeleton, muscular) fall back to the regular male layers
@@ -192,6 +193,15 @@ async function composeLook(look) {
   add('head', look.head);
   add('hair', look.hair, look.hairColor);
   add('hat', look.hat, look.hatColor);
+  // armour layers: chainmail under a tabard, shoulders, arms, a belt, and a cape (front + back)
+  add('under', look.under, look.underColor, 'torso');
+  add('shoulders', look.shoulders, look.shouldersColor);
+  add('arms', look.arms, look.armsColor);
+  add('waist', look.waist, look.waistColor);
+  add('cape', look.cape, look.capeColor);
+  if (look.cape) add('capeback', `${look.cape}_bg`, look.capeColor);
+  add('back', look.back);
+  add('neck', look.neck);
   parts.sort((a, b) => a.it.z - b.it.z);
   const weapon = look.weapon && WARDROBE_ITEMS[look.weapon];
   const shield = look.offhand && WARDROBE_ITEMS[look.offhand];
@@ -203,20 +213,24 @@ async function composeLook(look) {
     const v = (it.variants || ['base']).includes(variant) ? variant : (it.variants || ['base'])[0];
     const has = (a2) => !it.files || it.files.includes(`${a2}_${which}`);
     let img = has(anim) ? await layerImage(`${base}${anim}_${which}_${v}.png`) : null;
-    if (img || anim !== 'idle' || !has('walk')) return img;
+    // idle (and casting, for weapons without spell art) hold the weapon as in the first walk frame
+    if (img || (anim !== 'idle' && anim !== 'spellcast') || !has('walk')) return img;
     const walk = await layerImage(`${base}walk_${which}_${v}.png`);
     if (!walk) return null;
+    const s = walk.height / 4, n = ANIM[anim].frames;
     const c = document.createElement('canvas');
-    c.width = 64 * ANIM.idle.frames; c.height = walk.height;
+    c.width = s * n; c.height = walk.height;
     const g = c.getContext('2d');
-    for (let f = 0; f < ANIM.idle.frames; f++) g.drawImage(walk, 0, 0, 64, walk.height, f * 64, 0, 64, walk.height);
+    for (let f = 0; f < n; f++) g.drawImage(walk, 0, 0, s, walk.height, f * s, 0, s, walk.height);
     return c;
   };
   for (const [anim, spec] of Object.entries(ANIM)) {
     const imgs = await Promise.all(parts.map((p) => layerImage(`/assets/lpc/${p.path}${anim}.png`)));
     const base = imgs.find(Boolean);
     if (!base) continue;
-    const big = weapon && anim === 'slash' && weapon.slashFrame ? weapon.slashFrame : 0;
+    // weapons with long blades or polearms need bigger frames for some animations (128 / 192 px)
+    const wsize = weapon ? (weapon.frameSize?.[anim === 'idle' || (anim === 'spellcast' && !weapon.files?.includes('spellcast_fg')) ? 'walk' : anim] || (anim === 'slash' && weapon.slashFrame) || 0) : 0;
+    const big = wsize > 64 ? wsize : 0;
     const cell = big || 64;
     const rows = base.height / 64;
     const c = document.createElement('canvas');
@@ -225,10 +239,11 @@ async function composeLook(look) {
     const off = (cell - 64) / 2;
     const variant = look.weaponMetal || 'steel';
     const noWeapon = anim === 'spellcast' && weapon && !weapon.variants?.length;
-    const [wbg, wfg] = weapon && !(anim === 'spellcast' && look.weapon !== 'staff')
+    const [wbg, wfg] = weapon && !(anim === 'spellcast' && look.weapon !== 'staff' && !String(look.weapon).endsWith('staff'))
       ? await Promise.all([layer(weapon, anim, 'bg', variant), layer(weapon, anim, 'fg', variant)]) : [null, null];
     void noWeapon;
     const sh = shield ? await layer(shield, anim, 'fg', look.offhandColor) : null;
+    const shb = shield && shield.files?.includes(`${anim === 'idle' ? 'walk' : anim}_bg`) ? await layer(shield, anim, 'bg', look.offhandColor) : null; // the shield's back, behind the body
     // body-sized layers go into the middle of oversize cells
     const drawCells = (img, cols = spec.frames) => {
       if (!img) return;
@@ -244,10 +259,15 @@ async function composeLook(look) {
     };
     const drawWeaponRaw = (img) => {
       if (weapon.slashCols && anim === 'slash') { drawCells(img, weapon.slashCols); return; } // wand: wider sheet, first frames
-      if (big || img.width === spec.frames * 64 || img.width === ANIM.idle.frames * 64) { if (big) g.drawImage(img, 0, 0); else drawCells(img); return; }
-      drawCells(img);
+      // each weapon sheet has its own frame size; centre it in the cell
+      const s = anim === 'hurt' ? img.height : img.height / 4;
+      if (s === cell) { g.drawImage(img, 0, 0); return; }
+      if (s === 64) { drawCells(img); return; }
+      const o = (cell - s) / 2, cols = Math.max(1, Math.round(img.width / s));
+      for (let r = 0; r < rows; r++) for (let f = 0; f < spec.frames; f++) g.drawImage(img, (f % cols) * s, r * s, s, s, f * cell + o, r * cell + o, s, s);
     };
     drawWeapon(wbg);
+    if (shb) drawCells(shb);
     parts.forEach((p, i) => {
       drawCells(imgs[i] && recolor(imgs[i], p.material, p.variant));
       if (sh && p.it.z <= 110 && !(parts[i + 1] && parts[i + 1].it.z <= 110)) { drawCells(sh); }
@@ -266,13 +286,14 @@ export function drawCharacter(ctx, look, x, y, st) {
   const sh = characterSheets(look);
   if (!sh) return false;
   let anim = st.anim || (st.moving ? 'walk' : 'idle');
-  if (anim === 'slash' && look.weapon && WARDROBE_ITEMS[look.weapon]?.attack === 'thrust') anim = 'thrust';
+  const atk = look.weapon && WARDROBE_ITEMS[look.weapon]?.attack;
+  if (anim === 'slash' && (atk === 'thrust' || atk === 'shoot')) anim = atk;
   let a = sh[anim] || sh.walk;
   if (!a) return false;
   let frame;
   if (anim === 'walk') frame = st.moving ? 1 + (Math.floor(st.t * 11) % 8) : 0;
   else if (anim === 'idle') frame = Math.floor(st.t * 1.6) % a.frames;
-  else frame = Math.min(a.frames - 1, Math.floor(st.t * 14));
+  else frame = Math.min(a.frames - 1, Math.floor(st.t * (anim === 'shoot' ? 30 : 14))); // a bow draw fits the same swing time
   const row = a.rows === 1 ? 0 : FACE_ROW[st.face];
   const cell = a.cell;
   ctx.drawImage(filtered(a.canvas, st.filter), frame * cell, row * cell, cell, cell, Math.round(x - cell / 2), Math.round(y - 60 - (cell - 64) / 2), cell, cell);
@@ -287,7 +308,17 @@ function drawClassic(ctx, img, x, y, st) {
 }
 
 // ---- creeps ---------------------------------------------------------------
-export function drawCreep(ctx, kind, x, y, face, moving, t, hit, elite = false, windup = false, angry = false, frozen = false, casting = false) {
+// each creature of a kind with `arms` carries one of them (picked by its id, so it never changes)
+const armedLooks = new Map();
+function creepLook(def, kind, id) {
+  if (!def.arms || id == null) return def.humanoid;
+  const i = Math.abs(id) % def.arms.length, key = `${kind}:${i}`;
+  let L = armedLooks.get(key);
+  if (!L) { const [weapon, weaponMetal] = def.arms[i]; L = { ...def.humanoid, weapon, ...(weaponMetal ? { weaponMetal } : {}) }; armedLooks.set(key, L); }
+  return L;
+}
+
+export function drawCreep(ctx, kind, x, y, face, moving, t, hit, elite = false, windup = false, angry = false, frozen = false, casting = false, id = null) {
   const def = CREEPS[kind];
   if (def && def.proc === 'portal') { drawPortal(ctx, x, y, t, hit); return; }
   if (def && def.humanoid) {
@@ -297,8 +328,11 @@ export function drawCreep(ctx, kind, x, y, face, moving, t, hit, elite = false, 
     const filter = hit ? 'brightness(2.4)' : frozen ? 'grayscale(1) sepia(1) hue-rotate(160deg) saturate(3) brightness(1.2)' : elite ? 'sepia(1) saturate(3.5) hue-rotate(-5deg) brightness(1.15)' : (def.filter || 'none');
     ctx.save();
     ctx.translate(x, y); ctx.scale(sc, sc);
-    const anim = casting ? 'spellcast' : windup ? (def.cast || def.ranged ? 'spellcast' : 'slash') : null;
-    drawCharacter(ctx, def.humanoid, 0, 0, { anim, t: casting ? Math.min(0.45, t % 0.9) : windup ? (t % 0.45) : t, face, moving, filter });
+    const look = creepLook(def, kind, id);
+    // archers draw their bows, crossbowmen aim, spear-throwers throw; casters cast
+    const shooter = def.ranged && !def.cast && WARDROBE_ITEMS[look.weapon]?.weapon;
+    const anim = casting ? 'spellcast' : windup ? (shooter || !(def.cast || def.ranged) ? 'slash' : 'spellcast') : null;
+    drawCharacter(ctx, look, 0, 0, { anim, t: casting ? Math.min(0.45, t % 0.9) : windup ? (t % 0.45) : t, face, moving, filter });
     ctx.restore();
     return;
   }

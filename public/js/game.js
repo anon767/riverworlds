@@ -1,5 +1,5 @@
 import { DT, TICK_RATE, BTN, DASH, dashCooldown, dashCharges, dashTicks, stepPlayer, makeState, copyState } from '/shared/sim.js';
-import { TILE, CHUNK, OBJ_BY_ID, TERRAIN, DEFAULT_LOOK, CREEPS, occupiedOffsets, isWaterTerrain, terrainWalkable, T, CHEST_SLOTS } from '/shared/catalog.js';
+import { TILE, CHUNK, OBJ_BY_ID, TERRAIN, DEFAULT_LOOK, CREEPS, occupiedOffsets, isWaterTerrain, terrainWalkable, T, CHEST_SLOTS, WARDROBE_ITEMS } from '/shared/catalog.js';
 import { CREEP_KIND_LIST } from './creepkinds.js';
 import { RPG } from './rpg.js';
 import { WorldFx } from './worldfx.js';
@@ -326,7 +326,7 @@ export class Game {
         if (m.k === 'whirlwind' || m.k === 'storm') { v.spinT = 0; }
         else if (m.k === 'judgement') { v.slashT = 0; v.slashFace = m.f; }
         else if (m.k === 'quake') { v.slashT = 0; v.slashFace = 0; }
-        else if (m.k !== 'guard') { v.castT = 0; v.castFace = m.f; }
+        else if (m.k !== 'guard' && m.k !== 'arrowshot') { v.castT = 0; v.castFace = m.f; }
         if (m.k === 'fireball') {
           const mine = m.id === this.myId;
           if (mine) this.audio.play('firecast'); else this.sfxAt('firecast', m.x, m.y);
@@ -765,8 +765,10 @@ export class Game {
     if (face == null) face = this.me.face;
     v.slashT = 0;
     v.slashFace = face;
-    this.audio.play(this.cls === 'knight' ? 'kswing' : 'swish');
-    this.net.send({ t: 'act', a: 'slash', f: face });
+    if (!WARDROBE_ITEMS[this.look.weapon]?.ranged) this.audio.play(this.cls === 'knight' ? 'kswing' : 'swish'); // a shot has its own sound
+    // bows and crossbows shoot at what you're aiming at
+    if (WARDROBE_ITEMS[this.look.weapon]?.ranged) { const [ax, ay] = this.aim(); this.net.send({ t: 'act', a: 'slash', f: face, x: Math.round(ax), y: Math.round(ay) }); }
+    else this.net.send({ t: 'act', a: 'slash', f: face });
   }
 
   // click to attack toward the cursor
