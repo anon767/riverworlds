@@ -1707,3 +1707,52 @@ test('at dawn, night creatures only fade away out of sight, never in the middle 
   assert.ok(!g.creeps.list.has(far.id), 'the one far away went home for the day');
   app.stop();
 });
+
+test('dream rifts: a Riftstone by town, Moth first, then random floors and a boss; rewards and records', async () => {
+  const { RIFT_LEVEL, inRiftZone, FLOOR_TYPES } = await import('../shared/rifts.js');
+  const { app, g, join } = harness();
+  const stones = g.rifts.riftstones();
+  assert.ok(stones.length >= 2 && stones.some((s) => s.town === 'riverhub'), 'Riverhub and every town have one');
+  const p = join('Dreamer', { account: true }), conn = { ws: p.ws, player: p };
+  const st = stones.find((s) => s.town === 'riverhub');
+  p.s = makeState((st.x + 1) * TILE, (st.y + 2) * TILE);
+  p.prog.level = RIFT_LEVEL - 1; g.recompute(p); p.msgs.length = 0;
+  g.onMessage(conn, { t: 'riftEnter' });
+  assert.ok(!p.rift && p.msgs.some((m) => m.t === 'toast' && /level/.test(m.m)), 'level 11 and up');
+  p.prog.level = RIFT_LEVEL + 3; g.recompute(p); p.msgs.length = 0;
+  g.onMessage(conn, { t: 'riftEnter' });
+  assert.ok(p.rift && p.msgs.some((m) => m.t === 'riftIntro' && m.first), 'Moth explains the first time');
+  g.onMessage(conn, { t: 'riftGo' });
+  g.rifts.step(1 / 30);
+  assert.ok(inRiftZone(Math.floor(p.s.x / TILE), Math.floor(p.s.y / TILE)), 'into the Dreaming');
+  const run = g.rifts.runs.get(p.rift);
+  assert.equal(run.floors.length, 6); assert.equal(run.floors.at(-1), 'boss');
+  assert.ok(run.floors.slice(0, 5).every((t) => ['fight', 'chase', 'circle', 'siege'].includes(t)));
+  const coins0 = p.inv.coins, seen = new Set();
+  // play it through: clear every floor the quick way
+  for (let guard = 0; guard < 4000 && p.rift; guard++) {
+    g.rifts.step(1 / 30);
+    if (run.phase === 'between') run.t = 0;
+    if (run.phase === 'floor') {
+      seen.add(run.type);
+      if (run.type === 'circle' || run.type === 'siege') run.t = 0;
+      else for (const id of run.creeps) g.creeps.list.delete(id);
+    }
+  }
+  assert.ok(!p.rift, 'the run ended');
+  assert.ok(seen.has('boss') && FLOOR_TYPES, 'reached the Warden');
+  assert.ok(p.msgs.some((m) => m.t === 'riftEnd' && m.win), 'victory');
+  assert.ok(p.inv.coins > coins0, 'coins for the floors');
+  assert.ok(Math.hypot(p.s.x / TILE - st.x, p.s.y / TILE - st.y) < 5, 'woke by the Riftstone');
+  const top = g.rifts.records();
+  assert.equal(top[0].name, 'Dreamer'); assert.equal(top[0].floor, 6);
+  // falling in a dream: down until the floor is cleared, and if everyone falls the run ends
+  p.s = makeState((st.x + 1) * TILE, (st.y + 2) * TILE); p.msgs.length = 0;
+  g.onMessage(conn, { t: 'riftEnter' }); g.onMessage(conn, { t: 'riftGo' }); g.rifts.step(1 / 30);
+  const run2 = g.rifts.runs.get(p.rift); run2.t = 0; g.rifts.step(1 / 30);
+  g.knockOut(p, { name: 'a dream' });
+  assert.ok(p.dead && p.rift, 'down, still dreaming');
+  g.rifts.step(1 / 30);
+  assert.ok(!p.rift && !p.dead && p.msgs.some((m) => m.t === 'riftEnd' && !m.win), 'everyone fell: back to the Riftstone');
+  app.stop();
+});

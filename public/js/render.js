@@ -9,6 +9,7 @@ import TERRAIN_LAYOUT from '/shared/terrain.gen.js';
 import { drawVael, vaelLight, drawMoth, drawShrine, shrineLights, drawBanner, drawWell, wellLight, drawArenaBoard, drawNewsBoard } from './vael.js';
 import { drawDrowned, riseOf } from './horrors.js';
 import { drawCritter } from './critters.js';
+import { drawRiftstone, drawRiftBoard, drawRiftWorld, drawRiftOverlay } from './rift.js';
 const GLOW_COLORS = { fire: '#ff8a3c', frost: '#7fe7ff', shock: '#fff27a', poison: '#7cff5a', shadow: '#b07aff', holy: '#ffd23f' };
 
 function rand(a, b) { return a + Math.random() * (b - a); }
@@ -212,6 +213,7 @@ export class Renderer {
         if (def.custom === 'vael') { const l = vaelLight(tx, ty); if (l) lights.push(l); }
         if (def.custom === 'shrine') lights.push(...shrineLights(tx, ty));
         if (def.custom === 'well') lights.push(wellLight(tx, ty));
+        if (def.custom === 'riftstone') lights.push({ x: (tx + 1) * TILE, y: (ty - 1.5) * TILE, r: 4 * TILE, c: '#a070ff', night: false, fire: true, seed: tx });
         if (def.light) {
           const [lx, lu] = def.lightAt || [def.w / 2 - 0.5, def.fire ? 0 : def.h - 1];
           lights.push({ x: (tx + lx) * TILE + 16, y: (ty - lu) * TILE + (def.fire ? 20 : 8), r: def.light[0] * TILE, c: def.light[1], night: !!def.light[2], fire: def.fire || def.flicker, seed: tx * 13 + ty * 7 });
@@ -271,6 +273,8 @@ export class Renderer {
       else if (def.custom === 'well') drawWell(ctx, tx * TILE, (ty + 1) * TILE, t);
       else if (def.custom === 'arenaboard') drawArenaBoard(ctx, tx * TILE, (ty + 1) * TILE, t, tx, ty);
       else if (def.custom === 'newsboard') drawNewsBoard(ctx, tx * TILE, (ty + 1) * TILE, t, tx);
+      else if (def.custom === 'riftstone') { const me = scene.players?.find((q) => q.isMe); drawRiftstone(ctx, tx * TILE, (ty + 1) * TILE, t, me ? me.x : tx * TILE, me ? me.y - 30 : ty * TILE, scene.night || 0); }
+      else if (def.custom === 'riftboard') drawRiftBoard(ctx, tx * TILE, (ty + 1) * TILE, t);
       else drawObject(ctx, def, tx, ty, t, world);
       // chimney smoke curling up from homes
       if ((def.key === 'cottage' || def.key === 'stonehouse') && Math.random() < dt * 1.6) this.particles.push({ kind: 'smoke', x: (tx + 1.5) * TILE + rand(-3, 3), y: (ty - 5.2) * TILE, life: rand(3, 5), max: 5, seed: Math.random() * 10 });
@@ -288,16 +292,19 @@ export class Renderer {
 
     // build overlays
     if (scene.build) this.drawBuild(scene, o);
+    if (scene.rift) drawRiftWorld(ctx, scene.rift, t); // the ring of light, the lantern
 
     // 4. lighting
     this.drawAtmosphereWorld(scene, o, dt);
     if (scene.wfx) for (const l of scene.wfx.lights()) lights.push(l);
+    if (scene.rift?.lantern != null && scene.rift.phase === 'floor') lights.push({ x: scene.rift.c[0] * TILE + 16, y: scene.rift.c[1] * TILE - 60, r: (3 + 5 * scene.rift.lantern / 100) * TILE, c: '#ffcf7a', night: false, fire: true, seed: 7 });
     this.drawLighting(scene, lights, o);
     // spell effects glow on top of the night
     if (scene.wfx) scene.wfx.draw(this, ctx, dt, scene);
 
     // 5. screen-space text: names, bubbles, signs
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    if (scene.inRift) drawRiftOverlay(ctx, this.canvas.width / this.dpr, this.canvas.height / this.dpr, t);
     this.drawGrade(scene);
     for (const p of scene.players) this.drawLabels(p);
     for (const c of scene.creeps || []) this.drawCreepPlate(c);

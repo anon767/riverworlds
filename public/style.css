@@ -670,3 +670,23 @@ body.touch #dash-btn[data-n]:not([data-n=""])::after { content: attr(data-n); po
 body:has(#bossbar:not([hidden])) #hint { display: none; }
 /* desktop: keep a little air between the hotbar and the menu buttons below it */
 body:not(.touch) #skillbar { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 58px); }
+
+/* ---- Dream Rifts ---- */
+#rifthud { position: fixed; left: 50%; transform: translateX(-50%); top: calc(max(8px, env(safe-area-inset-top)) + 40px); z-index: 5; padding: 6px 14px; border-radius: 10px; background: rgba(24,10,40,0.86); border: 2px solid #7a4ad0; color: #ecdcff; font: 700 13px var(--ui); box-shadow: 0 0 18px rgba(140,80,240,0.45); white-space: nowrap; pointer-events: none; }
+#rifthud b { color: #fff; }
+#rifthud .rh-bar { position: relative; margin-top: 5px; height: 12px; border-radius: 6px; background: #1a0e28; border: 1px solid #5a3a90; overflow: hidden; }
+#rifthud .rh-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #ff9a3a, #ffd27a); }
+#rifthud .rh-bar span { position: absolute; inset: 0; font-size: 9px; line-height: 12px; text-align: center; color: #2a1420; font-weight: 900; }
+#riftbanner { position: fixed; left: 50%; top: 24%; transform: translateX(-50%); z-index: 6; text-align: center; pointer-events: none; color: #f2e6ff; text-shadow: 0 0 12px #8a4aff, 0 2px 0 #1a0830; }
+#riftbanner.show { animation: riftin 3.6s ease-out forwards; }
+#riftbanner .rb-l { font: 700 30px var(--pixel); letter-spacing: 0.04em; }
+#riftbanner .rb-t { font: 800 15px var(--ui); margin-top: 6px; opacity: 0.9; }
+@keyframes riftin { 0% { opacity: 0; transform: translate(-50%, 10px) scale(0.96); filter: blur(4px); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1); filter: blur(0); } 80% { opacity: 1; } 100% { opacity: 0; filter: blur(3px); } }
+.card.riftcard { background: radial-gradient(ellipse at 50% 0%, #3a1e5a 0%, #1c0f2c 70%); border-color: #7a4ad0; color: #ecdcff; box-shadow: 0 0 40px rgba(140,80,240,0.5); }
+.card.riftcard .tip { color: #cdb8ee; }
+.card.riftcard .rift-title { color: #f2e6ff; text-shadow: 0 0 10px #8a4aff; }
+.card.riftcard .brow { background: rgba(255,255,255,0.06); border-color: #5a3a90; color: #ecdcff; }
+.card.riftcard .brow small { color: #bba6dd; }
+.card.riftcard button.primary, .card.riftcard .rift-go { background: linear-gradient(180deg, #8a5af0, #5a2ab0); color: #fff; border-color: #2a1050; }
+.rift-score { font: 700 15px var(--ui); color: #fff; }
+@media (max-width: 560px) { #rifthud { font-size: 11px; top: calc(max(8px, env(safe-area-inset-top)) + 96px); } #riftbanner .rb-l { font-size: 22px; } }

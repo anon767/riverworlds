@@ -12,6 +12,7 @@ import { arenaAt, ARENA_HALF } from '/shared/arenas.js';
 import { townAt } from '/shared/towns.js';
 import { CLASSES, CLASS_LEVEL, classScale, skillMana } from '/shared/classes.js';
 import { zoneAt } from '/shared/bosses.js';
+import { inRiftZone } from '/shared/rifts.js';
 import { RUNES, EL_ICON, EL_NAME, WHEEL_TEXT, STATUS, runeMana, runeScale } from '/shared/elements.js';
 import { BASES, RARITIES } from '/shared/items.js';
 const RARITIES_COLOR = (it) => RARITIES[it.rarity]?.color || '#8a7a60';
@@ -852,7 +853,7 @@ export class UI {
     const k = `${tx},${ty},${clock},${Math.round(rtt / 10)}`;
     if (k !== this.locKey) {
       this.locKey = k;
-      $('coords').textContent = `${tx}, ${ty}`;
+      $('coords').textContent = inRiftZone(tx, ty) ? '?, ?' : `${tx}, ${ty}`;
       $('clock').textContent = `${icon} ${clock}`;
       $('ping').textContent = rtt ? `${Math.round(rtt)} ms` : '';
       this.updateLocation(tx, ty);
@@ -886,7 +887,9 @@ export class UI {
       else this.toast('🕊 You leave the arena. No player fights out here.');
     }
     this.arenaNow = arKey;
-    const zone = ar ? ar.name : town ? town.name : owner === 'protected' ? 'Riverhub' : zoneAt(tx, ty);
+    const dreaming = inRiftZone(tx, ty);
+    if (dreaming) { loc.textContent = '👁 The Dreaming'; loc.className = 'loc pvp'; }
+    const zone = dreaming ? 'The Dreaming' : ar ? ar.name : town ? town.name : owner === 'protected' ? 'Riverhub' : zoneAt(tx, ty);
     if (zone !== this.zone) {
       const first = this.zone == null;
       this.zone = zone;
@@ -1250,6 +1253,70 @@ export class UI {
     b.title = n > 0 ? `${title}: ${n} ${what}${n > 1 ? 's' : ''} to spend!` : title;
     const d = document.getElementById('dock-btn'), any = document.querySelector('.side-btns .unspent');
     if (d) { d.classList.toggle('unspent', !!any); d.dataset.n = '!'; }
+  }
+
+  // ---- Dream Rifts ------------------------------------------------------------------------------
+  confirmRift(party, onYes) {
+    const go = el('button', 'primary rift-go', '👁 Enter the dream');
+    go.onclick = () => { this.closeModal(); onYes(); };
+    const no = el('button', '', 'Step back');
+    no.onclick = () => this.closeModal();
+    this.openModal('rift', [el('h2', 'rift-title', 'The Riftstone'),
+      el('p', 'tip', 'The eye opens as you reach for it. Beyond it the river’s bad dreams pool: a run of random floors (fights, chases, a shrinking circle of light, a siege) and something old waiting at the bottom.'),
+      el('p', 'tip', party ? 'Your party members standing with you come along.' : 'You’ll go alone. (Party members standing with you would come along.)'),
+      el('p', 'tip', 'Fall, and you stay down until the floor is cleared. If everyone falls, you wake up back here.'),
+      (() => { const r = el('div', 'row'); r.append(go, no); return r; })()]);
+    document.querySelector('#modal-root .card')?.classList.add('riftcard');
+  }
+
+  riftBanner(label, text) {
+    const b = $('riftbanner');
+    b.textContent = '';
+    b.append(el('div', 'rb-l', label), el('div', 'rb-t', text));
+    b.hidden = false; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+    clearTimeout(this.riftBannerT); this.riftBannerT = setTimeout(() => { b.hidden = true; }, 3600);
+  }
+
+  riftHud(st) {
+    const h = $('rifthud');
+    if (!st || st.floor < 0) { h.hidden = true; return; }
+    h.hidden = false;
+    const names = { fight: '⚔️ Fight', chase: '💰 Chase the thief', circle: '🕯️ Hold the circle', siege: '🏮 Siege', boss: '👁 The Warden' };
+    const bits = [`<b>Dream ${st.floor + 1}/${st.of}</b>`, names[st.type] || ''];
+    if (st.phase === 'between') bits.push('<i>the dream shifts…</i>');
+    else {
+      if (st.type === 'fight') bits.push(`wave ${st.wave}/${st.waves} · ${st.foes} left`);
+      if (st.type === 'chase' || st.type === 'circle' || st.type === 'siege') bits.push(`⏳ ${st.left}s`);
+      if (st.type === 'boss' || st.type === 'siege' || st.type === 'circle') bits.push(`${st.foes} foes`);
+    }
+    h.innerHTML = bits.join(' · ') + (st.lantern != null && st.phase === 'floor' ? `<div class="rh-bar"><i style="width:${st.lantern}%"></i><span>🏮 lantern</span></div>` : '');
+  }
+
+  riftSummary(m) {
+    const mins = Math.floor(m.time / 60), secs = String(m.time % 60).padStart(2, '0');
+    const ok = el('button', 'primary', 'Wake up');
+    ok.onclick = () => this.closeModal();
+    this.openModal('riftEnd', [el('h2', 'rift-title', m.win ? '☀️ You beat the dream' : '🌑 The dream let you go'),
+      el('p', 'tip', m.line || ''),
+      el('p', 'rift-score', `Floors cleared: <b>${m.floors} / ${m.of}</b> · time ${mins}:${secs}`),
+      el('p', 'tip', m.win ? 'The Warden left something real in your bag. Your best run is on the Rift Records board by every Riftstone.' : 'Every floor you cleared paid out. Come back stronger, or bring friends.'),
+      ok]);
+    document.querySelector('#modal-root .card')?.classList.add('riftcard');
+    document.querySelector('#modal-root .rift-score').innerHTML = `Floors cleared: <b>${m.floors} / ${m.of}</b> · time ${mins}:${secs}`;
+  }
+
+  openRiftBoard(list) {
+    const rows = el('div', 'bosslist');
+    if (!list?.length) rows.append(el('p', 'tip', 'No one has come back from a dream yet. Be the first.'));
+    (list || []).forEach((r, i) => {
+      const row = el('div', 'brow');
+      const t = r.time != null ? `${Math.floor(r.time / 60)}:${String(r.time % 60).padStart(2, '0')}` : '—';
+      const bi = el('div', 'bi'); bi.append(el('b', '', r.name), el('small', '', `deepest: floor ${r.floor} · fastest clear: ${t} · ${r.runs} dream${r.runs === 1 ? '' : 's'}`));
+      row.append(el('span', 'bico', i === 0 ? '👑' : `${i + 1}`), bi);
+      rows.append(row);
+    });
+    this.openModal('riftBoard', [el('h2', 'rift-title', '🏆 Rift Records'), el('p', 'tip', 'The deepest dreamers, and the fastest to beat the Warden.'), rows]);
+    document.querySelector('#modal-root .card')?.classList.add('riftcard');
   }
 
   openWaystones(list, onPick) {

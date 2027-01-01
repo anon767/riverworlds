@@ -20,6 +20,8 @@ import { SPAWN_PROTECT } from './world.js';
 import { BUILD_RANGE, cleanText } from './world.js';
 import { Creeps } from './creeps.js';
 import { Trades } from './trade.js';
+import { Rifts } from './rifts.js';
+import { inRiftZone } from '../shared/rifts.js';
 
 import { ALL_QUESTS } from '../shared/quests.js';
 import { SHRINE_AT, RESPAWN_AT, respawnDelay, FALL_LINES, SHRINE_LINES, STATUE_AT, MOTH_AT, ARRIVE_AT, PLAQUE, SCRATCHED, STATUE_LINES, HOOD, MOTH_WHISPERS, FRAGMENTS, MOTH_DREAMS, statueStage, mothStage } from '../shared/lore.js';
@@ -75,7 +77,7 @@ export class Game {
     this.epoch = Date.now();
     this.progress = new Progress(store);
     // creatures never spawn within TOWN_BUFFER tiles of a town's walls (a calm walk out of town)
-    this.creeps = new Creeps(world, (tx, ty) => this.isSafe(tx, ty), (tx, ty) => this.isSafe(tx, ty) || this.nearTown(tx, ty));
+    this.creeps = new Creeps(world, (tx, ty) => this.isSafe(tx, ty), (tx, ty) => this.isSafe(tx, ty) || this.nearTown(tx, ty) || inRiftZone(tx, ty));
     this.parties = new Map();
     this.nextParty = 1;
     this.merchants = new Merchants(world, (tx, ty) => this.isSafe(tx, ty), (m) => this.system(m));
@@ -100,6 +102,7 @@ export class Game {
     }
     this.bosses = new Bosses(this);
     this.folk = new Townsfolk(this.world);
+    this.rifts = new Rifts(this);
   }
 
   dayHour() {
@@ -508,6 +511,7 @@ export class Game {
   }
 
   knockOut(p, source) {
+    if (p.rift) return this.rifts.down(p); // in a dream: down until the floor is cleared
     p.dead = true;
     this.mothDream(p, 'health');
     track.knockout(!!source?.player);
@@ -882,6 +886,7 @@ export class Game {
     let pos;
     if (user.x != null && !this.world.solid(Math.floor(user.x / TILE), Math.floor(user.y / TILE))) pos = { x: user.x, y: user.y };
     else pos = this.world.findOpen(ARRIVE_AT[0], ARRIVE_AT[1]);
+    if (inRiftZone(Math.floor(pos.x / TILE), Math.floor(pos.y / TILE))) pos = this.world.findOpen(ARRIVE_AT[0], ARRIVE_AT[1]); // never wake up inside an old dream
     // Intelligence arrived: give everyone their spent attribute points back once, to spend again
     if (!prog.attrV2) {
       const base = (prog.origin && originResult(prog.origin)?.attrs) || {};
@@ -956,6 +961,7 @@ export class Game {
 
   leave(p, replaced = false) {
     if (this.players.get(p.id) !== p) return;
+    if (p.rift) this.rifts.leave(p); // back to the Riftstone before the position is saved
     this.players.delete(p.id);
     if (!replaced) track.leave((Date.now() - (p.joinedAt || Date.now())) / 1000);
     this.s.savePos.run(p.s.x, p.s.y, JSON.stringify(p.look), Date.now(), p.id);
@@ -1252,7 +1258,10 @@ export class Game {
         q.side = q.side.filter((x) => x.id !== msg.id);
         return this.quests.evaluate(p, this);
       }
-      case 'travel': return this.onTravel(p, msg);
+      case 'travel': if (p.rift) return; return this.onTravel(p, msg);
+      case 'riftEnter': return this.rifts.enter(p);
+      case 'riftGo': return this.rifts.ready(p);
+      case 'riftBoard': return this.send(p, { t: 'riftBoard', list: this.rifts.records() });
       case 'waystones': this.send(p, { t: 'waystones', list: [...this.homeSpots(p), ...this.world.waystones().map((w) => ({ ...w, known: this.knowsWay(p, w) }))] }); return;
       case 'arenaBoard': {
         const A = this.world.gen.arenas.find((a) => a.key === msg.key);
@@ -1502,6 +1511,15 @@ export class Game {
         this.dropElRune(p, args[0], { x: p.s.x, y: p.s.y });
         return this.sendInv(p);
       }
+      case 'riftnext': case 'riftskip': { // admin: steer a rift for testing
+        if (!p.user.admin) return reply('Admins only.', true);
+        const run = this.rifts.runs.get(p.rift);
+        if (!run) return reply('Not in a rift.', true);
+        if (cmd === 'riftnext' && ['fight', 'chase', 'circle', 'siege', 'boss'].includes(args[0])) { run.floors[run.floor + 1] = args[0]; return reply(`Next floor: ${args[0]}.`); }
+        for (const id of run.creeps) this.creeps.list.delete(id);
+        run.t = 0; run.wave = run.waves || 0; if (run.type === 'chase' && run.thief) this.creeps.list.delete(run.thief);
+        return reply('Skipped.');
+      }
       case 'give': {
         if (!p.user.admin) return reply('Admins only.', true);
         if (!BASES[args[0]]) return reply('Unknown item.', true);
@@ -1568,6 +1586,7 @@ export class Game {
         return reply(mine.length ? `Your plots: ${mine.map((c) => `(${c.cx * CHUNK}, ${c.cy * CHUNK})`).join(' ')}` : 'You have no plots. Stand somewhere and type /claim.');
       }
       case 'spawn':
+        if (p.rift) return reply('You’re dreaming. Finish the rift first (or fall).', true);
         if (Date.now() - p.travelAt < 10000) return reply('Wait a moment before travelling again.', true);
         p.travelAt = Date.now();
         return this.teleport(p, 0, 1, 'Back in Riverhub');
@@ -1709,6 +1728,7 @@ export class Game {
     this.stepPlayerStatus(now);
     this.skills.step();
     this.folk.step(1 / 30, this.isNight());
+    this.rifts.step(1 / 30);
     // townsfolk positions only to players who could see some of them (they live in the towns)
     if (this.tick % 6 === 0 && this.players.size) {
       const all = this.folk.positions();

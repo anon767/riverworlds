@@ -3,6 +3,7 @@
 import { CHUNK, T, OBJ, OBJ_BY_ID, occupiedOffsets, terrainWalkable } from '../shared/catalog.js';
 import { ARENA_DEFS, ARENA_HALF, arenaAt } from '../shared/arenas.js';
 import { TOWN_DEFS, townAt } from '../shared/towns.js';
+import { inRiftZone, arenaAt as riftArenaAt, RIFT_R } from '../shared/rifts.js';
 
 function hash(x, y, seed) {
   let h = (x * 374761393 + y * 668265263 + seed * 2147483647) | 0;
@@ -67,6 +68,8 @@ export class WorldGen {
   }
 
   terrainAt(x, y) {
+    // the Dreaming: dark stone arenas in a void, far south of the valley
+    if (inRiftZone(x, y)) { const a = riftArenaAt(x, y); return a ? (a.d > RIFT_R - 1.2 ? T.cobble : T.tiles) : T.deep; }
     const v = this.village.get(`${x},${y}`);
     if (v && v.g != null) return v.g;
     return this.naturalTerrain(x, y);
@@ -74,6 +77,12 @@ export class WorldGen {
 
   // Object a tile would like to hold, ignoring conflicts with neighbours.
   candidate(x, y) {
+    if (inRiftZone(x, y)) { // eight ivy-grown pillars around each dream arena
+      const a = riftArenaAt(x, y);
+      if (!a || Math.abs(a.d - (RIFT_R - 2)) > 0.5) return 0;
+      const ang = Math.atan2(y - a.c.y, x - a.c.x) / (Math.PI / 4);
+      return Math.abs(ang - Math.round(ang)) < 0.12 ? OBJ.ivy_pillar.id : 0;
+    }
     if (this.village.has(`${x},${y}`) || Math.hypot(x, y) < 14) return 0;
     const s = this.seed;
     const g = this.naturalTerrain(x, y);
@@ -205,6 +214,11 @@ function buildTowns(gen, m) {
     m.extras.waystones.push({ x: spots.waystone[0], y: spots.waystone[1], name: d.name });
     place(spots.sign[0], spots.sign[1], 'sign', T.cobble);
     place(cx + 1, cy + 2, 'newsboard', T.cobble);
+    // a Riftstone just outside the east gate, its records board beside it
+    for (let y = -7; y <= -2; y++) for (let x = H + 3; x <= H + 8; x++) set(cx + x, cy + y, T.mud, 0);
+    place(cx + H + 5, cy - 3, 'riftstone', T.mud);
+    place(cx + H + 3, cy + 3, 'riftboard', T.grass);
+    m.extras.riftstones.push({ x: cx + H + 5, y: cy - 3, town: d.key, name: d.name });
     m.extras.signs.push({ x: spots.sign[0], y: spots.sign[1], text: d.sign });
     // a road home: from Riverhub's east road to the west gate (bridges over water)
     for (let x = 41; x < cx - H; x++) {
@@ -270,7 +284,7 @@ function buildArenas(gen, m) {
 // Riverhub: the hand-built starting village around the origin.
 function buildVillage(gen) {
   const m = new Map();
-  m.extras = { signs: [], waystones: [] };
+  m.extras = { signs: [], waystones: [], riftstones: [] };
   const set = (x, y, g, o) => {
     const k = `${x},${y}`;
     const cur = m.get(k) || {};
@@ -336,6 +350,11 @@ function buildVillage(gen) {
   m.extras.waystones.push({ x: 2, y: -2, name: 'Riverhub' });
   place(-4, 2, 'well', T.cobble); // the heal well: drink to be whole again
   place(5, 4, 'newsboard', T.cobble); // River News: what dreamers did today (east of the plaza, clear of Ysolde)
+  // the Riftstone: just outside the east gate, where the grass has gone dark around it
+  for (let y = -9; y <= -3; y++) for (let x = 43; x <= 50; x++) if (!wetAt(x, y)) set(x, y, T.mud, 0);
+  place(46, -4, 'riftstone', T.mud);
+  place(42, 3, 'riftboard', T.grass);
+  m.extras.riftstones.push({ x: 46, y: -4, town: 'riverhub', name: 'Riverhub' });
 
   // 7. market (south-east): stalls of barrels, crates and hay
   for (let y = 2; y <= Math.min(7, south - 2); y++) for (let x = 7; x <= 12; x++) set(x, y, T.tiles, 0);

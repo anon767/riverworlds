@@ -133,7 +133,7 @@ export class Creeps {
 
   spawn(kind, tx, ty, night, opts = {}) {
     const def = CREEPS[kind];
-    const level = def.worldBoss ? def.level : Math.min(40, creepLevelAt(tx, ty) + (night ? 1 : 0));
+    const level = def.worldBoss ? def.level : opts.level ?? Math.min(40, creepLevelAt(tx, ty) + (night ? 1 : 0)); // rifts set their own level
     const elite = !def.worldBoss && !opts.minion && !def.noElite && (opts.elite || (!this.noRandomElite && Math.random() < (night ? 0.08 : 0.05) + Math.min(0.06, level * 0.0015)));
     const mod = elite ? CHAMPS[Math.floor(Math.random() * CHAMPS.length)] : null;
     // health grows a little faster than linearly so creatures keep up with gear and skill points
@@ -260,6 +260,7 @@ export class Creeps {
         if (Math.hypot(c.kx, c.ky) < 5) c.kx = c.ky = 0;
       }
       if (c.frozenUntil > Date.now()) { c.moving = false; if (c.state === 'windup') { c.state = 'recover'; c.t = RECOVER; } continue; }
+      if (c.thief) continue; // the dream thief is steered by its rift
       const ev = this.think(c, def, dt, players, byId);
       if (ev) events.push(ev);
     }

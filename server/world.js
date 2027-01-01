@@ -1,4 +1,5 @@
 import { CHUNK, TILE, WORLD_LIMIT, TERRAIN, OBJ_BY_ID, OBJ, T, terrainWalkable, occupiedOffsets, isWaterTerrain, CHEST_SLOTS } from '../shared/catalog.js';
+import { inRiftZone } from '../shared/rifts.js';
 import { scrub } from './filter.js';
 import { arenaAt, ARENA_HALF } from '../shared/arenas.js';
 import { computeMasks, decodeAnchor, affectedChunks } from '../shared/stamps.js';
@@ -99,6 +100,7 @@ export class World {
   // ---- permissions -----------------------------------------------------
   canEdit(user, x, y) {
     if (Math.abs(x) >= WORLD_LIMIT - 1 || Math.abs(y) >= WORLD_LIMIT - 1) return 'The world ends here.';
+    if (inRiftZone(x, y)) return 'The dream can’t be changed.';
     if (user.admin) return null;
     const cx = floorDiv(x, CHUNK), cy = floorDiv(y, CHUNK);
     if (Math.abs(cx + 0.5) <= SPAWN_PROTECT + 0.5 && Math.abs(cy + 0.5) <= SPAWN_PROTECT + 0.5) return 'Riverhub is protected.';

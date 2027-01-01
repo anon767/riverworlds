@@ -64,6 +64,8 @@ export function openDb(file) {
   if (!cols.includes('ref')) db.exec('ALTER TABLE users ADD COLUMN ref INTEGER');
   if (!cols.includes('inv')) db.exec('ALTER TABLE users ADD COLUMN inv TEXT');
   db.exec('CREATE TABLE IF NOT EXISTS news (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, text TEXT NOT NULL)');
+  // Rift Records: each dreamer's deepest dream and fastest full clear
+  db.exec('CREATE TABLE IF NOT EXISTS rift_records (user_id INTEGER PRIMARY KEY, name TEXT NOT NULL, best_floor INTEGER NOT NULL DEFAULT 0, best_time INTEGER, runs INTEGER NOT NULL DEFAULT 0, ts INTEGER NOT NULL)');
   db.exec('CREATE TABLE IF NOT EXISTS chests (x INTEGER NOT NULL, y INTEGER NOT NULL, owner INTEGER NOT NULL, items TEXT NOT NULL DEFAULT \'[]\', coins INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (x, y))');
   db.exec('CREATE TABLE IF NOT EXISTS explored (user_id INTEGER NOT NULL, cx INTEGER NOT NULL, cy INTEGER NOT NULL, PRIMARY KEY (user_id, cx, cy))');
   const q = (sql) => db.prepare(sql);
@@ -94,6 +96,9 @@ export function openDb(file) {
     upsertWaystone: q('INSERT INTO waystones (x, y, name, owner) VALUES (?, ?, ?, ?) ON CONFLICT(x, y) DO UPDATE SET name = excluded.name, owner = excluded.owner'),
     deleteWaystone: q('DELETE FROM waystones WHERE x = ? AND y = ?'),
     addNews: q('INSERT INTO news (ts, text) VALUES (?, ?)'),
+    riftRecord: q(`INSERT INTO rift_records (user_id, name, best_floor, best_time, runs, ts) VALUES (?1, ?2, ?3, ?4, 1, ?5)
+      ON CONFLICT(user_id) DO UPDATE SET name = ?2, best_floor = MAX(best_floor, ?3), best_time = CASE WHEN ?4 IS NULL THEN best_time WHEN best_time IS NULL OR ?4 < best_time THEN ?4 ELSE best_time END, runs = runs + 1, ts = ?5`),
+    riftTop: q('SELECT name, best_floor AS floor, best_time AS time, runs FROM rift_records ORDER BY best_floor DESC, COALESCE(best_time, 99999) ASC LIMIT 10'),
     recentNews: q('SELECT ts, text FROM news WHERE ts > ? ORDER BY id DESC LIMIT 12'),
     pruneNews: q('DELETE FROM news WHERE ts < ?'),
     seenSince: q('SELECT id, name FROM users WHERE last_seen > ?'),
