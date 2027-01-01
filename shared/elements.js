@@ -77,6 +77,7 @@ export const RUNES = {
   frostarmor: { name: 'Frost Armor', el: 'frost', shape: 'shield', cls: 'mage', level: 16, cd: 26, dur: 8, guard: 0.3, chillBack: 2, text: 'Ice armor blocks 30% of damage for 8 s and chills anything that hits you.' },
   chains: { name: 'Chains of Light', el: 'holy', shape: 'vortex', self: true, level: 20, cost: 2000, cd: 16, mult: 0.5, r: 160, root: 2, text: 'Golden chains yank every enemy around you to your feet and HOLD them there.' },
   consecrate: { scale: 'str', name: 'Consecration', el: 'holy', shape: 'ground', level: 15, cost: 1200, cd: 14, mult: 0.35, r: 115, dur: 4, self: true, heal: 0.04, text: 'Blesses the ground around you: damages enemies and heals you every tick.' },
+  mend: { scale: 'int', name: 'Mending Light', el: 'holy', shape: 'mend', level: 15, cost: 1000, cd: 12, mult: 0.9, pct: 0.1, r: 170, text: 'Warm light heals you and every player around you (inside the arenas: only you and your party).' },
 };
 export const RUNE_KEYS = Object.keys(RUNES);
 

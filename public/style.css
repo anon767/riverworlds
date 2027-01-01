@@ -696,3 +696,9 @@ body:not(.touch) #skillbar { bottom: calc(max(12px, env(safe-area-inset-bottom))
 .card.riftcard button:active { transform: translateY(2px); box-shadow: 0 1px 0 #12061f; }
 .card.riftcard button.primary, .card.riftcard .rift-go { border-color: #2a1050; box-shadow: 0 3px 0 #12061f, 0 0 14px rgba(140,80,240,0.5); }
 body.dreaming #bounties { display: none !important; }
+
+/* a close button on every window (mainly for phones, where there's no Esc key) */
+#modal-root .card { position: relative; }
+#modal-root .card .modal-x { position: sticky; float: right; align-self: flex-end; flex: none; top: 0; margin: -8px -8px -26px auto; display: block; width: 34px; min-width: 34px; height: 34px; padding: 0; border-radius: 9px; border: 2px solid var(--outline); background: rgba(255,255,255,.85); color: #3e2731; font: 800 16px/1 var(--ui); cursor: pointer; box-shadow: 0 2px 0 rgba(62,39,49,.4); z-index: 2; }
+#modal-root .card .modal-x:active { transform: translateY(1px); box-shadow: none; }
+#modal-root .card.riftcard .modal-x { background: rgba(255,255,255,.08); color: #dcc8ff; border-color: #5a3a90; }

@@ -605,7 +605,7 @@ test('element wheel: counters, resistances, statuses, and every rune skill works
     for (const e of g.skills.pending) e.at = 0;
     g.skills.step(); g.skills.step();
     assert.ok(p.msgs.some((m) => m.t === 'rfx'), `${k} has an effect`);
-    if (['imbue', 'shield', 'step'].includes(RUNES[k].shape)) continue;
+    if (['imbue', 'shield', 'step', 'mend'].includes(RUNES[k].shape)) continue;
     assert.ok(crowd.some((c) => c.hp < c.maxHp), `${k} hurt something`);
   }
   // monster fire hits leave the player burning, resistances cut damage
@@ -1797,5 +1797,33 @@ test('dream rifts: the thief outruns a walking dreamer (but trips), siege raider
   p.s = makeState((run.c.x + 10) * TILE, run.c.y * TILE); p.god = true;
   for (let i = 0; i < 30 * 20; i++) { g.creeps.step(1 / 30, [...g.players.values()], true); g.rifts.step(1 / 30); }
   assert.ok(run.lantern && run.lantern.hp < 100, `the lantern was attacked (hp ${run.lantern && Math.round(run.lantern.hp)})`);
+  app.stop();
+});
+
+test('Mending Light heals you and players nearby; inside an arena only your party', () => {
+  const { app, g, join, wild, arena } = harness();
+  const a = join('Cleric'), b = join('Friend'), c = join('Stranger');
+  for (const q of [a, b, c]) { q.prog.level = 20; q.prog.q.done.push('m1', 'm2', 'm3'); g.recompute(q); }
+  a.prog.runes = ['mend'];
+  const ca = { ws: a.ws, player: a };
+  const place = (fn) => { fn(a); b.s = makeState(a.s.x + 40, a.s.y); c.s = makeState(a.s.x - 40, a.s.y); };
+  const hurtAll = () => { for (const q of [a, b, c]) q.hp = Math.round(q.maxHp / 2); };
+  // out in the wild: everyone nearby
+  place(wild); hurtAll(); a.runeCd = {};
+  g.onMessage(ca, { t: 'rune', k: 'mend', x: a.s.x, y: a.s.y });
+  assert.ok(a.hp > a.maxHp / 2 && b.hp > b.maxHp / 2 && c.hp > c.maxHp / 2, 'all three healed outside the arenas');
+  assert.ok(b.msgs.some((m) => m.t === 'healed' && m.by === 'Cleric'), 'they hear who healed them');
+  // in an arena: only the party (and yourself)
+  g.invite(a, b); g.onMessage({ ws: b.ws, player: b }, { t: 'accept', id: a.id });
+  assert.ok(a.party && a.party === b.party);
+  place((p) => arena(p)); hurtAll(); a.runeCd = {};
+  g.onMessage(ca, { t: 'rune', k: 'mend', x: a.s.x, y: a.s.y });
+  assert.ok(a.hp > a.maxHp / 2, 'healed yourself');
+  assert.ok(b.hp > b.maxHp / 2, 'healed your party member');
+  assert.equal(c.hp, Math.round(c.maxHp / 2), 'not the stranger you might be fighting');
+  // too far away: nobody
+  place(wild); b.s = makeState(a.s.x + 600, a.s.y); hurtAll(); a.runeCd = {};
+  g.onMessage(ca, { t: 'rune', k: 'mend', x: a.s.x, y: a.s.y });
+  assert.equal(b.hp, Math.round(b.maxHp / 2), 'out of range');
   app.stop();
 });

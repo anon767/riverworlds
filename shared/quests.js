@@ -162,9 +162,23 @@ export const SIDE = [
 
 // ---- World bosses woven into the story (inserted before each quest's final report)
 const bossStep = (id, step) => { const q = MAIN.find((m) => m.id === id); q.steps.splice(q.steps.length - 1, 0, step); };
-bossStep('m5', { t: 'kill', kind: 'gloop', n: 1, text: 'Defeat Gloop, the Slime King, in Gloopwater Bog' });
-bossStep('m7', { t: 'kill', kind: 'vespa', n: 1, text: 'Defeat Queen Vespa on Honeycomb Heath' });
-bossStep('m9', { t: 'kill', kind: 'grubnak', n: 1, text: 'Defeat Grubnak the Warchief at his warcamp' });
+// (the first world bosses are for groups, not a story step: early chapters send you through the
+// new faction regions instead; world bosses join the story from Asterion, level 20, on)
+const regionSteps = (id, intro, steps) => { const q = MAIN.find((m) => m.id === id); q.intro = [...q.intro, intro]; q.steps.splice(q.steps.length - 1, 0, ...steps); };
+regionSteps('m5', 'And mind the Saltreed road, south-east of here: bandits have set up camp there and they take a toll in bronze. Chase them off.', [
+  { t: 'visit', x: 101, y: 149, r: 10, label: 'The bandit camp on Saltreed Flats', text: 'Find the bandit camp on Saltreed Flats' },
+  { t: 'kill', kind: 'bandit', n: 4, text: 'Chase off 4 bandit cutthroats' },
+]);
+regionSteps('m7', 'Goblins in war paint have dug in at Hollowroot Wood, to the south-west. They carry shields now. Someone is arming them.', [
+  { t: 'visit', x: -178, y: 120, r: 10, label: 'The goblin warcamp in Hollowroot Wood', text: 'Scout the goblin warcamp in Hollowroot Wood' },
+  { t: 'kill', kind: 'goblin_raider', n: 4, text: 'Defeat 4 goblin raiders' },
+  { t: 'kill', kind: 'goblin_shield', n: 2, text: 'Defeat 2 goblin shieldbearers' },
+]);
+regionSteps('m9', 'One more thing: the dead are marching in rank now, with shields and a banner, in the Bone Orchard far to the south-east. Go and see. Carefully.', [
+  { t: 'visit', x: 185, y: 274, r: 12, label: 'The skeleton legion in the Bone Orchard', text: 'Find the skeleton legion in the Bone Orchard' },
+  { t: 'kill', kind: 'skel_legionary', n: 5, text: 'Defeat 5 skeleton legionaries' },
+  { t: 'kill', kind: 'skel_centurion', n: 1, text: 'Defeat a skeleton centurion' },
+]);
 bossStep('m13', { t: 'kill', kind: 'asterion', n: 1, text: 'Defeat Asterion in the Broken Labyrinth' });
 { const q = MAIN.find((m) => m.id === 'm14'); const i = q.steps.findIndex((x) => x.kind === 'pumpking'); q.steps[i] = { t: 'kill', kind: 'mordrek', n: 1, text: 'Defeat Mordrek the Lich in the Bone Orchard' }; }
 bossStep('m15', { t: 'kill', kind: 'bellwraith', n: 1, text: 'Defeat the Bellwraith in the Drowned Hollow' });
@@ -219,8 +233,13 @@ MAIN.push(
 // Late-game repeatables
 SIDE.push(
   { id: 's_seren', giver: 'seren', level: 30, title: 'Starlit Hunt', intro: ['The stars point to a golden beast. Hunt it.'], steps: [{ t: 'kill', elite: true, n: 2, text: 'Defeat 2 golden creatures' }, { t: 'kill', kind: 'orc', n: 6, text: 'Defeat 6 orcs' }, { t: 'talk', npc: 'seren', text: 'Return to Seren' }], done: 'The stars are pleased.', reward: { xp: 1400, coins: 500 }, repeat: true, scale: true },
-  { id: 's_bounty', giver: 'bran', level: 6, title: 'Boss Bounty', intro: ['The board has a bounty on any world boss. Pick one, bring proof.'], steps: [{ t: 'kill', worldBoss: true, n: 1, text: 'Defeat any world boss' }, { t: 'talk', npc: 'bran', text: 'Claim the bounty from Bran' }], done: 'Here\u2019s the bounty. The valley owes you.', reward: { xp: 900, coins: 600, item: { base: 'potion' } }, repeat: true, scale: true },
+  { id: 's_bounty', giver: 'bran', level: 20, title: 'Boss Bounty', intro: ['The board has a bounty on any world boss. Pick one, bring proof.'], steps: [{ t: 'kill', worldBoss: true, n: 1, text: 'Defeat any world boss' }, { t: 'talk', npc: 'bran', text: 'Claim the bounty from Bran' }], done: 'Here\u2019s the bounty. The valley owes you.', reward: { xp: 900, coins: 600, item: { base: 'potion' } }, repeat: true, scale: true },
   { id: 's_ilsa2', giver: 'ilsa', level: 14, title: 'Pack Hunt', intro: ['Wolfmen hunt in packs. So do we.'], steps: [{ t: 'kill', kind: 'wolfman', n: 8, text: 'Defeat 8 wolfmen (night)' }, { t: 'talk', npc: 'ilsa', text: 'Report to Ranger Ilsa' }], done: 'Clean work.', reward: { xp: 700, coins: 260 }, repeat: true, scale: true },
+  // the faction regions: each has a camp to find and its people to push back
+  { id: 's_lizards', giver: 'fen', level: 9, title: 'Scales in Duskmire', intro: ['The lizardfolk of Duskmire, down south, have started guarding the fords with spears. My fishing nets keep going missing.', 'Go and have a look, and teach their guards some manners.'], steps: [{ t: 'visit', x: -63, y: 324, r: 12, label: 'The lizardfolk fords in Duskmire', text: 'Find the lizardfolk fords in Duskmire' }, { t: 'kill', kind: 'lizard', n: 6, text: 'Defeat 6 lizardfolk' }, { t: 'kill', kind: 'lizard_guard', n: 2, text: 'Defeat 2 lizard guards' }, { t: 'talk', npc: 'fen', text: 'Return to Old Fen' }], done: 'My nets! Well, what’s left of them. Thank you.', reward: { xp: 700, coins: 260 }, repeat: true, scale: true },
+  { id: 's_steppe', giver: 'ilsa', level: 11, title: 'The Steppe Road', intro: ['Bandits on the Ashen Steppe, far west, are robbing every cart that passes. Their captain wears a red plume.', 'Find their camp and bring that captain down.'], steps: [{ t: 'visit', x: -344, y: -67, r: 12, label: 'The bandit camp on the Ashen Steppe', text: 'Find the bandit camp on the Ashen Steppe' }, { t: 'kill', kind: 'bandit', n: 6, text: 'Defeat 6 bandit cutthroats' }, { t: 'kill', kind: 'bandit_captain', n: 1, text: 'Defeat a bandit captain' }, { t: 'talk', npc: 'ilsa', text: 'Report to Ranger Ilsa' }], done: 'The carts will roll again. Good work.', reward: { xp: 900, coins: 320 }, repeat: true, scale: true },
+  { id: 's_raiders', giver: 'bran', level: 13, title: 'Raiders from the North', intro: ['Frost raiders come down from Frostbarrow, north-west, in furs and iron. They burn what they can’t carry.', 'Push them back before they reach the farms.'], steps: [{ t: 'visit', x: -212, y: -315, r: 12, label: 'The raider camp below Frostbarrow', text: 'Find the raider camp below Frostbarrow' }, { t: 'kill', kind: 'frost_raider', n: 6, text: 'Defeat 6 frost raiders' }, { t: 'kill', kind: 'raider_archer', n: 2, text: 'Defeat 2 raider archers' }, { t: 'talk', npc: 'bran', text: 'Report to Watchman Bran' }], done: 'That’ll keep them up in the snow for a while.', reward: { xp: 1100, coins: 380 }, repeat: true, scale: true },
+  { id: 's_warband', giver: 'bran', level: 16, title: 'The War Drums', intro: ['Hear that? Drums, from the ruins of the Labyrinth up north. An orc warband is gathering there, berserkers and all.', 'Break it up before it marches.'], steps: [{ t: 'visit', x: -76, y: -393, r: 12, label: 'The orc warband at the Broken Labyrinth', text: 'Find the orc warband at the Broken Labyrinth' }, { t: 'kill', kind: 'orc_berserker', n: 4, text: 'Defeat 4 orc berserkers' }, { t: 'kill', kind: 'drummer', n: 1, text: 'Silence an orc war drummer' }, { t: 'talk', npc: 'bran', text: 'Report to Watchman Bran' }], done: 'The drums have stopped. For now.', reward: { xp: 1400, coins: 460 }, repeat: true, scale: true },
   { id: 's_fen2', giver: 'fen', level: 10, title: 'Goblin Trouble', intro: ['Goblins are raiding the fishing huts! Drive them off.'], steps: [{ t: 'kill', kind: 'goblin', n: 10, text: 'Defeat 10 goblins' }, { t: 'kill', kind: 'shaman', n: 2, text: 'Defeat 2 goblin shamans' }, { t: 'talk', npc: 'fen', text: 'Return to Old Fen' }], done: 'Those little green thieves! Thank you.', reward: { xp: 500, coins: 220 }, repeat: true, scale: true },
 );
 

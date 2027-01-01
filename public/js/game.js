@@ -288,6 +288,10 @@ export class Game {
         [...'welcome dear'].forEach((ch, i) => { if (ch !== ' ' && i % 2 === 0) setTimeout(() => this.audio.babble(ch, v), i * 45); });
         break;
       }
+      case 'healed':
+        this.fx.floaters.push({ x: this.me.x, y: this.me.y - 58, text: `+${m.n}`, color: '#7cff8a', size: 16, t: 0, max: 1.2, vy: -34 });
+        if (m.by) this.ui.toast(`✨ ${m.by} healed you (+${m.n})`);
+        break;
       case 'coins':
         this.fx.floaters.push({ x: m.x + 10, y: m.y - 34, text: `+${m.n} 🪙`, color: '#ffd23f', size: 14, t: 0, max: 1.1, vy: -40 });
         this.audio.play('coin');

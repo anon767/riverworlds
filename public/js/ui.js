@@ -19,8 +19,8 @@ const RARITIES_COLOR = (it) => RARITIES[it.rarity]?.color || '#8a7a60';
 import { itemIcon as itemIconFor, itemCard } from './rpg.js';
 import { BRANCHES, classNodes, ALL_NODES, AFFINITY, OPEN_TIERS, PATHS, prereqMissing, AURAS, auraRadius } from '/shared/tree.js';
 import { ELEMENTS } from '/shared/spells.js';
-export const RUNE_ICONS = { flamebolt: '🔥', flamenova: '💥', inferno: '🌋', iceshard: '🔹', glacial: '🧊', frozenorb: '❄️', chainlight: '⚡', thunder: '⛈️', staticfield: '🌀', venomdart: '🎯', plaguecloud: '☁️', toxicburst: '🧪', shadowbolt: '🌑', souldrain: '🩸', smite: '✨', consecrate: '🕯️', entangle: '🌿', hex: '🔇', terror: '😱', blindinglight: '🌞', flamingsword: '🗡️', bulwark: '🛡️', venomblades: '🐍', shadowstep: '👣', arcanemissiles: '✴️', frostarmor: '🧊', undertow: '🌊', chains: '⛓️' };
-const SHAPE_NAME = { vortex: 'Pull together', imbue: 'Weapon buff', shield: 'Defensive buff', step: 'Teleport', missiles: 'Homing bolts', bolt: 'Single target', pierce: 'Piercing line', chain: 'Chain', nova: 'Area around you', ground: 'Area over time', storm: 'Area strikes', line: 'Line', orb: 'Moving orb', beam: 'Drain', detonate: 'Detonate', smite: 'Targeted strike', field: '% health area' };
+export const RUNE_ICONS = { flamebolt: '🔥', flamenova: '💥', inferno: '🌋', iceshard: '🔹', glacial: '🧊', frozenorb: '❄️', chainlight: '⚡', thunder: '⛈️', staticfield: '🌀', venomdart: '🎯', plaguecloud: '☁️', toxicburst: '🧪', shadowbolt: '🌑', souldrain: '🩸', smite: '✨', consecrate: '🕯️', entangle: '🌿', hex: '🔇', terror: '😱', blindinglight: '🌞', flamingsword: '🗡️', bulwark: '🛡️', venomblades: '🐍', shadowstep: '👣', arcanemissiles: '✴️', frostarmor: '🧊', undertow: '🌊', chains: '⛓️', mend: '💖' };
+const SHAPE_NAME = { vortex: 'Pull together', imbue: 'Weapon buff', shield: 'Defensive buff', step: 'Teleport', missiles: 'Homing bolts', bolt: 'Single target', pierce: 'Piercing line', chain: 'Chain', nova: 'Area around you', ground: 'Area over time', storm: 'Area strikes', line: 'Line', orb: 'Moving orb', beam: 'Drain', detonate: 'Detonate', smite: 'Targeted strike', field: '% health area', mend: 'Heals you and allies nearby' };
 import { SKILL_ICONS } from './skillfx.js';
 
 const $ = (id) => document.getElementById(id);
@@ -34,6 +34,30 @@ function el(tag, cls, text) {
 export class UI {
   constructor() {
     this.game = null;
+    // narrow phones: the quest line, "save your progress" and the status icons stack under each
+    // other on the left; their heights change (a long quest wraps), so place them by measuring
+    const stack = () => {
+      const narrow = document.body.classList.contains('touch') && innerWidth <= 560;
+      let y = null;
+      for (const id of ['quest', 'guest-cta', 'status']) {
+        const e = $(id); if (!e) continue;
+        if (!narrow) { e.style.removeProperty('top'); continue; }
+        if (e.hidden || !e.offsetHeight) continue;
+        if (y != null) e.style.setProperty('top', `${Math.round(y)}px`, 'important');
+        else e.style.removeProperty('top');
+        y = e.getBoundingClientRect().bottom + 6;
+      }
+      // the ☰ button keeps a clear gap under the minimap
+      const mini = $('mini'), dock = $('dock-btn');
+      if (dock && mini && document.body.classList.contains('touch') && mini.offsetHeight) dock.style.setProperty('top', `${Math.round(mini.getBoundingClientRect().bottom + 10)}px`, 'important');
+      else dock?.style.removeProperty('top');
+    };
+    this.stack = stack;
+    requestAnimationFrame(() => {
+      const ro = new ResizeObserver(stack), mo = new MutationObserver(stack);
+      for (const id of ['quest', 'guest-cta', 'status', 'mini']) { const e = $(id); if (e) { ro.observe(e); mo.observe(e, { attributes: true, attributeFilter: ['hidden'] }); } }
+      addEventListener('resize', stack); stack();
+    });
     this.chatOpen = false;
     this.modal = null;
     this.overUi = false;
@@ -622,7 +646,8 @@ export class UI {
         const base = scale === 'int' ? der.spell : scale === 'agi' ? (der.finesse ?? der.damage) : der.damage;
         const mult = (R || S).mult;
         if (R) facts.push(['Type', SHAPE_NAME[R.shape] || R.shape]);
-        if (mult && base) facts.push(['Damage', `≈ ${Math.round(base * mult * (der.skillMult || 1) * rankMult)}${R?.shape === 'ground' || R?.shape === 'storm' || S?.waves ? ' per hit' : ''}`]);
+        if (mult && base && R?.shape === 'mend') facts.push(['Heals', `≈ ${Math.round(base * mult * (der.skillMult || 1) * rankMult)} + ${Math.round(R.pct * 100)}% of max HP, each player`]);
+        else if (mult && base) facts.push(['Damage', `≈ ${Math.round(base * mult * (der.skillMult || 1) * rankMult)}${R?.shape === 'ground' || R?.shape === 'storm' || S?.waves ? ' per hit' : ''}`]);
         facts.push(['Scales with', { int: '🧠 Intelligence', agi: '🏹 Agility', str: '💪 Strength' }[scale] || '💪 Strength']);
         facts.push(['Cooldown', `${(R || S).cd}s`]);
         facts.push(['Mana', `💧 ${R ? runeMana(n.rune) : skillMana(S)}`]);
@@ -634,7 +659,7 @@ export class UI {
       }
       if (AURAS[n.id]) facts.push(['Radius', `${(auraRadius(n.id, Math.max(1, r)) / 32).toFixed(1)} tiles${n.max > 1 ? ' (+0.4 per rank)' : ''}`]);
       facts.push(['Rank', `${r} / ${n.max}`]);
-      if (n.max > 1 && r < n.max) facts.push(['Next rank', R ? '+20% damage, −8% cooldown' : S ? '+15% damage, −8% cooldown' : 'stronger effect (see text)']);
+      if (n.max > 1 && r < n.max) facts.push(['Next rank', R ? (R.shape === 'mend' ? '+20% healing, −8% cooldown' : '+20% damage, −8% cooldown') : S ? '+15% damage, −8% cooldown' : 'stronger effect (see text)']);
       facts.push(['Needs', `level ${n.level}${(n.req || []).length ? ` · ${n.req.map((x) => ALL_NODES[x]?.name).join(' + ')}` : ''}${(n.any || []).length ? ` · ${n.any.map((x) => ALL_NODES[x]?.name).join(' or ')}` : ''}`]);
       const fl = el('div', 'tdf');
       for (const [k, v] of facts) { const row = el('div', ''); row.append(el('span', '', k), el('b', '', v)); fl.append(row); }
@@ -1213,10 +1238,13 @@ export class UI {
     root.textContent = '';
     const card = el('div', 'card');
     card.append(...content);
+    const x = el('button', 'modal-x', '✕'); x.title = 'Close'; x.setAttribute('aria-label', 'Close');
+    x.onclick = () => this.closeModal();
+    card.prepend(x); // first, so it can float top-right and stay there while the window scrolls
     root.append(card);
     root.hidden = false;
     root.onclick = (e) => { if (e.target === root) this.closeModal(); };
-    const first = card.querySelector('input, button');
+    const first = card.querySelector('input, button:not(.modal-x)');
     if (first) setTimeout(() => first.focus(), 30);
   }
 

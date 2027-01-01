@@ -167,6 +167,20 @@ export class Skills {
         fx({ r: R.r });
         hit(cr.area(ox, oy + 8, R.r, dmg, t, crit, st));
         break;
+      case 'mend': {
+        // you and the players around you; inside an arena (where players fight) only your party
+        const pvp = g.inArena(p);
+        const healed = [];
+        for (const q of g.players.values()) {
+          if (q.dead || q.rift !== p.rift || Math.hypot(q.s.x - ox, q.s.y - oy) > R.r) continue;
+          if (q !== p && (pvp || g.inArena(q)) && !(p.party && q.party === p.party)) continue;
+          const amt = Math.round(q.maxHp * R.pct + dmg);
+          const before = q.hp; q.hp = Math.min(q.maxHp, q.hp + amt);
+          if (q.hp > before) { healed.push(q.id); g.stats(q); g.send(q, { t: 'healed', n: Math.round(q.hp - before), by: q === p ? null : p.name }); }
+        }
+        fx({ r: R.r, ids: healed });
+        break;
+      }
       case 'field': {
         const hits = [];
         for (const c of [...cr.list.values()]) {

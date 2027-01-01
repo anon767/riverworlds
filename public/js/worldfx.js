@@ -660,6 +660,24 @@ export class WorldFx {
           ctx.globalCompositeOperation = 'source-over';
           break;
         }
+        case 'r_mend': { // a golden ring spreading out, and a glow rising from everyone it heals
+          const D = 0.9;
+          if (e.t > D) { this.misc.splice(i, 1); break; }
+          const k = e.t / D;
+          ctx.save(); ctx.globalCompositeOperation = 'lighter';
+          ctx.translate(e.x, e.y + 10); ctx.scale(1, 0.6);
+          ctx.strokeStyle = rgba('#ffe27a', (1 - k) * 0.9); ctx.lineWidth = 6 * (1 - k) + 2;
+          ctx.beginPath(); ctx.arc(0, 0, e.r * (0.15 + k * 0.85), 0, TAU); ctx.stroke();
+          ctx.restore(); ctx.save(); ctx.globalCompositeOperation = 'lighter';
+          for (const id of e.ids || []) {
+            const pl = players.get(id); if (!pl) continue;
+            ctx.globalAlpha = 1 - k;
+            ctx.drawImage(r.glowSprite('#fff0a0'), pl.x - 26, pl.y - 48, 52, 52);
+            if (Math.random() < 0.5) r.particles.push({ kind: 'spark', x: pl.x + rand(-12, 12), y: pl.y - rand(0, 30), vx: 0, vy: -80, life: 0.7, max: 0.7, color: Math.random() < 0.5 ? '#7cff8a' : '#ffe27a' });
+          }
+          ctx.restore();
+          break;
+        }
         case 'r_nova': case 'r_field': {
           const D = 0.55;
           if (e.t > D) { this.misc.splice(i, 1); break; }

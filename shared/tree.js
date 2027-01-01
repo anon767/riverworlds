@@ -7,7 +7,7 @@ import { RUNES } from './elements.js';
 import { CLASSES } from './classes.js';
 
 // rune skills can be ranked up to 3: each extra rank +20% damage, -8% cooldown
-const rune = (id, row, col, req = [], any = []) => ({ id, row, col, tier: row, req, any, kind: 'rune', rune: id, max: 3, level: RUNES[id].level, name: RUNES[id].name, text: `${RUNES[id].text} Ranks 2–3: +20% damage and −8% cooldown each.` });
+const rune = (id, row, col, req = [], any = []) => ({ id, row, col, tier: row, req, any, kind: 'rune', rune: id, max: 3, level: RUNES[id].level, name: RUNES[id].name, text: `${RUNES[id].text} Ranks 2–3: +20% ${RUNES[id].shape === 'mend' ? 'healing' : 'damage'} and −8% cooldown each.` });
 const passive = (id, row, col, req, any, level, max, name, icon, text) => ({ id, row, col, tier: row, req, any, kind: 'passive', max, level, name, icon, text });
 
 export const BRANCHES = {
@@ -57,8 +57,9 @@ export const BRANCHES = {
     rune('blindinglight', 2, 0, ['smite']),
     passive('holymastery', 2, 2, ['smite'], [], 12, 3, 'Holy Mastery', '✨', '+8% holy damage per rank.'),
     rune('consecrate', 3, 0, ['blindinglight']),
-    passive('divineshield', 3, 2, ['holymastery'], [], 18, 3, 'Divine Shield', '🛡️', 'Block an extra 5% of all damage per rank.'),
-    passive('wrath', 4, 1, [], ['consecrate', 'divineshield'], 25, 1, 'Wrath of Heaven', '☀️', 'Smite also strikes two more enemies nearby.'),
+    rune('mend', 3, 2, ['holymastery']),
+    passive('divineshield', 4, 2, ['mend'], [], 18, 3, 'Divine Shield', '🛡️', 'Block an extra 5% of all damage per rank.'),
+    passive('wrath', 5, 1, [], ['consecrate', 'divineshield'], 25, 1, 'Wrath of Heaven', '☀️', 'Smite also strikes two more enemies nearby.'),
     rune('chains', 4, 0, ['consecrate']),
   ],
 };
