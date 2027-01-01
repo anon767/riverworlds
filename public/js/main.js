@@ -276,6 +276,8 @@ async function boot() {
   $('journal-btn').onclick = () => game && game.ui.openJournal();
   $('tree-btn').onclick = () => game && game.ui.openTree();
   $('act-btn').onclick = () => game && game.interactKey();
+  // a soft click on every menu button (the fight buttons have their own sounds)
+  document.addEventListener('pointerdown', (e) => { const b = e.target.closest('button'); if (b && game && !b.closest('#atk-btn, #dash-btn, #skillbar')) audio.play('click'); }, true);
   // phones: the attack button (hold to keep fighting) and the folded-away menu buttons
   if (input.touch) {
     const atk = $('atk-btn'), dock = $('dock-btn');

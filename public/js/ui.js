@@ -1202,6 +1202,7 @@ export class UI {
 
   // ---- modals ---------------------------------------------------------------
   openModal(name, content) {
+    if (!this.modal && name !== 'dream') this.game?.audio?.play('open');
     this.modal = name;
     const root = $('modal-root');
     root.textContent = '';
@@ -1216,6 +1217,7 @@ export class UI {
 
   closeModal() {
     const was = this.modal;
+    if (was && was !== 'dream') this.game?.audio?.play('close');
     this.modal = null;
     // closing the trade window calls the trade off; closing anything else brings an open trade back
     if (was === 'trade' && this.tradeState && !this.tradeEnding) this.game?.net.send({ t: 'tradeCancel' });

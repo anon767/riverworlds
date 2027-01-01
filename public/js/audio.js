@@ -16,6 +16,24 @@ const SFX = {
   gurgle: { layers: [['gurgle', 0.55]] },
   beastdie: { layers: [['beastdie', 0.5]] },
   swish: { layers: [['swish', 0.45]] },
+  // Knights: heavy blade swings and metal-on-metal hits (JC Sounds Fantasy SFX Pack Vol 1, CC-BY 4.0)
+  kswing: { layers: [['kswing', 0.5]] },
+  khit: { layers: [['khit', 0.5], ['hit', 0.2]] },
+  kcrit: { layers: [['khit', 0.7, 0.85], ['crit', 0.35]] },
+  // the Mage's fireball and the flamebolt rune (same pack)
+  firecast: { layers: [['firecast', 0.55]] },
+  fireimpact: { layers: [['fireimpact', 0.6]] },
+  // menus (Kenney Interface Sounds, CC0)
+  click: { layers: [['uiclick', 0.28]] },
+  open: { layers: [['uiopen', 0.35]] },
+  close: { layers: [['uiclose', 0.3]] },
+  confirm: { layers: [['uiconfirm', 0.4]] },
+  error: { layers: [['uierror', 0.4]] },
+  unlock: { layers: [['uiunlock', 0.45]] },
+  question: { layers: [['uiquestion', 0.45]] },
+  // footsteps (Fantozzi, CC0)
+  stepgrass: { layers: [['stepgrass', 0.22]] },
+  stepstone: { layers: [['stepstone', 0.2]] },
   hit: { layers: [['hit', 0.55], ['blade', 0.22]] },
   crit: { layers: [['crit', 0.8], ['blade', 0.35]] },
   hurt: { layers: [['hurt', 0.6]] },
@@ -33,7 +51,7 @@ const SFX = {
   quake: { layers: [['quake', 0.6, 0.8]], synth: true },
   boom: { layers: [['quake', 0.55, 0.7]], synth: true },
   bossroar: { layers: [['roar', 0.75]] },
-  place: { layers: [['place', 0.45]] },
+  place: { layers: [['uidrop', 0.4], ['place', 0.2]] },
   whirlwind: { layers: [['swish', 0.5, 0.8], ['swish', 0.35, 1.2]] },
   volley: { layers: [['swish', 0.3, 1.6]] },
   summonfx: { layers: [['cast', 0.35, 0.7]], synth: true },

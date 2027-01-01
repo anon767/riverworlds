@@ -1,1 +1,209 @@
-{"swish": ["swish0.mp3", "swish1.mp3", "swish2.mp3"], "hit": ["hit0.mp3", "hit1.mp3", "hit2.mp3", "hit3.mp3", "hit4.mp3"], "crit": ["crit0.mp3", "crit1.mp3", "crit2.mp3"], "blade": ["blade0.mp3", "blade1.mp3", "blade2.mp3"], "hurt": ["hurt0.mp3", "hurt1.mp3", "hurt2.mp3"], "fire": ["fire0.mp3", "fire1.mp3", "fire2.mp3", "fire3.mp3"], "cast": ["cast0.mp3", "cast1.mp3", "cast2.mp3"], "frost": ["frost0.mp3", "frost1.mp3", "frost2.mp3"], "holy": ["holy0.mp3"], "coin": ["coin0.mp3", "coin1.mp3", "coin2.mp3", "coin3.mp3"], "gem": ["gem0.mp3", "gem1.mp3", "gem2.mp3"], "poof": ["poof0.mp3", "poof1.mp3", "poof2.mp3"], "slime": ["slime0.mp3", "slime1.mp3", "slime2.mp3", "slime3.mp3"], "thud": ["thud0.mp3", "thud1.mp3", "thud2.mp3"], "quake": ["quake0.mp3", "quake1.mp3", "quake2.mp3"], "roar": ["roar0.mp3", "roar1.mp3", "roar2.mp3", "roar3.mp3", "roar4.mp3", "roar5.mp3"], "place": ["place0.mp3", "place1.mp3", "place2.mp3"], "chain": ["chain0.mp3", "chain1.mp3", "chain2.mp3"], "howl": ["howl0.mp3", "howl1.mp3", "howl2.mp3"], "shriek": ["shriek0.mp3", "shriek1.mp3", "shriek2.mp3"], "chitter": ["chitter0.mp3", "chitter1.mp3", "chitter2.mp3", "chitter3.mp3"], "chomp": ["chomp0.mp3", "chomp1.mp3", "chomp2.mp3"], "cackle": ["cackle0.mp3", "cackle1.mp3", "cackle2.mp3"], "dragonroar": ["dragonroar0.mp3", "dragonroar1.mp3", "dragonroar2.mp3"], "undead": ["undead0.mp3", "undead1.mp3", "undead2.mp3"], "gurgle": ["gurgle0.mp3", "gurgle1.mp3", "gurgle2.mp3", "gurgle3.mp3"], "beastdie": ["beastdie0.mp3", "beastdie1.mp3", "beastdie2.mp3", "beastdie3.mp3"]}
+{
+ "swish": [
+  "swish0.mp3",
+  "swish1.mp3",
+  "swish2.mp3"
+ ],
+ "hit": [
+  "hit0.mp3",
+  "hit1.mp3",
+  "hit2.mp3",
+  "hit3.mp3",
+  "hit4.mp3"
+ ],
+ "crit": [
+  "crit0.mp3",
+  "crit1.mp3",
+  "crit2.mp3"
+ ],
+ "blade": [
+  "blade0.mp3",
+  "blade1.mp3",
+  "blade2.mp3"
+ ],
+ "hurt": [
+  "hurt0.mp3",
+  "hurt1.mp3",
+  "hurt2.mp3"
+ ],
+ "fire": [
+  "fire0.mp3",
+  "fire1.mp3",
+  "fire2.mp3",
+  "fire3.mp3"
+ ],
+ "cast": [
+  "cast0.mp3",
+  "cast1.mp3",
+  "cast2.mp3"
+ ],
+ "frost": [
+  "frost0.mp3",
+  "frost1.mp3",
+  "frost2.mp3"
+ ],
+ "holy": [
+  "holy0.mp3"
+ ],
+ "coin": [
+  "coin0.mp3",
+  "coin1.mp3",
+  "coin2.mp3",
+  "coin3.mp3"
+ ],
+ "gem": [
+  "gem0.mp3",
+  "gem1.mp3",
+  "gem2.mp3"
+ ],
+ "poof": [
+  "poof0.mp3",
+  "poof1.mp3",
+  "poof2.mp3"
+ ],
+ "slime": [
+  "slime0.mp3",
+  "slime1.mp3",
+  "slime2.mp3",
+  "slime3.mp3"
+ ],
+ "thud": [
+  "thud0.mp3",
+  "thud1.mp3",
+  "thud2.mp3"
+ ],
+ "quake": [
+  "quake0.mp3",
+  "quake1.mp3",
+  "quake2.mp3"
+ ],
+ "roar": [
+  "roar0.mp3",
+  "roar1.mp3",
+  "roar2.mp3",
+  "roar3.mp3",
+  "roar4.mp3",
+  "roar5.mp3"
+ ],
+ "place": [
+  "place0.mp3",
+  "place1.mp3",
+  "place2.mp3"
+ ],
+ "chain": [
+  "chain0.mp3",
+  "chain1.mp3",
+  "chain2.mp3"
+ ],
+ "howl": [
+  "howl0.mp3",
+  "howl1.mp3",
+  "howl2.mp3"
+ ],
+ "shriek": [
+  "shriek0.mp3",
+  "shriek1.mp3",
+  "shriek2.mp3"
+ ],
+ "chitter": [
+  "chitter0.mp3",
+  "chitter1.mp3",
+  "chitter2.mp3",
+  "chitter3.mp3"
+ ],
+ "chomp": [
+  "chomp0.mp3",
+  "chomp1.mp3",
+  "chomp2.mp3"
+ ],
+ "cackle": [
+  "cackle0.mp3",
+  "cackle1.mp3",
+  "cackle2.mp3"
+ ],
+ "dragonroar": [
+  "dragonroar0.mp3",
+  "dragonroar1.mp3",
+  "dragonroar2.mp3"
+ ],
+ "undead": [
+  "undead0.mp3",
+  "undead1.mp3",
+  "undead2.mp3"
+ ],
+ "gurgle": [
+  "gurgle0.mp3",
+  "gurgle1.mp3",
+  "gurgle2.mp3",
+  "gurgle3.mp3"
+ ],
+ "beastdie": [
+  "beastdie0.mp3",
+  "beastdie1.mp3",
+  "beastdie2.mp3",
+  "beastdie3.mp3"
+ ],
+ "kswing": [
+  "kswing0.mp3",
+  "kswing1.mp3",
+  "kswing2.mp3"
+ ],
+ "khit": [
+  "khit0.mp3",
+  "khit1.mp3",
+  "khit2.mp3",
+  "khit3.mp3"
+ ],
+ "firecast": [
+  "firecast0.mp3",
+  "firecast1.mp3",
+  "firecast2.mp3"
+ ],
+ "fireimpact": [
+  "fireimpact0.mp3",
+  "fireimpact1.mp3",
+  "fireimpact2.mp3"
+ ],
+ "uiclick": [
+  "uiclick0.mp3",
+  "uiclick1.mp3"
+ ],
+ "uiopen": [
+  "uiopen0.mp3"
+ ],
+ "uiclose": [
+  "uiclose0.mp3"
+ ],
+ "uiconfirm": [
+  "uiconfirm0.mp3"
+ ],
+ "uierror": [
+  "uierror0.mp3"
+ ],
+ "uidrop": [
+  "uidrop0.mp3",
+  "uidrop1.mp3"
+ ],
+ "uiunlock": [
+  "uiunlock0.mp3"
+ ],
+ "uiquestion": [
+  "uiquestion0.mp3"
+ ],
+ "stepgrass": [
+  "stepgrass0.mp3",
+  "stepgrass1.mp3",
+  "stepgrass2.mp3",
+  "stepgrass3.mp3",
+  "stepgrass4.mp3",
+  "stepgrass5.mp3"
+ ],
+ "stepstone": [
+  "stepstone0.mp3",
+  "stepstone1.mp3",
+  "stepstone2.mp3",
+  "stepstone3.mp3",
+  "stepstone4.mp3",
+  "stepstone5.mp3"
+ ]
+}

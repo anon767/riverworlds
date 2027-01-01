@@ -68,6 +68,20 @@ export class Renderer {
     addEventListener('resize', () => this.resize());
   }
 
+  // the soft round hole a light punches in the night (drawn with destination-out)
+  holeSprite(soft) {
+    const key = soft ? 'soft' : 'hard';
+    (this.holes ||= {});
+    if (this.holes[key]) return this.holes[key];
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, `rgba(0,0,0,${soft ? 0.5 : 0.95})`);
+    gr.addColorStop(0.45, `rgba(0,0,0,${soft ? 0.25 : 0.55})`);
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    return (this.holes[key] = c);
+  }
+
   glowSprite(color) {
     let g = this.glows.get(color);
     if (!g) { g = glow(color); this.glows.set(color, g); }
@@ -748,15 +762,14 @@ export class Renderer {
       const toL = (x, y) => [(x - o.x) * this.scale * k, (y - o.y) * this.scale * k];
       const holes = [...lights];
       for (const p of scene.players) holes.push({ x: p.x, y: p.y - 6, r: p.isMe ? 3.2 * TILE : 1.6 * TILE, soft: true, seed: 0 });
+      // one pre-drawn hole per kind, scaled per light (building a gradient per light per frame was
+      // the cost of a town full of lanterns); lights entirely off screen are skipped
+      const hard = this.holeSprite(false), soft = this.holeSprite(true);
       for (const l of holes) {
         const [lx, ly] = toL(l.x, l.y);
         const r = l.r * this.scale * k * (l.fire ? flick(l.seed) : 1);
-        const g = lc.createRadialGradient(lx, ly, 0, lx, ly, r);
-        g.addColorStop(0, `rgba(0,0,0,${l.soft ? 0.5 : 0.95})`);
-        g.addColorStop(0.45, `rgba(0,0,0,${l.soft ? 0.25 : 0.55})`);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        lc.fillStyle = g;
-        lc.fillRect(lx - r, ly - r, r * 2, r * 2);
+        if (lx + r < 0 || ly + r < 0 || lx - r > L.width || ly - r > L.height) continue;
+        lc.drawImage(l.soft ? soft : hard, lx - r, ly - r, r * 2, r * 2);
       }
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -771,6 +784,7 @@ export class Renderer {
       const strength = l.night ? night : Math.max(0.25, night);
       if (strength < 0.03) continue;
       const r = l.r * 0.75 * (l.fire ? flick(l.seed) : 1);
+      if (l.x + r < o.x || l.y + r < o.y || l.x - r > o.x + this.viewW || l.y - r > o.y + this.viewH) continue;
       ctx.globalAlpha = 0.22 * strength;
       ctx.drawImage(this.glowSprite(l.c), l.x - r, l.y - r, r * 2, r * 2);
     }

@@ -150,7 +150,7 @@ export class Game {
         if (m.id === this.myId) break;
         if (m.a === 'dash') { this.visFor(m.id).dashAt = performance.now(); this.sfxFrom('dash', m.id); break; }
         if (m.a === 'blink') { const v = this.visFor(m.id); v.blinkAt = performance.now(); v.blinkFrom = { x: m.x, y: m.y }; this.sfxFrom('blink', m.id); break; }
-        { const v = this.visFor(m.id); v.slashT = 0; v.slashFace = m.f; this.sfxFrom('swish', m.id); }
+        { const v = this.visFor(m.id); v.slashT = 0; v.slashFace = m.f; this.sfxFrom(this.roster.get(m.id)?.cls === 'knight' ? 'kswing' : 'swish', m.id); }
         break;
       }
       case 'spent':
@@ -188,7 +188,7 @@ export class Game {
         const elc = m.el && ELEMENTS[m.el] ? ELEMENTS[m.el].color : null;
         const eff = m.ef === 1 ? 'WEAK! ' : m.ef >= 2 ? 'RESIST ' : '';
         this.fx.floaters.push({ x: m.x + (Math.random() - 0.5) * 16, y: m.y - 30, text: `${eff}${m.a}${m.c ? '!' : ''}`, color: m.pid === this.myId ? '#ff6b6b' : m.ef >= 2 ? '#a8a0a0' : m.c ? '#ffd23f' : elc || '#ffffff', size: m.dot ? 11 : m.ef === 1 ? 20 : m.c ? 22 : 15, t: 0, max: m.dot ? 0.6 : 0.9, vy: -60, crit: !!m.c || m.ef === 1 });
-        if (me && !m.dot && !m.q) { this.audio.play(m.c ? 'crit' : 'hit'); this.hitstop = m.c ? 0.09 : 0.05; this.r.shake(m.c ? 5 : 2.5); } // auras, passives and damage ticks stay quiet
+        if (me && !m.dot && !m.q) { this.audio.play(this.cls === 'knight' ? (m.c ? 'kcrit' : 'khit') : m.c ? 'crit' : 'hit'); this.hitstop = m.c ? 0.09 : 0.05; this.r.shake(m.c ? 5 : 2.5); } // auras, passives and damage ticks stay quiet
         if (m.k) {
           this.fx.bursts.push({ x: m.x, y: m.y - 10, t: 0, max: 0.6, gold: !!m.e });
           // other players' kills: only audible close by (the server tells everyone within ~70 tiles)
@@ -308,7 +308,7 @@ export class Game {
         this.wfx.rune(m, this.r);
         const v = this.visFor(m.id);
         if (m.s !== 'strike' && m.id != null) { v.castT = 0; v.castFace = m.f; }
-        this.sfxAt(m.s === 'vortex' ? 'whirlwind' : m.s === 'nova' && m.el === 'fire' ? 'boom' : EL_SOUND[m.el] || RUNE_SOUND[m.s] || 'cast', m.x, m.y, m.el === 'shadow' || m.el === 'poison' ? 0.75 : 1);
+        this.sfxAt(m.s === 'bolt' && m.el === 'fire' ? 'firecast' : m.s === 'vortex' ? 'whirlwind' : m.s === 'nova' && m.el === 'fire' ? 'boom' : EL_SOUND[m.el] || RUNE_SOUND[m.s] || 'cast', m.x, m.y, m.el === 'shadow' || m.el === 'poison' ? 0.75 : 1);
         break;
       }
       case 'pst':
@@ -316,7 +316,7 @@ export class Game {
         this.pstAt = performance.now();
         break;
       case 'inscribed': this.audio.play('levelup'); this.ui.toast(`💠 ${m.name} now carries the power of ${m.el}!`); if (this.ui.modal === 'forge') this.ui.openForge(); break;
-      case 'nodeLearned': this.audio.play('levelup'); this.ui.toast(`Learned ${ALL_NODES[m.id]?.name}${ALL_NODES[m.id]?.max > 1 ? ` (rank ${m.rank})` : ''}!`); break;
+      case 'nodeLearned': this.audio.play('unlock'); this.ui.toast(`Learned ${ALL_NODES[m.id]?.name}${ALL_NODES[m.id]?.max > 1 ? ` (rank ${m.rank})` : ''}!`); break;
       case 'miss': this.fx.floaters.push({ x: m.x, y: m.y, text: 'MISS', color: '#c8c0ff', size: 14, t: 0, max: 0.8, vy: -40 }); break;
       case 'skillCd': this.skillCd[m.k] = performance.now() + m.cd; break;
       case 'fx': {
@@ -327,7 +327,12 @@ export class Game {
         else if (m.k === 'judgement') { v.slashT = 0; v.slashFace = m.f; }
         else if (m.k === 'quake') { v.slashT = 0; v.slashFace = 0; }
         else if (m.k !== 'guard') { v.castT = 0; v.castFace = m.f; }
-        if (m.k !== 'guard') { if (m.id === this.myId) this.audio.play(m.k); else this.sfxAt(m.k, m.x, m.y); }
+        if (m.k === 'fireball') {
+          const mine = m.id === this.myId;
+          if (mine) this.audio.play('firecast'); else this.sfxAt('firecast', m.x, m.y);
+          const fly = Math.hypot((m.ax ?? m.x) - m.x, (m.ay ?? m.y) - m.y) / 520; // the fireball's flight time (skillfx)
+          setTimeout(() => this.sfxAt('fireimpact', m.ax ?? m.x, m.ay ?? m.y), fly * 1000);
+        } else if (m.k !== 'guard') { if (m.id === this.myId) this.audio.play(m.k); else this.sfxAt(m.k, m.x, m.y); }
         if (m.k === 'fireball') this.boomAt = null;
         break;
       }
@@ -340,9 +345,9 @@ export class Game {
       }
       case 'invite':
         this.ui.inviteToast(m.from, m.name);
-        this.audio.play('chat');
+        this.audio.play('question');
         break;
-      case 'tradeAsk': this.ui.tradeToast(m.from, m.name); this.audio.play('chat'); break;
+      case 'tradeAsk': this.ui.tradeToast(m.from, m.name); this.audio.play('question'); break;
       case 'trade': this.ui.openTrade(m); break;
       case 'tradeEnd': this.ui.endTrade(m); this.audio.play(m.done ? 'coin' : 'error'); break;
       case 'upgraded': this.guest = false; this.ui.setGuest(false); break;
@@ -434,6 +439,20 @@ export class Game {
     }
   }
 
+  // footsteps: stone on cobbles, planks and floor tiles, soft on grass and dirt; yours a little louder
+  footsteps(players, dt) {
+    for (const p of players) {
+      if (!p.moving || p.dead) continue;
+      const v = this.visFor(p.isMe ? this.myId : p.id);
+      v.stepT = (v.stepT || 0) + dt;
+      if (v.stepT < 0.34) continue;
+      v.stepT = 0;
+      const t = this.world.tile(Math.floor(p.x / TILE), Math.floor(p.y / TILE));
+      const name = t && TERRAIN[t.g]?.hard ? 'stepstone' : 'stepgrass';
+      if (p.isMe) this.audio.play(name, 1, 0.8); else this.sfxAt(name, p.x, p.y);
+    }
+  }
+
   // a sound that happens somewhere in the world: full volume close by, fading out towards the
   // edge of the screen, silent beyond (other players' fights shouldn't sound like your own)
   sfxAt(name, x, y, pitch = 1) {
@@ -520,6 +539,7 @@ export class Game {
     const mev = this.visFor(this.myId);
     mev.walkT += dt;
     players.push({ ...this.playerInfo(this.myId), x: mx, y: my, ...(() => { const an = this.animOf(mev, dt); return { ...an, face: an.spinFace ?? (mev.slashT != null && mev.slashFace != null ? mev.slashFace : this.me.face) }; })(), moving: this.me.moving && !this.dead && mev.castT == null, bubble: mev.bubble, emote: mev.emote, isMe: true, dashAt: mev.dashAt, blinkAt: mev.blinkAt, blinkFrom: mev.blinkFrom, ...this.myStatus(), hp: this.st ? Math.round((this.st.hp / this.st.maxHp) * 100) : 100, dead: !!this.dead, party: false });
+    this.footsteps(players, dt);
     for (const v of this.vis.values()) {
       if (v.bubble) { v.bubble.age += dt; if (v.bubble.age > 7) v.bubble = null; }
       if (v.emote) { v.emote.age += dt; if (v.emote.age > 2.2) v.emote = null; }
@@ -745,7 +765,7 @@ export class Game {
     if (face == null) face = this.me.face;
     v.slashT = 0;
     v.slashFace = face;
-    this.audio.play('swish');
+    this.audio.play(this.cls === 'knight' ? 'kswing' : 'swish');
     this.net.send({ t: 'act', a: 'slash', f: face });
   }
 

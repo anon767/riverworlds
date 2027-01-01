@@ -1684,7 +1684,14 @@ export class Game {
     this.stepPlayerStatus(now);
     this.skills.step();
     this.folk.step(1 / 30, this.isNight());
-    if (this.tick % 6 === 0) this.broadcastAll({ t: 'folk', l: this.folk.positions() });
+    // townsfolk positions only to players who could see some of them (they live in the towns)
+    if (this.tick % 6 === 0 && this.players.size) {
+      const all = this.folk.positions();
+      for (const p of this.players.values()) {
+        const near = all.filter((f) => Math.abs(f[1] - p.s.x) < 1400 && Math.abs(f[2] - p.s.y) < 1000);
+        if (near.length) this.send(p, { t: 'folk', l: near });
+      }
+    }
     if (this.tick % 30 === 0) { this.bosses.step(); this.trades.step(); for (const q of this.players.values()) if (!q.dead && !q.dreaming) this.attuneWays(q); }
     if (this.tick % (30 * 30) === 0) this.broadcastAll({ t: 'bosses', list: this.bosses.list() });
     if (this.creeps.fx.length) {

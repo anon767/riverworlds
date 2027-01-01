@@ -112,7 +112,10 @@ kbd { display: inline-block; font: 700 11px var(--ui); padding: 1px 6px; border-
 .side-btns button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--outline); }
 /* points to spend: the button glows and wears a count */
 .side-btns button { position: relative; }
-.side-btns button.unspent { background: #fff3c4; animation: unspent 1.4s ease-in-out infinite; }
+.side-btns button.unspent { background: #fff3c4; }
+/* the glow is a separate layer that only fades in and out (cheap for the browser: no repaint) */
+.side-btns button.unspent::before { content: ''; position: absolute; inset: -6px; border-radius: 14px; box-shadow: 0 0 14px 4px rgba(255, 196, 60, 0.85); animation: unspentglow 1.4s ease-in-out infinite; pointer-events: none; will-change: opacity; }
+@keyframes unspentglow { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
 .side-btns button.unspent::after { content: attr(data-n); position: absolute; top: -9px; right: -9px; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 10px; background: #e2483d; color: #fff; border: 2px solid var(--outline); font: 900 11px/16px var(--ui); text-align: center; pointer-events: none; }
 @keyframes unspent { 0%, 100% { box-shadow: 0 4px 0 var(--outline), 0 0 0 0 rgba(255, 196, 60, 0.0); } 50% { box-shadow: 0 4px 0 var(--outline), 0 0 14px 4px rgba(255, 196, 60, 0.85); } }
 body.building #build-btn { background: var(--gold); }
@@ -587,7 +590,7 @@ body.touch #atk-btn { right: max(18px, env(safe-area-inset-right)); bottom: calc
 body.touch #atk-btn.on { transform: translateY(3px) scale(0.96); box-shadow: 0 2px 0 var(--outline); background: radial-gradient(circle at 35% 30%, #ffe1a0, #e8a53a 75%); }
 body.touch #dock-btn { right: max(12px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 128px); width: 40px; height: 40px; border-radius: 10px; font-size: 20px; border: 3px solid var(--outline); background: var(--paper); box-shadow: 0 3px 0 var(--outline); }
 body.touch #dock-btn.unspent::after { content: '!'; position: absolute; top: -8px; right: -8px; width: 18px; height: 18px; border-radius: 9px; background: #e2483d; color: #fff; border: 2px solid var(--outline); font: 900 11px/14px var(--ui); text-align: center; }
-body.touch #dock-btn.unspent { animation: unspent 1.4s ease-in-out infinite; background: #fff3c4; }
+body.touch #dock-btn.unspent { background: #fff3c4; box-shadow: 0 3px 0 var(--outline), 0 0 10px 3px rgba(255, 196, 60, 0.7); }
 /* the dock: folded away; ☰ opens it as a column down the right edge */
 body.touch .side-btns { display: none; }
 body.touch.dock-open .side-btns { display: flex; flex-direction: column; gap: 6px; right: max(12px, env(safe-area-inset-right)); top: calc(max(12px, env(safe-area-inset-top)) + 176px); bottom: auto; z-index: 7; max-height: calc(100% - 290px); flex-wrap: wrap-reverse; align-content: flex-end; }

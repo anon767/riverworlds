@@ -106,6 +106,9 @@ Layers from the [Universal LPC Spritesheet Character Generator](https://github.c
 
 - **80 CC0 RPG SFX** by rubberduck: https://opengameart.org/content/80-cc0-rpg-sfx
 - **80 CC0 creature SFX** and **80 CC0 creature SFX #2** by rubberduck (monster voices): https://opengameart.org/content/80-cc0-creature-sfx · https://opengameart.org/content/80-cc0-creture-sfx-2
+- **Interface Sounds** by Kenney (kenney.nl), CC0: menu clicks, windows, errors: https://opengameart.org/content/interface-sounds
+- **Footsteps (Grass/Sand & Stone)** by Fantozzi, CC0: https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
+- **Fantasy SFX Pack Vol 1** by JC Sounds, **CC-BY 4.0**: Knight sword swings and hits, fireball cast and impact: https://opengameart.org/content/jc-sounds-fantasy-sfx-pack-vol-1
 - **RPG Sound Pack** by artisticdude: https://opengameart.org/content/rpg-sound-pack
 - **Impact Sounds** and **RPG Audio** by Kenney (kenney.nl): https://kenney.nl/assets/impact-sounds · https://kenney.nl/assets/rpg-audio
 
