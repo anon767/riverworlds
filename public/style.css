@@ -690,3 +690,8 @@ body:not(.touch) #skillbar { bottom: calc(max(12px, env(safe-area-inset-bottom))
 .card.riftcard button.primary, .card.riftcard .rift-go { background: linear-gradient(180deg, #8a5af0, #5a2ab0); color: #fff; border-color: #2a1050; }
 .rift-score { font: 700 15px var(--ui); color: #fff; }
 @media (max-width: 560px) { #rifthud { font-size: 11px; top: calc(max(8px, env(safe-area-inset-top)) + 96px); } #riftbanner .rb-l { font-size: 22px; } }
+.card.riftcard .row { display: flex; gap: 10px; justify-content: center; margin-top: 4px; }
+.card.riftcard button { font: 800 14px var(--ui); padding: 9px 18px; border-radius: 10px; border: 2px solid #5a3a90; background: rgba(255,255,255,0.06); color: #dcc8ff; cursor: pointer; box-shadow: 0 3px 0 #12061f; }
+.card.riftcard button:hover { background: rgba(160,110,255,0.18); color: #fff; }
+.card.riftcard button:active { transform: translateY(2px); box-shadow: 0 1px 0 #12061f; }
+.card.riftcard button.primary, .card.riftcard .rift-go { border-color: #2a1050; box-shadow: 0 3px 0 #12061f, 0 0 14px rgba(140,80,240,0.5); }
