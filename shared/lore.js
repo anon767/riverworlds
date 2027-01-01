@@ -148,6 +148,14 @@ export const TAGLINES = [
 // ---- Moth's lessons: short dreams at turning points, where Moth explains why you do what you do.
 // Each plays once per dreamer (server/game.js mothDream), when no creature is hunting you.
 export const MOTH_DREAMS = {
+  // level 5: the dash
+  dash: [
+    { mood: 'wake', say: 'Back again, {name}? Sit. I want to show you something.' },
+    { mood: 'lean', say: 'Some things you can block. Some things you can outrun. And some things, you simply have to not be there when they land.' },
+    { mood: 'smug', say: 'Watch the ground. Before the big ones strike, it tells you: a ring, a shadow, a line of light.' },
+    { mood: 'tilt', say: 'Then dash. Space, or the wind button. For a heartbeat you’re quicker than anything in this valley, and nothing can touch you.' },
+    { mood: 'smug', say: 'Don’t waste it running to the shops. It needs a breath to come back. Go on. Be elsewhere.' },
+  ],
   // your first skill point (level 2)
   skills: [
     { mood: 'wake', say: 'You’re dreaming again, {name}. Don’t worry. It’s only me.' },

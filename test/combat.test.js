@@ -1494,7 +1494,7 @@ test("Moth's lessons: each turning point sends its dream once", () => {
   p.dead = false;
   for (const L of [3, 4, 5, 6, 7, 8, 9, 10, 11]) g.giveXp(p, xpForLevel(L - 1) + 5, 'test');
   assert.equal(p.prog.level >= 11, true);
-  assert.deepEqual(lessons(), ['skills', 'items', 'health', 'bosses', 'class', 'home']);
+  assert.deepEqual(lessons(), ['skills', 'items', 'health', 'dash', 'bosses', 'class', 'home']);
   app.stop();
 });
 
@@ -1552,5 +1552,30 @@ test('home travel: your claimed plots show up at waystones and take you home', (
   guest.s = makeState(2 * TILE + 16, -1 * TILE + 8); guest.travelAt = 0;
   g.onMessage(gconn, { t: 'travel', x: home.x, y: home.y, home: true });
   assert.ok(Math.hypot(guest.s.x / TILE - 2, guest.s.y / TILE + 1) < 3, 'guest stays put');
+  app.stop();
+});
+
+test('dash: a quick burst from level 5, untouchable while it lasts, then a cooldown', async () => {
+  const { BTN, DASH } = await import('../shared/sim.js');
+  const { app, g, join, wild } = harness();
+  const p = join('Dasher'); wild(p);
+  const go = (b, n = 1) => { for (let i = 0; i < n; i++) { p.inputs.push({ seq: ++p.seqT || (p.seqT = 1), b }); g.step(); } };
+  // too low: the dash bit does nothing beyond walking
+  let x0 = p.s.x; go(BTN.RIGHT | BTN.DASH, DASH.ticks);
+  const walked = p.s.x - x0;
+  p.prog.level = 5; g.recompute(p);
+  x0 = p.s.x; go(BTN.RIGHT | BTN.DASH, DASH.ticks);
+  const dashed = p.s.x - x0;
+  assert.ok(dashed > walked * 3, `dashed ${dashed} vs walked ${walked}`);
+  // invulnerable during the dash
+  const hp = p.hp; p.iframeUntil = Date.now() + 200;
+  g.hurt(p, 50, { name: 'a goblin' });
+  assert.equal(p.hp, hp, 'dodged');
+  assert.ok(p.msgs.some((m) => m.t === 'dodged'));
+  p.iframeUntil = 0; g.hurt(p, 50, { name: 'a goblin' });
+  assert.ok(p.hp < hp, 'hit once the dash is over');
+  // on cooldown: another dash right away is just a walk
+  x0 = p.s.x; go(BTN.RIGHT | BTN.DASH, DASH.ticks);
+  assert.ok(p.s.x - x0 < walked * 1.5, 'cooldown');
   app.stop();
 });

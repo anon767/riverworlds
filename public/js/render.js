@@ -319,6 +319,25 @@ export class Renderer {
     else if (p.silence) filter = 'grayscale(0.7) brightness(0.95)';
     const still = p.frozenSt; // frozen solid: no animation
     const jit = p.shock && Math.random() < 0.3 ? (Math.random() - 0.5) * 2 : 0;
+    // dashing: a trail of fading afterimages and a puff of dust where it started
+    const trails = (this.dashTrails ||= new Map()), key = p.id ?? (p.isMe ? 'me' : p.name);
+    const since = p.dashAt ? performance.now() - p.dashAt : 1e9;
+    let tr = trails.get(key);
+    if (since < 240) {
+      if (!tr || tr.at !== p.dashAt) { tr = { at: p.dashAt, pts: [] }; trails.set(key, tr); for (let k = 0; k < 7; k++) this.particles.push({ kind: 'dust', x: p.x + rand(-9, 9), y: p.y + rand(-2, 2), life: 0.5, max: 0.5 }); }
+      tr.pts.push({ x: p.x, y: p.y, face: p.face, t: performance.now() });
+    }
+    if (tr) {
+      const nowT = performance.now();
+      tr.pts = tr.pts.filter((q) => nowT - q.t < 260);
+      if (!tr.pts.length && since > 300) trails.delete(key);
+      for (const q of tr.pts) {
+        if (Math.hypot(q.x - p.x, q.y - p.y) < 6) continue;
+        ctx.globalAlpha = 0.45 * (1 - (nowT - q.t) / 260);
+        drawCharacter(ctx, p.look, q.x, q.y, { t: 0, face: q.face, moving: true, filter: 'brightness(1.7) saturate(0.2) sepia(0.3) hue-rotate(170deg)' });
+      }
+      ctx.globalAlpha = 1;
+    }
     drawCharacter(ctx, p.look, p.x + jit, p.y, { anim: still ? null : p.anim, t: still ? 0 : p.animT, face: p.face, moving: still ? false : p.moving, filter });
     if (p.look?.weaponGlow) this.drawWeaponGlow(ctx, p);
     if (p.moving && Math.random() < 0.15) this.particles.push({ kind: 'dust', x: p.x + rand(-5, 5), y: p.y, life: 0.4, max: 0.4 });

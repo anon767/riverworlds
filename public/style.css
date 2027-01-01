@@ -645,3 +645,11 @@ body.touch #bossbar { top: calc(max(8px, env(safe-area-inset-top)) + 100px); wid
   body.touch #status { top: calc(max(8px, env(safe-area-inset-top)) + 96px) !important; }
   body:has(#guest-cta:not([hidden])).touch #status { top: calc(max(8px, env(safe-area-inset-top)) + 126px) !important; }
 }
+
+/* 💨 dash (phones): above ⚔️; the dark fill drains as it recharges */
+#dash-btn { position: fixed; z-index: 6; }
+body.touch #dash-btn { right: calc(max(18px, env(safe-area-inset-right)) + 10px); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 92px); width: 56px; height: 56px; border-radius: 50%; border: 3px solid var(--outline); background: radial-gradient(circle at 35% 30%, #f2fbff, #9fd6f0 75%); box-shadow: 0 4px 0 var(--outline); overflow: hidden; touch-action: none; -webkit-user-select: none; user-select: none; padding: 0; }
+body.touch #dash-btn span { position: relative; z-index: 1; font-size: 26px; line-height: 50px; }
+body.touch #dash-btn i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(30, 40, 60, 0.55); }
+body.touch #dash-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--outline); }
+body.touch #act-btn { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 160px); }

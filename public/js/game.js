@@ -1,4 +1,4 @@
-import { DT, TICK_RATE, stepPlayer, makeState, copyState } from '/shared/sim.js';
+import { DT, TICK_RATE, BTN, DASH, dashCooldown, stepPlayer, makeState, copyState } from '/shared/sim.js';
 import { TILE, CHUNK, OBJ_BY_ID, TERRAIN, DEFAULT_LOOK, CREEPS, occupiedOffsets, isWaterTerrain, terrainWalkable, T, CHEST_SLOTS } from '/shared/catalog.js';
 import { CREEP_KIND_LIST } from './creepkinds.js';
 import { RPG } from './rpg.js';
@@ -147,9 +147,14 @@ export class Game {
       case 'arenaBoard': this.ui.openArenaBoard(m); break;
       case 'waystones': this.ui.openWaystones(m.list, (w) => this.net.send({ t: 'travel', x: w.x, y: w.y, home: !!w.home })); break;
       case 'act': {
-        if (m.id !== this.myId) { const v = this.visFor(m.id); v.slashT = 0; v.slashFace = m.f; this.sfxFrom('swish', m.id); }
+        if (m.id === this.myId) break;
+        if (m.a === 'dash') { this.visFor(m.id).dashAt = performance.now(); this.sfxFrom('dash', m.id); break; }
+        { const v = this.visFor(m.id); v.slashT = 0; v.slashFace = m.f; this.sfxFrom('swish', m.id); }
         break;
       }
+      case 'dodged':
+        this.fx.floaters.push({ x: this.me.x, y: this.me.y - 56, text: 'Dodged!', color: '#bfe8ff', size: 15, t: 0, max: 0.8, vy: -50 });
+        break;
       case 'stats':
         this.st = m;
         this.dead = m.dead;
@@ -450,6 +455,15 @@ export class Game {
     if (this.input.touch) {
       if (this.holdAttack && this.input.mouse.left && !this.build.on) this.attackAtCursor();
       if (this.atkHeld && !this.build.on) this.touchAttack(false);
+      const db = document.getElementById('dash-btn');
+      if (db) {
+        const ok = (this.st?.level || 1) >= DASH.level;
+        if (db.hidden === ok) db.hidden = !ok;
+        const left = Math.max(0, (this.dashReady || 0) - performance.now());
+        const f = this.dashCd ? left / this.dashCd : 0;
+        db.firstElementChild.nextElementSibling.style.height = `${Math.round(f * 100)}%`;
+        db.classList.toggle('cool', left > 0);
+      }
       if (!this.input.mouse.left) this.holdAttack = false;
       const it = this.interact, btn = document.getElementById('act-btn');
       const label = it && !this.build.on && !this.ui.blocking() ? (it.kind === 'npc' ? (it.npc.kind === 'runes' ? '💠 Forge' : it.npc.kind === 'quest' || it.npc.kind === 'moth' || it.npc.kind === 'folk' ? '💬 Talk' : it.npc.kind === 'stylist' ? '✂️ Restyle' : '🪙 Trade') : it.kind === 'way' ? '🧭 Travel' : it.kind === 'statue' ? '🗿 Look' : it.kind === 'shrine' ? '🕯️ Pray' : it.kind === 'well' ? '💧 Drink' : it.kind === 'chest' ? '📦 Open' : it.kind === 'arenaboard' ? '🏆 Read' : it.kind === 'newsboard' ? '📜 News' : '📜 Read') : '';
@@ -496,7 +510,7 @@ export class Game {
     this.lastCreeps = creeps;
     const mev = this.visFor(this.myId);
     mev.walkT += dt;
-    players.push({ ...this.playerInfo(this.myId), x: mx, y: my, ...(() => { const an = this.animOf(mev, dt); return { ...an, face: an.spinFace ?? (mev.slashT != null && mev.slashFace != null ? mev.slashFace : this.me.face) }; })(), moving: this.me.moving && !this.dead && mev.castT == null, bubble: mev.bubble, emote: mev.emote, isMe: true, ...this.myStatus(), hp: this.st ? Math.round((this.st.hp / this.st.maxHp) * 100) : 100, dead: !!this.dead, party: false });
+    players.push({ ...this.playerInfo(this.myId), x: mx, y: my, ...(() => { const an = this.animOf(mev, dt); return { ...an, face: an.spinFace ?? (mev.slashT != null && mev.slashFace != null ? mev.slashFace : this.me.face) }; })(), moving: this.me.moving && !this.dead && mev.castT == null, bubble: mev.bubble, emote: mev.emote, isMe: true, dashAt: mev.dashAt, ...this.myStatus(), hp: this.st ? Math.round((this.st.hp / this.st.maxHp) * 100) : 100, dead: !!this.dead, party: false });
     for (const v of this.vis.values()) {
       if (v.bubble) { v.bubble.age += dt; if (v.bubble.age > 7) v.bubble = null; }
       if (v.emote) { v.emote.age += dt; if (v.emote.age > 2.2) v.emote = null; }
@@ -601,6 +615,25 @@ export class Game {
     for (const c of this.lastCreeps || []) { const d = Math.hypot(c.x - w.x, c.y - 16 - w.y); if (d < bd) { bd = d; tgt = c; } }
     if (tgt) { this.autoTarget = tgt.id; this.autoMove = null; this.holdAttack = true; }
     else { this.autoTarget = null; this.autoMove = { x: w.x, y: w.y + 12 }; }
+  }
+
+  // dash (Space / 💨): a burst in the direction you're moving (or facing), untouchable while it lasts
+  dash() {
+    if (this.ui.blocking() || this.dead || this.build.on || this.dashTicks > 0) return;
+    const lvl = this.st?.level || 1;
+    if (lvl < DASH.level) { if (performance.now() - (this.dashNagAt || 0) > 4000) { this.dashNagAt = performance.now(); this.ui.toast(`You learn to dash at level ${DASH.level}.`, true); } return; }
+    if (this.ui.pst && (this.ui.pst.root > 0 || this.ui.pst.freeze > 0)) return this.ui.toast('You can’t move!', true);
+    const now = performance.now();
+    if (now < (this.dashReady || 0)) return;
+    let dir = this.input.buttons() & 15;
+    if (!dir) dir = [BTN.DOWN, BTN.LEFT, BTN.RIGHT, BTN.UP][this.me.face];
+    this.dashDir = dir; this.dashTicks = DASH.ticks;
+    this.dashCd = dashCooldown(this.cls) * 1000;
+    this.dashReady = now + this.dashCd;
+    this.autoTarget = null; this.autoMove = null;
+    this.visFor(this.myId).dashAt = now;
+    this.audio.play('dash');
+    this.r.shake(1.5);
   }
 
   // the ⚔️ button: fight the nearest enemy. Skills aim at it; with the stick idle you step in to
@@ -741,7 +774,7 @@ export class Game {
       v.walkT += dt;
       if (src[4] && Math.random() < dt * 3) this.rustleAt(x, y);
       if (v.flash) v.flash = Math.max(0, v.flash - dt);
-      players.push({ ...this.playerInfo(id), x, y, ...(() => { const an = this.animOf(v, dt); return { ...an, face: an.spinFace ?? (v.slashT != null && v.slashFace != null ? v.slashFace : src[3]) }; })(), moving: !!src[4], bubble: v.bubble, emote: v.emote, isMe: false, hp: src[5], dead: !!src[6], flash: v.flash, party: this.party.includes(id), ...stFlags(src[7] || 0) });
+      players.push({ ...this.playerInfo(id), x, y, ...(() => { const an = this.animOf(v, dt); return { ...an, face: an.spinFace ?? (v.slashT != null && v.slashFace != null ? v.slashFace : src[3]) }; })(), moving: !!src[4], bubble: v.bubble, emote: v.emote, isMe: false, hp: src[5], dead: !!src[6], flash: v.flash, dashAt: v.dashAt, party: this.party.includes(id), ...stFlags(src[7] || 0) });
     }
     for (const [id, ca] of a.creeps || []) {
       const cb = b && b.creeps ? b.creeps.get(id) : null;
@@ -765,6 +798,8 @@ export class Game {
     let b = this.ui.blocking() || this.dead || held ? 0 : this.input.buttons();
     if (b) { this.autoTarget = null; this.autoMove = null; } else if (this.input.touch && !this.ui.blocking() && !this.dead && !held && !this.build.on) b = this.autoButtons();
     if (b && this.ui.pst?.chill > 0) b |= 32; // chilled: half speed (the server enforces this too)
+    // dashing: a few steps of the dash bit in the chosen direction (the server replays the same)
+    if (this.dashTicks > 0) { if (held || this.dead) this.dashTicks = 0; else { b = (b & 32) | this.dashDir | BTN.DASH; this.dashTicks--; } }
     this.net.input(this.seq, b);
     this.prev = copyState(this.me, this.prev);
     const wasMoving = this.me.moving;

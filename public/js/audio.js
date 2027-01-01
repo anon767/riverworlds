@@ -245,6 +245,7 @@ export class Audio {
       case 'coin': this.tone('square', 1318, 1318, 0.05, 0.05); this.tone('square', 1760, 1760, 0.09, 0.05, 0.05); break;
       case 'orb': this.tone('sine', 1400 + Math.random() * 600, 2200, 0.05, 0.035); break;
       case 'swish': this.hiss(0.16, 2600, 0.16, 'bandpass', 0.8); this.tone('sine', 520, 220, 0.12, 0.05); break;
+      case 'dash': this.hiss(0.22, 1500, 0.24, 'bandpass', 0.7); this.tone('sine', 300, 900, 0.14, 0.06); this.hiss(0.12, 4200, 0.08, 'highpass', 1, 0.05); break;
       case 'error': this.tone('square', 220, 180, 0.12, 0.06); break;
       case 'join': [392, 523, 659].forEach((f, i) => this.tone('triangle', f, f, 0.2, 0.12, i * 0.09)); break;
       default:

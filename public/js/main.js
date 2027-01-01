@@ -211,6 +211,7 @@ async function boot() {
     if (code === 'Enter') { e.preventDefault(); ui.openChat(); input.keys.clear(); return; }
     if (code === 'Slash') { e.preventDefault(); ui.openChat('/'); input.keys.clear(); return; }
     if (code === 'Escape') { if (game.build.on) game.toggleBuild(false); else ui.openMenu(); return; }
+    if (code === 'Space' && !game.build.on) { game.dash(); return; }
     if (code === 'KeyB') game.toggleBuild();
     else if (code === 'KeyE') game.interactKey();
     else if (code === 'KeyF') game.primaryAttack();
@@ -279,6 +280,9 @@ async function boot() {
   if (input.touch) {
     const atk = $('atk-btn'), dock = $('dock-btn');
     atk.hidden = false; dock.hidden = false;
+    const dsh = $('dash-btn');
+    dsh.addEventListener('pointerdown', (e) => { e.preventDefault(); if (game) game.dash(); });
+    dsh.addEventListener('contextmenu', (e) => e.preventDefault());
     const up = () => { if (game) { game.atkHeld = false; game.autoTarget = null; } atk.classList.remove('on'); };
     atk.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!game) return; game.atkHeld = true; atk.classList.add('on'); game.touchAttack(true); });
     for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) atk.addEventListener(ev, up);

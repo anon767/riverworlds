@@ -1,7 +1,7 @@
 import { Townsfolk } from './townsfolk.js';
 import { track } from './metrics.js';
 import crypto from 'node:crypto';
-import { TICK_RATE, BTN_MASK, makeState, stepPlayer } from '../shared/sim.js';
+import { TICK_RATE, BTN_MASK, BTN, DASH, dashCooldown, makeState, stepPlayer } from '../shared/sim.js';
 import { MAX_LEVEL, CREEPS, CHUNK, TILE, OBJ_BY_ID, sanitizeLook, maxHpFor, swordDamage, xpForLevel, xpGapMult, unlockLevel, claimsFor, CLAIM_LEVEL, UNLOCKS, OBJ } from '../shared/catalog.js';
 import { Progress } from './progress.js';
 import { derive, originResult, ATTR_KEYS, BASES, makeItem, randomBase, WEAPON_EL } from '../shared/items.js';
@@ -302,7 +302,7 @@ export class Game {
       this.rosterDirty = true;
       if (L === REF_LEVEL) this.payReferral(p);
       if ([3, 5, 10, 15, 20, 25, 30, 35, 40].includes(L)) this.addNews(`${p.name} reached level ${L}`, p);
-      const lesson = { 2: 'skills', 6: 'bosses', 10: 'class', [CLAIM_LEVEL]: 'home' }[L];
+      const lesson = { 2: 'skills', [DASH.level]: 'dash', 6: 'bosses', 10: 'class', [CLAIM_LEVEL]: 'home' }[L];
       if (lesson) this.mothDream(p, lesson);
     }
     if (r.levels.length) { this.recompute(p); p.hp = p.maxHp; this.sendInv(p); this.quests.evaluate(p, this); }
@@ -437,10 +437,23 @@ export class Game {
   }
 
   // ---- combat ---------------------------------------------------------------
+  // the dash: level and cooldown are checked when it starts; its steps then pass through
+  dashInput(p, b, now) {
+    if (p.dashLeft > 0) { p.dashLeft--; return b; }
+    if ((p.prog?.level || 1) < DASH.level || now < (p.dashReady || 0) || p.dead) return b & ~BTN.DASH;
+    p.dashLeft = DASH.ticks - 1;
+    p.dashReady = now + dashCooldown(p.prog.cls) * 1000 - 120; // a little slack for network jitter
+    p.iframeUntil = now + DASH.iframes;
+    this.broadcastNear(p, { t: 'act', id: p.id, a: 'dash', f: p.s.face });
+    return b;
+  }
+
   hurt(p, dmg, source) {
     if (p.dead || this.playerSafe(p)) return;
     if (p.god || p.dreaming) return;
     const now = Date.now();
+    // mid-dash: untouchable (damage over time still ticks)
+    if (!source.dot && p.iframeUntil > now) { if (now - (p.dodgedAt || 0) > 200) { p.dodgedAt = now; this.send(p, { t: 'dodged' }); } return; }
     const el = source.el;
     p.st ||= {};
     if (el && p.der?.res?.[el]) dmg *= 1 - p.der.res[el];
@@ -682,6 +695,7 @@ export class Game {
   // opts: { el, crit (chance), burn/chill/shock/poison/curse, root/freeze/stun/silence/fear/blind }
   pvpHit(p, q, dmg, opts = {}) {
     if (!this.hostile(p, q)) return null;
+    if (q.iframeUntil > Date.now()) { this.send(q, { t: 'dodged' }); return 0; } // dashed out of the way
     const crit = Math.random() < Math.min(0.5, opts.crit ?? 0.1);
     const amount = Math.max(1, Math.round(dmg * PVP_MULT * (crit ? 1.8 : 1)));
     // crowd control is shorter against players (and capped) so fights stay fun
@@ -1604,7 +1618,8 @@ export class Game {
           if (!p.dead && !p.dreaming) {
             const tnow = Date.now();
             const held = p.st?.root > tnow || p.st?.freeze > tnow;
-            const b = held ? 0 : (p.st?.chill > tnow ? inp.b | 32 : inp.b); // chilled: half speed
+            let b = held ? 0 : (p.st?.chill > tnow ? inp.b | 32 : inp.b); // chilled: half speed
+            if (b & BTN.DASH) b = this.dashInput(p, b, tnow);
             stepPlayer(p.s, b, this.world.solid);
           }
         } else {
