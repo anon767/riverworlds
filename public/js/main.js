@@ -126,6 +126,10 @@ async function boot() {
     const name = $('name').value.trim();
     const pass = $('pass').value;
     $('auth-error').textContent = '';
+    // a returning guest pressing Start with their own name carries on with their character (this
+    // used to make a brand-new "name2" at level 1 and lose everything)
+    const mine = store.get('rw.token');
+    if (mode === 'guest' && mine && name.toLowerCase() === (store.get('rw.name') || '').toLowerCase()) { connect(mine); return; }
     $('auth-go').disabled = true;
     try {
       const res = await fetch(`/api/${mode}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, pass, ref: store.get('rw.ref') || undefined }) });
