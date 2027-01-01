@@ -29,8 +29,9 @@ const SFX = {
   unlock: { layers: [['uiunlock', 0.45]] },
   question: { layers: [['uiquestion', 0.45]] },
   // footsteps (Fantozzi, CC0)
-  stepgrass: { layers: [['stepgrass', 0.22]] },
-  stepstone: { layers: [['stepstone', 0.2]] },
+  // (the pack's "stone" steps sound softer than its "sand" ones, so they're used the other way round)
+  stepgrass: { layers: [['stepstone', 0.22]] },
+  stepstone: { layers: [['stepgrass', 0.2]] },
   hit: { layers: [['hit', 0.55], ['blade', 0.22]] },
   crit: { layers: [['crit', 0.8], ['blade', 0.35]] },
   hurt: { layers: [['hurt', 0.6]] },
