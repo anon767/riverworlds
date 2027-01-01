@@ -615,6 +615,8 @@ export class Game {
     else if (q.next?.marker) out.push({ ...q.next.marker, main: true });
     const tb = this.trackBoss && this.bossList.find((b) => b.key === this.trackBoss);
     if (tb) out.push({ x: tb.x, y: tb.y, label: `☠ ${tb.short}` });
+    const ta = this.trackArena && (this.arenas || []).find((a) => a.key === this.trackArena);
+    if (ta) out.push({ x: ta.x, y: ta.y, label: `⚔ ${ta.name}` });
     for (const s of q.side) if (s.marker) out.push(s.marker);
     return out;
   }

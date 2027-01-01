@@ -941,7 +941,7 @@ export class UI {
       rows.append(r);
     }
     // the arenas, nearest first
-    const arenas = el('div', 'bosslist');
+    const arenas = el('div', 'bosslist arenalist');
     const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
     for (const a of [...(g.arenas || [])].sort((p, q) => Math.hypot(p.x * TILE - me.x, p.y * TILE - me.y) - Math.hypot(q.x * TILE - me.x, q.y * TILE - me.y))) {
       const r = el('div', 'brow arena');
@@ -949,12 +949,14 @@ export class UI {
       const dir = dirs[Math.round(((Math.atan2(a.x * TILE - me.x, -(a.y * TILE - me.y)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
       const ico = el('span', 'bico', '⚔️'); ico.style.background = a.color;
       const info = el('div', 'bi'); info.append(el('b', '', a.name), el('small', '', `${dist} tiles ${dir} · creatures around level ${creepLevelAt(a.x, a.y)}`));
-      r.append(ico, info);
+      const tr = el('button', g.trackArena === a.key ? 'primary' : '', g.trackArena === a.key ? 'Tracking' : 'Track');
+      tr.onclick = () => { g.trackArena = g.trackArena === a.key ? null : a.key; this.openBosses(); };
+      r.append(ico, info, tr);
       arenas.append(r);
     }
     this.openModal('bosses', [el('h2', '', 'World bosses'), el('p', 'tip', 'Bosses wake when someone comes near their lair. Everyone who fights shares the loot, and the first victory gives a unique legendary and a title.'), rows,
       el('h2', '', 'Arenas'), el('p', 'tip', 'The only places where dreamers fight each other (level 5+, never your own party). Everywhere else is player-safe.'), arenas,
-      el('h2', '', '🏆 Arena champions (all arenas)'), el('p', 'tip', 'Each arena also has its own board by its south gate.'), this.arenaBoard = el('div', 'arenaboard', 'Loading…')]);
+      el('h2', '', '🏆 Arena champions'), el('p', 'tip', 'Each arena also has its own board by its south gate.'), this.arenaBoard = el('div', 'arenaboard', 'Loading…')]);
     this.game.net.send({ t: 'arenaTop' });
   }
 

@@ -466,7 +466,7 @@ test('ranged and charging monsters use dodgeable projectiles and telegraphs', ()
   assert.ok(proj > 0, 'shaman fired');
   g.creeps.list.delete(sh.id);
   const mino = g.creeps.spawn('minotaur', 0, 0, false);
-  mino.x = p.s.x + 150; mino.y = p.s.y; mino.hx = mino.x; mino.hy = mino.y; mino.cd = 0;
+  mino.x = p.s.x + 130; mino.y = p.s.y; mino.hx = mino.x; mino.hy = mino.y; mino.cd = 0;
   let line = 0;
   for (let i = 0; i < 30; i++) { g.creeps.step(1 / 30, [p], false); for (const f of g.creeps.fx.splice(0)) if (f.t === 'tele' && f.shape === 'line') line++; }
   assert.ok(line > 0, 'minotaur telegraphed a charge');
@@ -1440,7 +1440,7 @@ test('monster hits leave their mark: centipede poisons, the Drowned chill, a gru
     wild(p);
     p.prog.level = 30; g.recompute(p); p.hp = p.maxHp = 99999;
     const c = g.creeps.spawn(kind, Math.floor(p.s.x / TILE), Math.floor(p.s.y / TILE), true);
-    c.x = p.s.x + 20; c.y = p.s.y; c.spells = []; c.ranged = null;
+    c.x = p.s.x + 20; c.y = p.s.y; c.spells = []; c.ranged = null; c.level = p.prog.level; // (creatures far below you would ignore you)
     let hit = false;
     for (let i = 0; i < 30 * 20 && !hit; i++) {
       for (const ev of g.creeps.step(1 / 30, [p], true)) if (ev.type === 'strike' && ev.pid === p.id && !ev.dot) { g.hurt(p, 1, { name: kind, el: ev.el, status: ev.status, cid: ev.cid }); hit = true; }

@@ -9,6 +9,9 @@ import { cast, pickSpell } from './abilities.js';
 import { elementVs, WHEEL } from '../shared/elements.js';
 
 export const CREEP_KINDS = Object.keys(CREEPS);
+// animals mind their own business until you hit them; everything else notices you a little later than it used to
+const PASSIVE = new Set(['rat', 'snake', 'boar', 'bear', 'polarbear', 'lion', 'beetle_fire', 'beetle_poison', 'beetle_ice', 'beetle_black', 'shroom', 'sandworm', 'bee', 'worm']);
+const AGGRO_RANGE = 0.65;
 const SPAWN_MIN = 6, SPAWN_MAX = 15; // tiles from a player
 const DESPAWN = 40; // tiles
 const PER_PLAYER = 16;
@@ -276,10 +279,11 @@ export class Creeps {
     let target = c.target ? byId.get(c.target) : null;
     if (target && (target.dead || this.playerSafe(target) || home > LEASH)) { c.target = 0; target = null; c.state = 'return'; c.angry = false; }
     // aggressive creeps notice nearby players
-    if (!target && c.state !== 'return' && def.aggro > 0) {
-      let best = null, bd = def.aggro * TILE;
+    if (!target && c.state !== 'return' && def.aggro > 0 && !PASSIVE.has(c.kind)) {
+      let best = null, bd = def.aggro * TILE * AGGRO_RANGE;
       for (const p of players) {
         if (p.dead || this.playerSafe(p)) continue;
+        if (this.levelOf && c.level + 7 <= (this.levelOf(p.id) || 0)) continue; // far below you: not worth their while
         const d = Math.hypot(p.s.x - c.x, p.s.y - c.y);
         if (d < bd) { bd = d; best = p; }
       }
