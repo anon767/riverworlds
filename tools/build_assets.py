@@ -183,6 +183,27 @@ for key, name, cat, im, foot, opts in list(stamps):
         for part, (sheet, x, y) in opts['fence'].items():
             fence_pieces[f'{key}:{part}'] = tiles(sheet, x, y)
 
+# Some trees are assembled from a separate crown and trunk that don't quite meet (the LPC pine's
+# crown ends 4 px above its trunk), leaving a see-through band. Slide the crown down to close it.
+def close_trunk_gap(im):
+    w, h = im.size
+    px = im.load()
+    col = [px[w // 2, y][3] for y in range(h)]
+    first = next((y for y, a in enumerate(col) if a), None)
+    if first is None: return im
+    y = first
+    while y < h and col[y]: y += 1
+    gap0 = y
+    while y < h and not col[y]: y += 1
+    if y >= h or y - gap0 > 8: return im  # no gap (or a real opening)
+    gap = y - gap0
+    crown = im.crop((0, 0, w, gap0))
+    out = Image.new('RGBA', (w, h))
+    out.alpha_composite(im.crop((0, gap0, w, h)), (0, gap0))  # the trunk (and everything below the gap) stays
+    out.alpha_composite(crown, (0, gap))  # the crown slides down over the trunk's top
+    return out
+stamps = [(k, a, b, close_trunk_gap(im) if c.get('sway') else im, d, c) if isinstance(c, dict) else (k, a, b, im, d, c) for k, a, b, im, d, c in stamps]
+
 # simple shelf packing into objects.png
 items = [(k, im) for k, _, _, im, _, _ in stamps] + list(fence_pieces.items())
 items.sort(key=lambda kv: -kv[1].height)
