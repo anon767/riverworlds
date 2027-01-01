@@ -1695,3 +1695,15 @@ test('chest armour is a whole outfit: a tabard brings chainmail, shoulders, arms
   assert.equal(L.back, 'quiver', 'a bow comes with a quiver');
   app.stop();
 });
+
+test('at dawn, night creatures only fade away out of sight, never in the middle of a fight', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Dawnwatch'); wild(p);
+  const near = g.creeps.spawn('skeleton', Math.floor(p.s.x / TILE) + 2, Math.floor(p.s.y / TILE), true);
+  near.target = p.id;
+  const far = g.creeps.spawn('skeleton', Math.floor(p.s.x / TILE) + 30, Math.floor(p.s.y / TILE), true);
+  for (let i = 0; i < 30 * 30; i++) g.creeps.step(1 / 30, [p], false); // 30 s of daylight
+  assert.ok(g.creeps.list.has(near.id), 'the one fighting you stays');
+  assert.ok(!g.creeps.list.has(far.id), 'the one far away went home for the day');
+  app.stop();
+});

@@ -16,7 +16,7 @@ const SPAWN_MIN = 6, SPAWN_MAX = 15; // tiles from a player
 const DESPAWN = 40; // tiles
 const PER_PLAYER = 16;
 const GLOBAL_CAP = 450;
-const LEASH = 14; // tiles from home before giving up a chase
+const LEASH = 18; // tiles from home before giving up a chase
 const WINDUP = 0.45; // seconds of telegraph before a strike
 const RECOVER = 0.9;
 
@@ -248,7 +248,9 @@ export class Creeps {
       if (def.regen && Date.now() - c.hit > 3000) c.hp = Math.min(c.maxHp, c.hp + c.maxHp * def.regen * dt);
       c.cd -= dt;
       c.scd -= dt;
-      if (nearest > DESPAWN * TILE || (def.night && !night && Math.random() < dt * 0.15) || (def.day && night && Math.random() < dt * 0.15)) {
+      // night creatures leave at dawn (and day creatures at dusk), but only out of sight and never mid-fight
+      const offstage = !c.target && nearest > 20 * TILE;
+      if (nearest > DESPAWN * TILE || (offstage && def.night && !night && Math.random() < dt * 0.15) || (offstage && def.day && night && Math.random() < dt * 0.15)) {
         this.list.delete(c.id);
         continue;
       }
