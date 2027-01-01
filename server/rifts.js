@@ -156,11 +156,18 @@ export class Rifts {
         const La = Math.hypot(ax, ay) || 1; ax /= La; ay /= La;
         const rx = th.x - cx, ry = th.y - cy, fromC = Math.hypot(rx, ry) || 1;
         th.spin ||= Math.random() < 0.5 ? 1 : -1;
-        const edge = Math.max(0, (fromC - (RIFT_R - 5) * TILE) / (2 * TILE)); // 0 inside, 1+ near the stones
+        const edge = Math.max(0, (fromC - (RIFT_R - 5) * TILE) / (2 * TILE)) * (nd < 2.5 * TILE ? 0.5 : 1); // 0 inside, 1+ near the stones
         ax = ax * (1 - Math.min(1, edge)) + (-ry / fromC) * th.spin * Math.min(1, edge) - (rx / fromC) * edge * 0.6;
         ay = ay * (1 - Math.min(1, edge)) + (rx / fromC) * th.spin * Math.min(1, edge) - (ry / fromC) * edge * 0.6;
-        const L = Math.hypot(ax, ay) || 1, sp = (nd < 6 * TILE ? 175 : 95) * dt; // faster than walking, slower than sprinting
-        if (!this.g.creeps.move(th, (ax / L) * sp, (ay / L) * sp, CREEPS[th.kind])) th.spin = -th.spin; // blocked: turn the other way
+        const L = Math.hypot(ax, ay) || 1, sp = (nd < 3 * TILE ? 205 : nd < 6 * TILE ? 175 : 95) * dt; // faster than walking (150), slower than sprinting (240)
+        // blocked (a standing stone, the edge)? try veering off at wider and wider angles
+        let ok = false;
+        for (const rot of [0, 0.6 * th.spin, -0.6 * th.spin, 1.3 * th.spin, -1.3 * th.spin, 2.2 * th.spin]) {
+          const ux = (ax / L) * Math.cos(rot) - (ay / L) * Math.sin(rot), uy = (ax / L) * Math.sin(rot) + (ay / L) * Math.cos(rot);
+          const x0 = th.x, y0 = th.y;
+          if (this.g.creeps.move(th, ux * sp, uy * sp, CREEPS[th.kind]) && Math.hypot(th.x - x0, th.y - y0) > sp * 0.7) { ok = true; ax = ux; ay = uy; break; }
+        }
+        if (!ok) th.spin = -th.spin;
         th.moving = true; th.face = Math.abs(ax) > Math.abs(ay) ? (ax < 0 ? 1 : 2) : (ay < 0 ? 3 : 0);
         th.target = 0; th.state = 'flee';
       }
@@ -197,7 +204,7 @@ export class Rifts {
       }
       if (d < 56) gnaw++;
     }
-    run.lantern.hp = Math.max(0, run.lantern.hp - gnaw * 3.2 * dt);
+    run.lantern.hp = Math.max(0, run.lantern.hp - Math.min(5, gnaw) * 0.9 * dt); // at most ~4.5/s: a lost lantern takes 20+ s of nobody defending
     if (run.lantern.hp <= 0) return this.end(run, members, false, 'The lantern went out. The dream closes around you…');
     if (run.t <= 0) { for (const id of run.creeps) this.g.creeps.list.delete(id); run.creeps.clear(); this.cleared(run, members); }
   }
