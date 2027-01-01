@@ -1504,7 +1504,8 @@ test('no creature spawns within 12 tiles of a town (a calm walk out of Lanternre
   const p = join('Traveller');
   p.s = makeState((t.x + t.half + 4) * TILE, t.y * TILE); // just outside the walls
   for (let i = 0; i < 30 * 60; i++) g.creeps.step(1 / 30, [p], true);
-  const close = [...g.creeps.list.values()].filter((c) => Math.abs(c.hx / TILE - t.x) <= t.half + 12 && Math.abs(c.hy / TILE - t.y) <= t.half + 12);
+  // (summoned adds appear wherever their summoner stands, and a summoner may chase you into the ring)
+  const close = [...g.creeps.list.values()].filter((c) => !c.minion && Math.abs(c.hx / TILE - t.x) <= t.half + 12 && Math.abs(c.hy / TILE - t.y) <= t.half + 12);
   assert.equal(close.length, 0, `${close.length} spawned in the quiet ring`);
   assert.ok(g.creeps.list.size > 0, 'creatures still spawn further out');
   app.stop();
@@ -1577,5 +1578,41 @@ test('dash: a quick burst from level 5, untouchable while it lasts, then a coold
   // on cooldown: another dash right away is just a walk
   x0 = p.s.x; go(BTN.RIGHT | BTN.DASH, DASH.ticks);
   assert.ok(p.s.x - x0 < walked * 1.5, 'cooldown');
+  app.stop();
+});
+
+test('dash twists: Rangers carry two charges, Knights stun what they charge into, Mages blink', async () => {
+  const { BTN, DASH } = await import('../shared/sim.js');
+  const { app, g, join, wild } = harness();
+  // open ground with 10 clear tiles to the east, a different row for each character
+  let row = -150;
+  const clear = (tx, ty) => { for (let dx = 0; dx <= 10; dx++) for (const dy of [0, -1]) if (g.world.solid(tx + dx, ty + dy)) return false; return true; };
+  const mk = (name, cls) => {
+    const p = join(name);
+    let tx = 200, ty = row;
+    while (!clear(tx, ty)) { tx += 3; if (tx > 400) { tx = 200; ty += 3; } }
+    row = ty + 6;
+    p.s = makeState(tx * TILE + 16, ty * TILE + 16); p.prog.level = 12; p.prog.cls = cls; g.recompute(p); p.seqT = 0; return p;
+  };
+  const go = (p, b, n) => { for (let i = 0; i < n; i++) { p.inputs.push({ seq: ++p.seqT, b }); g.step(); } };
+  // Ranger: two dashes back to back, the third has to wait
+  const r = mk('Rang', 'ranger');
+  let x0 = r.s.x; go(r, BTN.RIGHT | BTN.DASH, DASH.ticks); const d1 = r.s.x - x0;
+  x0 = r.s.x; go(r, BTN.RIGHT | BTN.DASH, DASH.ticks); const d2 = r.s.x - x0;
+  x0 = r.s.x; go(r, BTN.RIGHT | BTN.DASH, DASH.ticks); const d3 = r.s.x - x0;
+  assert.ok(d1 > 90 && d2 > 90 && d3 < 40, `ranger ${d1} ${d2} ${d3}`);
+  // Knight: a goblin at the end of the charge is stunned
+  const k = mk('Knighty', 'knight');
+  const c = g.creeps.spawn('goblin', Math.floor(k.s.x / TILE), Math.floor(k.s.y / TILE), false);
+  c.x = k.s.x + 140; c.y = k.s.y; c.hp = c.maxHp = 100000; c.ai = 'idle';
+  go(k, BTN.RIGHT | BTN.DASH, DASH.ticks);
+  assert.ok(c.frozenUntil > Date.now() && c.hp < c.maxHp, `the goblin took the shoulder charge (at ${Math.round(c.x - k.s.x)} px)`);
+  // Mage: the blink covers the distance in two steps, and can't be faked by other classes
+  const m = mk('Magus', 'mage');
+  x0 = m.s.x; go(m, BTN.RIGHT | BTN.DASH, 2); const blink = m.s.x - x0;
+  assert.ok(blink > 90, `blink ${blink}`);
+  const k2 = mk('Cheater', 'knight');
+  x0 = k2.s.x; go(k2, BTN.RIGHT | BTN.DASH | BTN.SPRINT, 2); const fake = k2.s.x - x0;
+  assert.ok(fake < 50, `a knight can't blink: ${fake}`);
   app.stop();
 });

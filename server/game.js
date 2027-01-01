@@ -1,7 +1,7 @@
 import { Townsfolk } from './townsfolk.js';
 import { track } from './metrics.js';
 import crypto from 'node:crypto';
-import { TICK_RATE, BTN_MASK, BTN, DASH, dashCooldown, makeState, stepPlayer } from '../shared/sim.js';
+import { TICK_RATE, BTN_MASK, BTN, DASH, dashCooldown, dashCharges, dashTicks, makeState, stepPlayer } from '../shared/sim.js';
 import { MAX_LEVEL, CREEPS, CHUNK, TILE, OBJ_BY_ID, sanitizeLook, maxHpFor, swordDamage, xpForLevel, xpGapMult, unlockLevel, claimsFor, CLAIM_LEVEL, UNLOCKS, OBJ } from '../shared/catalog.js';
 import { Progress } from './progress.js';
 import { derive, originResult, ATTR_KEYS, BASES, makeItem, randomBase, WEAPON_EL } from '../shared/items.js';
@@ -439,13 +439,32 @@ export class Game {
   // ---- combat ---------------------------------------------------------------
   // the dash: level and cooldown are checked when it starts; its steps then pass through
   dashInput(p, b, now) {
-    if (p.dashLeft > 0) { p.dashLeft--; return b; }
-    if ((p.prog?.level || 1) < DASH.level || now < (p.dashReady || 0) || p.dead) return b & ~BTN.DASH;
-    p.dashLeft = DASH.ticks - 1;
-    p.dashReady = now + dashCooldown(p.prog.cls) * 1000 - 120; // a little slack for network jitter
+    const cls = p.prog?.cls, blink = cls === 'mage';
+    // only a Mage's dash is a blink (DASH + SPRINT); everyone else's SPRINT bit is ignored while dashing
+    b = blink ? b | BTN.SPRINT : b & ~BTN.SPRINT;
+    if (p.dashLeft > 0) { p.dashLeft--; if (!p.dashLeft && cls === 'knight') p.dashImpact = true; return b; }
+    if ((p.prog?.level || 1) < DASH.level || p.dead) return b & ~(BTN.DASH | BTN.SPRINT);
+    // charges: each has its own recharge (Rangers carry two)
+    const n = dashCharges(cls);
+    p.dashCh ||= [];
+    p.dashCh.length = n;
+    const slot = [...Array(n).keys()].find((i) => !(p.dashCh[i] > now));
+    if (slot == null) return b & ~(BTN.DASH | BTN.SPRINT);
+    p.dashCh[slot] = now + dashCooldown(cls) * 1000 - 120; // a little slack for network jitter
+    p.dashLeft = dashTicks(cls) - 1;
+    if (!p.dashLeft && cls === 'knight') p.dashImpact = true;
     p.iframeUntil = now + DASH.iframes;
-    this.broadcastNear(p, { t: 'act', id: p.id, a: 'dash', f: p.s.face });
+    this.broadcastNear(p, { t: 'act', id: p.id, a: blink ? 'blink' : 'dash', f: p.s.face, x: Math.round(p.s.x), y: Math.round(p.s.y) });
     return b;
+  }
+
+  // the Knight's shoulder charge: whatever the dash ends in gets knocked senseless
+  dashImpact(p) {
+    const now = Date.now(), dmg = (p.der?.damage || 10) * 0.6;
+    const [fx, fy] = [[0, 1], [-1, 0], [1, 0], [0, -1]][p.s.face];
+    const x = p.s.x + fx * 18, y = p.s.y - 10 + fy * 18;
+    const hits = this.creeps.area(x, y, 46, dmg, now, false, { stun: 1.2 });
+    if (hits.length) { this.creepHits(p, hits); this.creeps.fx.push({ t: 'boom', id: 0, x: Math.round(x), y: Math.round(y), shape: 'circle', r: 46, col: 'holy' }); }
   }
 
   hurt(p, dmg, source) {
@@ -1621,6 +1640,7 @@ export class Game {
             let b = held ? 0 : (p.st?.chill > tnow ? inp.b | 32 : inp.b); // chilled: half speed
             if (b & BTN.DASH) b = this.dashInput(p, b, tnow);
             stepPlayer(p.s, b, this.world.solid);
+            if (p.dashImpact) { p.dashImpact = false; this.dashImpact(p); }
           }
         } else {
           // late packet: pause rather than guess (keeps prediction exact);

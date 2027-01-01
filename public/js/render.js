@@ -319,6 +319,22 @@ export class Renderer {
     else if (p.silence) filter = 'grayscale(0.7) brightness(0.95)';
     const still = p.frozenSt; // frozen solid: no animation
     const jit = p.shock && Math.random() < 0.3 ? (Math.random() - 0.5) * 2 : 0;
+    // blinking (Mage): a burst of light where you vanished and where you appear
+    if (p.blinkAt && performance.now() - p.blinkAt < 520) {
+      const k = (performance.now() - p.blinkAt) / 520, bf = p.blinkFrom;
+      for (const [bx, by] of [[bf?.x, bf?.y], [p.x, p.y]]) {
+        if (bx == null) continue;
+        const a = 1 - k;
+        ctx.save();
+        ctx.globalAlpha = 0.55 * a; ctx.fillStyle = '#e9dcff'; ctx.fillRect(Math.round(bx - 5 + k * 4), Math.round(by - 64), Math.round(10 - k * 8), 64); // a column of light
+        ctx.globalAlpha = 0.9 * a; ctx.strokeStyle = '#b48cff'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(bx, by - 2, 8 + k * 26, 3 + k * 9, 0, 0, Math.PI * 2); ctx.stroke(); // a ring on the ground
+        ctx.fillStyle = '#ffffff';
+        for (let i = 0; i < 10; i++) { const an = i * 0.628 + k * 3; const rr = 6 + k * 30; ctx.fillRect(Math.round(bx + Math.cos(an) * rr) - 1, Math.round(by - 26 + Math.sin(an) * rr * 0.9) - 1, 3, 3); }
+        ctx.restore();
+      }
+      if (k < 0.3) ctx.globalAlpha = 0.3 + k * 2.3; // fading back in
+    }
     // dashing: a trail of fading afterimages and a puff of dust where it started
     const trails = (this.dashTrails ||= new Map()), key = p.id ?? (p.isMe ? 'me' : p.name);
     const since = p.dashAt ? performance.now() - p.dashAt : 1e9;
@@ -339,6 +355,7 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
     drawCharacter(ctx, p.look, p.x + jit, p.y, { anim: still ? null : p.anim, t: still ? 0 : p.animT, face: p.face, moving: still ? false : p.moving, filter });
+    ctx.globalAlpha = 1;
     if (p.look?.weaponGlow) this.drawWeaponGlow(ctx, p);
     if (p.moving && Math.random() < 0.15) this.particles.push({ kind: 'dust', x: p.x + rand(-5, 5), y: p.y, life: 0.4, max: 0.4 });
   }

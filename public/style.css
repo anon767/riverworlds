@@ -653,3 +653,4 @@ body.touch #dash-btn span { position: relative; z-index: 1; font-size: 26px; lin
 body.touch #dash-btn i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(30, 40, 60, 0.55); }
 body.touch #dash-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--outline); }
 body.touch #act-btn { bottom: calc(max(18px, env(safe-area-inset-bottom)) + 160px); }
+body.touch #dash-btn[data-n]:not([data-n=""])::after { content: attr(data-n); position: absolute; top: 2px; right: 4px; z-index: 2; font: 900 12px var(--ui); color: #1d3550; }
