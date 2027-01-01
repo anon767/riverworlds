@@ -875,6 +875,15 @@ export class Game {
       prog.attrV2 = 1;
       if (spent) setTimeout(() => this.send(p, { t: 'toast', m: `🧠 New attribute: Intelligence! Your ${spent} attribute points were refunded so you can spend them again (C).` }), 3000);
     }
+    // skills now scale with Strength, Agility or Intelligence: one more free re-spend
+    if (!prog.attrV3) {
+      const base = (prog.origin && originResult(prog.origin)?.attrs) || {};
+      let spent = 0;
+      for (const k of ATTR_KEYS) { const extra = Math.max(0, (prog.attrs[k] || 0) - (base[k] || 0)); spent += extra; prog.attrs[k] = base[k] || 0; }
+      prog.points = (prog.points || 0) + spent;
+      prog.attrV3 = 1;
+      if (spent) setTimeout(() => this.send(p, { t: 'toast', m: `🏹 Skills now scale with Strength, Agility or Intelligence (see each skill in T). Your ${spent} attribute points were refunded so you can spend them again (C).` }), 3500);
+    }
     if (!user.look) { user.look = JSON.stringify(look); this.s.savePos.run(pos.x, pos.y, user.look, Date.now(), user.id); } // the look is chosen once, at creation
     const p = {
       id: user.id, user, ws: conn.ws, name: user.name, look, baseLook: look, slashAt: 0, prog, inv: loadInv(user), maxHp: maxHpFor(prog.level), hp: maxHpFor(prog.level), dead: false, hurtAt: 0, party: 0, invites: new Set(), tonicUntil: 0,

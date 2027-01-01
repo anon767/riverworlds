@@ -86,7 +86,8 @@ export class Skills {
     const ux = dx / dist, uy = dy / dist;
     if (R.range && dist > R.range) { dist = R.range; }
     const tx = ox + ux * dist, ty = oy + uy * dist;
-    const dmg = (runeScale(key) === 'str' ? p.der.damage : p.der.spell) * (R.mult || 1) * p.der.skillMult * masteryMult(p, R.el) * (1 + 0.2 * (rr - 1));
+    const sc = runeScale(key);
+    const dmg = (sc === 'str' ? p.der.damage : sc === 'agi' ? (p.der.finesse ?? p.der.damage) : p.der.spell) * (R.mult || 1) * p.der.skillMult * masteryMult(p, R.el) * (1 + 0.2 * (rr - 1));
     const crit = p.der.crit;
     const st = treeOpts(p, R.el, { el: R.el, pid: p.id, burn: R.burn, chill: R.chill, shock: R.shock, poison: R.poison, curse: R.curse, freeze: R.freeze, root: R.root, silence: R.silence, fear: R.fear, blind: R.blind });
     const hit = (list) => g.creepHits(p, list);

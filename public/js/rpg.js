@@ -228,7 +228,7 @@ export class RPG {
       col1.append(r, el('small', 'ad', ATTRS[k].desc));
     }
     col1.append(el('h3', '', 'Stats'));
-    const stats = [['Damage', d.damage], ['Spell power', d.spell], ['Max mana', `${d.maxMana} (+${d.manaRegen}/s)`], ['Swings / s', (1000 / d.cooldown).toFixed(2)], ['Max HP', d.maxHp], ['Defence', `${d.def} (−${Math.round(d.reduction * 100)}%)`], ['Crit', `${Math.round(d.crit * 100)}%`], ['XP bonus', `+${Math.round(d.xpBonus * 100)}%`], ['Coin bonus', `+${Math.round(d.coinBonus * 100)}%`], ...(inv.cls ? [['Skill damage', `+${Math.round((d.skillMult - 1) * 100)}%`]] : []), ...(d.el ? [['Weapon element', `${EL_ICON[d.el]} ${EL_NAME[d.el]}`]] : []), ...Object.entries(d.res || {}).filter(([, v]) => v > 0).map(([k, v]) => [`${EL_ICON[k]} ${EL_NAME[k]} resist`, `${Math.round(v * 100)}%`])];
+    const stats = [['Damage', d.damage], ['Spell power', d.spell], ['Agility power', d.finesse], ['Max mana', `${d.maxMana} (+${d.manaRegen}/s)`], ['Swings / s', (1000 / d.cooldown).toFixed(2)], ['Max HP', d.maxHp], ['Defence', `${d.def} (−${Math.round(d.reduction * 100)}%)`], ['Crit', `${Math.round(d.crit * 100)}%`], ['XP bonus', `+${Math.round(d.xpBonus * 100)}%`], ['Coin bonus', `+${Math.round(d.coinBonus * 100)}%`], ...(inv.cls ? [['Skill damage', `+${Math.round((d.skillMult - 1) * 100)}%`]] : []), ...(d.el ? [['Weapon element', `${EL_ICON[d.el]} ${EL_NAME[d.el]}`]] : []), ...Object.entries(d.res || {}).filter(([, v]) => v > 0).map(([k, v]) => [`${EL_ICON[k]} ${EL_NAME[k]} resist`, `${Math.round(v * 100)}%`])];
     for (const [k, v] of stats) { const r = el('div', 'stat'); r.append(el('span', '', k), el('b', '', `${v}`)); col1.append(r); }
     // equipment
     const col2 = el('div', 'cs-col');

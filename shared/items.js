@@ -5,8 +5,8 @@ import { CLASSES } from './classes.js';
 
 // ---- attributes -------------------------------------------------------------
 export const ATTRS = {
-  str: { name: 'Strength', desc: 'More sword damage per point (grows with level)' },
-  agi: { name: 'Agility', desc: 'Faster swings, +0.8% crit per point' },
+  str: { name: 'Strength', desc: 'More sword damage and stronger strength skills per point (grows with level)' },
+  agi: { name: 'Agility', desc: 'Faster swings, +0.8% crit per point, stronger agility skills (darts, poisons, hexes)' },
   vit: { name: 'Vitality', desc: '+9 max HP and faster healing per point' },
   luk: { name: 'Luck', desc: 'More crits, coins and loot' },
   int: { name: 'Intelligence', desc: 'More spell damage, +8 max mana and faster mana per point' },
@@ -255,12 +255,15 @@ export function derive(level, attrs, eq, cls = null, buffs = {}) {
   const maxHp = (maxHpFor(level) + a.vit * 9 + (g.hp || 0)) * (1 + (P.hpPct || 0) / 100);
   // spells grow with intelligence the way weapon skills grow with strength
   const spell = (swordDamage(level) + (g.dmg || 0) * 0.6 + a.int * (0.55 + level / 20)) * (1 + (g.dmgPct || 0) / 100) * (1 - (buffs.curse || 0));
+  // agility skills (darts, poisons, hexes) grow with agility the same way
+  const finesse = (swordDamage(level) + (g.dmg || 0) * 0.8 + a.agi * (0.5 + level / 20)) * (1 + (g.dmgPct || 0) / 100) * (1 - (buffs.curse || 0));
   const maxMana = 50 + level * 5 + a.int * 8 + (g.mana || 0);
   const def = (g.def || 0) + (P.def || 0);
   return {
     attrs: a,
     damage: Math.round(dmg * 10) / 10,
     spell: Math.round(spell * 10) / 10,
+    finesse: Math.round(finesse * 10) / 10,
     maxMana: Math.round(maxMana),
     manaRegen: Math.round((1.5 + level * 0.05 + a.int * 0.15) * 100) / 100, // per second
     cooldown: Math.round(460 / speed), // ms between swings

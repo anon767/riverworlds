@@ -438,7 +438,7 @@ export class UI {
     if (e.startsWith('r:')) {
       const k = e.slice(2), R = RUNES[k];
       if (!R) return null;
-      return { icon: RUNE_ICONS[k] || EL_ICON[R.el], name: R.name, text: `${EL_ICON[R.el]} ${EL_NAME[R.el]} · ${R.text} · 💧 ${runeMana(k)} mana · scales with ${runeScale(k) === 'str' ? 'Strength' : 'Intelligence'}`, color: ELEMENTS[R.el].color, cd: { key: `r_${k}`, cd: R.cd }, mana: runeMana(k) };
+      return { icon: RUNE_ICONS[k] || EL_ICON[R.el], name: R.name, text: `${EL_ICON[R.el]} ${EL_NAME[R.el]} · ${R.text} · 💧 ${runeMana(k)} mana · scales with ${{ str: 'Strength', agi: 'Agility', int: 'Intelligence' }[runeScale(k)]}`, color: ELEMENTS[R.el].color, cd: { key: `r_${k}`, cd: R.cd }, mana: runeMana(k) };
     }
     return null;
   }
@@ -618,11 +618,11 @@ export class UI {
       const rankMult = R ? 1 + 0.2 * Math.max(0, r - 1) : S ? 1 + 0.15 * r : 1;
       if (R || S) {
         const scale = R ? runeScale(n.rune) : classScale(g.cls);
-        const base = scale === 'int' ? der.spell : der.damage;
+        const base = scale === 'int' ? der.spell : scale === 'agi' ? (der.finesse ?? der.damage) : der.damage;
         const mult = (R || S).mult;
         if (R) facts.push(['Type', SHAPE_NAME[R.shape] || R.shape]);
         if (mult && base) facts.push(['Damage', `≈ ${Math.round(base * mult * (der.skillMult || 1) * rankMult)}${R?.shape === 'ground' || R?.shape === 'storm' || S?.waves ? ' per hit' : ''}`]);
-        facts.push(['Scales with', scale === 'int' ? '🧠 Intelligence' : '💪 Strength']);
+        facts.push(['Scales with', { int: '🧠 Intelligence', agi: '🏹 Agility', str: '💪 Strength' }[scale] || '💪 Strength']);
         facts.push(['Cooldown', `${(R || S).cd}s`]);
         facts.push(['Mana', `💧 ${R ? runeMana(n.rune) : skillMana(S)}`]);
         const rng = (R || S).range, rad = (R || S).r || (S && S.radius);

@@ -1646,3 +1646,14 @@ test('building costs coins: prices by size, refused when broke, half back when y
   assert.equal(p.inv.coins, before, 'undo refunds');
   app.stop();
 });
+
+test('rune skills scale with three different stats: strength, agility and intelligence', async () => {
+  const { RUNES, runeScale } = await import('../shared/elements.js');
+  const { derive } = await import('../shared/items.js');
+  const starters = Object.keys(RUNES).filter((k) => !RUNES[k].cls && RUNES[k].level <= 7);
+  const stats = new Set(starters.map(runeScale));
+  assert.deepEqual([...stats].sort(), ['agi', 'int', 'str'], 'a starter rune for every build');
+  const base = derive(10, { agi: 0 }, {}), nimble = derive(10, { agi: 20 }, {});
+  assert.ok(nimble.finesse > base.finesse + 10, 'agility raises agility power');
+  assert.equal(nimble.spell, base.spell, 'but not spell power');
+});
