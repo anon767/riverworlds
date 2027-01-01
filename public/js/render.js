@@ -9,7 +9,7 @@ import TERRAIN_LAYOUT from '/shared/terrain.gen.js';
 import { drawVael, vaelLight, drawMoth, drawShrine, shrineLights, drawBanner, drawWell, wellLight, drawArenaBoard, drawNewsBoard } from './vael.js';
 import { drawDrowned, riseOf } from './horrors.js';
 import { drawCritter } from './critters.js';
-import { drawRiftstone, drawRiftBoard, drawRiftWorld, drawRiftOverlay } from './rift.js';
+import { drawRiftstone, drawRiftBoard, drawRiftWorld, drawRiftOverlay, drawRiftFloor, drawRiftGlow, riftLights } from './rift.js';
 const GLOW_COLORS = { fire: '#ff8a3c', frost: '#7fe7ff', shock: '#fff27a', poison: '#7cff5a', shadow: '#b07aff', holy: '#ffd23f' };
 
 function rand(a, b) { return a + Math.random() * (b - a); }
@@ -189,8 +189,9 @@ export class Renderer {
       if (c.canvas) ctx.drawImage(c.canvas, cx * CHUNK_PX, cy * CHUNK_PX);
     }
 
+    if (scene.rift?.c) drawRiftFloor(ctx, scene.rift.c, this.time); // the dream's floor: sigil, cracks, fog, fingers
     // water sparkles
-    if (Math.random() < dt * 30) {
+    if (!scene.inRift && Math.random() < dt * 30) {
       const x = o.x + Math.random() * vw, y = o.y + Math.random() * vh;
       const g = world.terrain(Math.floor(x / TILE), Math.floor(y / TILE));
       if (g === T.water || g === T.deep) this.particles.push({ kind: 'sparkle', x, y, life: 0.6, max: 0.6 });
@@ -297,14 +298,20 @@ export class Renderer {
     // 4. lighting
     this.drawAtmosphereWorld(scene, o, dt);
     if (scene.wfx) for (const l of scene.wfx.lights()) lights.push(l);
-    if (scene.rift?.lantern != null && scene.rift.phase === 'floor') lights.push({ x: scene.rift.c[0] * TILE + 16, y: scene.rift.c[1] * TILE - 60, r: (3 + 5 * scene.rift.lantern / 100) * TILE, c: '#ffcf7a', night: false, fire: true, seed: 7 });
+    if (scene.rift?.c) lights.push(...riftLights(scene.rift.c, scene.rift));
+    if (scene.rift?.lantern != null && scene.rift.phase === 'floor') lights.push({ x: scene.rift.c[0] * TILE + 16, y: scene.rift.c[1] * TILE - 60, r: (2.5 + 3.5 * scene.rift.lantern / 100) * TILE, c: '#ffb060', night: false, fire: true, seed: 7 });
     this.drawLighting(scene, lights, o);
+    if (scene.rift?.c) drawRiftGlow(ctx, scene.rift.c, t, scene.me?.x, scene.me?.y);
+    // Moth watches the run from inside the ring of stones (with a word at each floor), above the dark
+    this.riftMoth = scene.rift?.c ? { x: (scene.rift.c[0] - 8) * TILE + 16, y: (scene.rift.c[1] + 1) * TILE } : null;
+    if (this.riftMoth) drawMoth(ctx, this.riftMoth.x, this.riftMoth.y, t, false);
     // spell effects glow on top of the night
     if (scene.wfx) scene.wfx.draw(this, ctx, dt, scene);
 
     // 5. screen-space text: names, bubbles, signs
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (scene.inRift) drawRiftOverlay(ctx, this.canvas.width / this.dpr, this.canvas.height / this.dpr, t);
+    if (this.riftMoth && scene.mothSay && performance.now() - scene.mothSay.at < 4500) { const s = this.worldToScreen(this.riftMoth.x, this.riftMoth.y - 34); this.drawBubble(s.x, s.y, scene.mothSay.text, (performance.now() - scene.mothSay.at) / 1000, false); }
     this.drawGrade(scene);
     for (const p of scene.players) this.drawLabels(p);
     for (const c of scene.creeps || []) this.drawCreepPlate(c);
@@ -763,7 +770,7 @@ export class Renderer {
       const k = L.width / this.canvas.width; // light map scale
       lc.globalCompositeOperation = 'source-over';
       lc.clearRect(0, 0, L.width, L.height);
-      lc.fillStyle = `rgba(8,12,40,${0.84 * night})`;
+      lc.fillStyle = scene.inRift ? `rgba(14,3,26,${0.86 * night})` : `rgba(8,12,40,${0.84 * night})`;
       lc.fillRect(0, 0, L.width, L.height);
       lc.globalCompositeOperation = 'destination-out';
       const toL = (x, y) => [(x - o.x) * this.scale * k, (y - o.y) * this.scale * k];

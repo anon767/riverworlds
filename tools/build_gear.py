@@ -319,5 +319,21 @@ def main():
     open(WJS, 'w').write(head + 'export default ' + json.dumps(W, separators=(',', ':')) + ';\n')
     json.dump(sorted(set(used)), open(os.path.join(ROOT, 'tools', 'gear_sources.json'), 'w'), indent=0)
 
+
+# (post-pass) LPC never drew some animations for some layers: the muscular body can't shoot, and the
+# loose trousers only walk. Borrow the closest existing sheet so those layers don't vanish mid-swing.
+def fill_missing_sheets(char_dir):
+    import shutil
+    for a in ['shoot']:
+        dst = os.path.join(char_dir, 'body/body/muscular', f'{a}.png')
+        if not os.path.exists(dst): shutil.copy(os.path.join(char_dir, 'body/body/male', f'{a}.png'), dst)
+    for bt in ['male', 'female', 'muscular']:
+        for a in ['slash', 'thrust', 'shoot', 'walk', 'spellcast', 'hurt', 'idle']:
+            dst = os.path.join(char_dir, 'legs/loose', bt, f'{a}.png')
+            src = os.path.join(char_dir, 'legs/pants', bt, f'{a}.png')
+            if not os.path.exists(src): src = os.path.join(char_dir, 'legs/pants/male', f'{a}.png')
+            if not os.path.exists(dst) and os.path.exists(src): shutil.copy(src, dst)
+
 if __name__ == '__main__':
     main()
+    fill_missing_sheets(os.path.join(ROOT, 'public', 'assets', 'lpc', 'char'))

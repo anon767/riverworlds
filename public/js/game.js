@@ -16,7 +16,7 @@ import { DreamRoom } from './dream.js';
 import { Critters } from './critters.js';
 import { statue, arenaInfo } from './vael.js';
 import { statueStage, STATUE_AT, MOTH_DREAMS } from '/shared/lore.js';
-import { inRiftZone, RIFT_DREAM_FIRST, RIFT_DREAM_AGAIN, RIFT_LEVEL } from '/shared/rifts.js';
+import { inRiftZone, RIFT_DREAM_FIRST, RIFT_DREAM_AGAIN, RIFT_LEVEL, RIFT_MOTH_SAYS } from '/shared/rifts.js';
 import { ClientWorld } from './chunks.js';
 
 const BUILD_RANGE = 12;
@@ -272,7 +272,8 @@ export class Game {
         break;
       }
       case 'riftIn': this.riftState = null; this.ui.riftHud(null); this.audio.play('blink'); break;
-      case 'riftFloor': this.ui.riftBanner(m.label, m.text); this.audio.play(m.type === 'boss' ? 'bossroar' : 'unlock'); break;
+      case 'riftFloor': { const L = RIFT_MOTH_SAYS[m.type] || []; if (L.length) this.mothSay = { text: L[Math.floor(Math.random() * L.length)], at: performance.now() + 1500 }; }
+        this.ui.riftBanner(m.label, m.text); this.audio.play(m.type === 'boss' ? 'bossroar' : 'unlock'); break;
       case 'rift': this.riftState = m; this.ui.riftHud(m); break;
       case 'riftCleared': this.ui.toast(m.caught === false ? `The thief got away… floor cleared (+${m.coins} 🪙)` : `${m.caught ? 'Caught the thief! ' : ''}Floor cleared! +${m.coins} 🪙`); this.audio.play('bounty'); break;
       case 'riftDown': this.ui.toast('You fell in the dream. Hold on: you’ll stand again when the floor is cleared.', true); break;
@@ -566,7 +567,7 @@ export class Game {
     const day = this.dayState();
     const interact = this.findInteract(mx, my);
     const scene = {
-      world: this.world, players, creeps, critters: this.critters?.list, fx: this.fx, me: this.myRender, rift: this.riftState, inRift: inRiftZone(Math.floor(this.me.x / TILE), Math.floor(this.me.y / TILE)), night: day.night, dusk: day.dusk, rain: day.rain, rustle: this.rustle,
+      world: this.world, players, creeps, critters: this.critters?.list, fx: this.fx, me: this.myRender, rift: this.riftState, mothSay: this.mothSay, inRift: inRiftZone(Math.floor(this.me.x / TILE), Math.floor(this.me.y / TILE)), night: this.riftState?.c ? 0.92 : day.night, dusk: this.riftState?.c ? 0 : day.dusk, rain: this.riftState?.c ? 0 : day.rain, rustle: this.rustle,
       build: this.build.on ? this.buildScene(mx, my) : null,
       signPopup: !this.build.on && interact && interact.kind === 'sign' ? interact : null,
       hint: this.build.on || !interact ? null : interact.kind === 'way' ? { x: interact.x * TILE + 16, y: (interact.y - 1) * TILE - 4, text: `Travel from ${interact.name}` } : interact.kind === 'statue' ? { x: (interact.x + 1) * TILE, y: (interact.y - 4.1) * TILE, text: 'The Statue of Vael' } : interact.kind === 'shrine' ? { x: (interact.x + 0.5) * TILE, y: (interact.y - 3) * TILE, text: 'The Shrine of Waking' } : interact.kind === 'well' ? { x: (interact.x + 1) * TILE, y: (interact.y - 2.4) * TILE, text: 'Heal well: drink to restore health and mana' } : interact.kind === 'chest' ? { x: (interact.x + 0.5) * TILE, y: (interact.y - 0.6) * TILE, text: `Open ${interact.name.toLowerCase()}` } : interact.kind === 'arenaboard' ? { x: (interact.x + 1) * TILE, y: (interact.y - 2.2) * TILE, text: `${interact.arena?.name || 'Arena'} champions` } : interact.kind === 'newsboard' ? { x: (interact.x + 1) * TILE, y: (interact.y - 1.35) * TILE, text: 'River News: what dreamers did today' } : interact.kind === 'riftstone' ? { x: (interact.x + 1) * TILE, y: (interact.y - 3.6) * TILE, text: 'The Riftstone: touch it to dream' } : interact.kind === 'riftboard' ? { x: (interact.x + 1) * TILE, y: (interact.y - 1.5) * TILE, text: 'Rift Records: the deepest dreamers' } : interact.kind === 'npc' ? { x: interact.npc.x, y: interact.npc.y - (interact.npc.kind === 'moth' ? 44 : 70), text: interact.npc.kind === 'moth' ? 'Talk to Moth' : interact.npc.kind === 'folk' ? `Talk to ${interact.npc.name}` : interact.npc.kind === 'stylist' ? `${interact.npc.name}: new look` : interact.npc.kind === 'quest' ? `Talk to ${interact.npc.name}` : interact.npc.kind === 'runes' ? `${interact.npc.name}: rune forge` : `Trade with ${interact.npc.name}` } : null,

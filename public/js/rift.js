@@ -134,9 +134,112 @@ export function drawRiftWorld(ctx, st, t) {
 export function drawRiftOverlay(ctx, w, h, t) {
   ctx.save();
   const g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.25, w / 2, h / 2, Math.max(w, h) * 0.7);
-  g.addColorStop(0, 'rgba(40,10,70,0)'); g.addColorStop(1, 'rgba(18,4,34,0.78)');
+  // a slow heartbeat squeezes the dark in
+  const beat = (t % 1.6) < 0.12 || ((t % 1.6) > 0.24 && (t % 1.6) < 0.34) ? 1 : 0;
+  g.addColorStop(0, 'rgba(40,10,70,0)'); g.addColorStop(0.6, `rgba(20,4,36,${0.35 + beat * 0.08})`); g.addColorStop(1, `rgba(6,0,14,${0.9 + beat * 0.05})`);
   ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = 'rgba(60,20,110,0.12)'; ctx.fillRect(0, 0, w, h);
+  // grain
+  const fr = Math.floor(t * 12);
+  for (let i = 0; i < 160; i++) P(ctx, rnd(i + fr * 7.3) * w, rnd(i * 3.1 + fr) * h, 1, 1, rnd(i + fr) > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.12)');
   for (let i = 0; i < 40; i++) { const ph = (t * 0.03 + rnd(i)) % 1; P(ctx, rnd(i + 50) * w, h - ph * h, 2, 2, `rgba(200,160,255,${0.15 + 0.25 * Math.sin(t + i)})`); }
+  ctx.restore();
+}
+
+// ── the arena itself: gloom under and around the fight ─────────────────────────────────────────
+const RR = 13 * 32; // arena radius in px
+const candleSpots = (cx, cy) => Array.from({ length: 8 }, (_, k) => { const a = ((k + 0.5) / 8) * Math.PI * 2; return [cx + Math.cos(a) * (RR - 64), cy + Math.sin(a) * (RR - 64)]; });
+
+// on the floor, under everyone: a dead sigil, cracks that breathe violet, stains, fog and
+// shadow-fingers creeping in from the void, drowned dream-furniture drifting out there
+export function drawRiftFloor(ctx, c, t) {
+  const cx = c[0] * 32 + 16, cy = c[1] * 32 + 16;
+  ctx.save();
+  // the floor darkens towards the edge
+  const fg = ctx.createRadialGradient(cx, cy, 40, cx, cy, RR + 20);
+  fg.addColorStop(0, 'rgba(24,6,40,0.42)'); fg.addColorStop(0.7, 'rgba(14,4,24,0.6)'); fg.addColorStop(1, 'rgba(6,0,12,0.9)');
+  ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(cx, cy, RR + 20, 0, Math.PI * 2); ctx.fill();
+  // old stains
+  for (let i = 0; i < 9; i++) { const a = rnd(i + 900) * Math.PI * 2, d = 80 + rnd(i + 950) * (RR - 140), x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d, r = 10 + rnd(i + 990) * 14; ctx.fillStyle = 'rgba(50,4,18,0.35)'; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.6, 0, 0, Math.PI * 2); ctx.fill(); for (let k = 0; k < 4; k++) P(ctx, x + (rnd(i * 9 + k) - 0.5) * r * 3, y + (rnd(i * 7 + k) - 0.5) * r * 1.6, 3, 2, 'rgba(50,4,18,0.35)'); }
+  // cracks from the middle outwards, glowing faintly in a slow breath
+  const breath = 0.35 + 0.3 * Math.sin(t * 0.9);
+  for (let i = 0; i < 7; i++) {
+    let a = (i / 7) * Math.PI * 2 + rnd(i) * 0.6, x = cx + Math.cos(a) * 70, y = cy + Math.sin(a) * 70;
+    ctx.beginPath(); ctx.moveTo(x, y);
+    const n = 5 + Math.floor(rnd(i + 30) * 5);
+    for (let s = 0; s < n; s++) { a += (rnd(i * 17 + s) - 0.5) * 1.3; const L = 10 + rnd(i * 31 + s) * 18; x += Math.cos(a) * L; y += Math.sin(a) * L; ctx.lineTo(x, y); }
+    ctx.strokeStyle = 'rgba(5,1,10,0.8)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.strokeStyle = `rgba(150,80,255,${breath * 0.55})`; ctx.lineWidth = 1; ctx.stroke();
+  }
+  // the sigil: two rings, runes, and a shut eye in the middle that almost opens
+  ctx.strokeStyle = `rgba(120,50,200,${0.22 + breath * 0.2})`; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.ellipse(cx, cy, 150, 138, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(cx, cy, 176, 162, 0, 0, Math.PI * 2); ctx.stroke();
+  for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2 - t * 0.05; const x = cx + Math.cos(a) * 163, y = cy + Math.sin(a) * 150; P(ctx, x - 2, y - 3, 2 + (i % 3), 6 - (i % 2) * 2, `rgba(150,80,240,${0.25 + breath * 0.25})`); }
+  const open = Math.max(0, Math.sin(t * 0.35)) ** 6; // every so often it starts to open…
+  ctx.beginPath(); ctx.ellipse(cx, cy, 46, 4 + open * 20, 0, 0, Math.PI * 2); ctx.stroke();
+  if (open > 0.15) { ctx.fillStyle = `rgba(200,30,60,${open * 0.6})`; ctx.beginPath(); ctx.arc(cx, cy, 8 * open + 2, 0, Math.PI * 2); ctx.fill(); }
+  // fog rolling in over the rim
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2 + Math.sin(t * 0.2 + i) * 0.15, d = RR - 10 + Math.sin(t * 0.5 + i * 2) * 22;
+    const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d, r = 70 + rnd(i + 60) * 40;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(10,2,18,0.6)'); g.addColorStop(1, 'rgba(10,2,18,0)');
+    ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // shadow fingers reaching in from the edge, one grasping hand at a time
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + rnd(i + 70), reach = 30 + 40 * (0.5 + 0.5 * Math.sin(t * 0.6 + i * 1.7));
+    ctx.strokeStyle = 'rgba(4,0,8,0.75)'; ctx.lineWidth = 4; ctx.beginPath();
+    for (let s = 0; s <= 8; s++) { const d = RR + 10 - (reach * s) / 8, w = Math.sin(s * 1.3 + t * 2 + i) * 6; const x = cx + Math.cos(a) * d - Math.sin(a) * w, y = cy + Math.sin(a) * d + Math.cos(a) * w; s ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke();
+  }
+  const hk = Math.floor(t / 5), hp = (t / 5) % 1, ha = rnd(hk + 400) * Math.PI * 2; // the hand
+  if (hp < 0.8) {
+    const rise = Math.sin((hp / 0.8) * Math.PI), hx = cx + Math.cos(ha) * (RR - 30), hy = cy + Math.sin(ha) * (RR - 30);
+    P(ctx, hx - 7, hy - 10 * rise, 14, 10 * rise, '#05000a');
+    for (let f = 0; f < 4; f++) P(ctx, hx - 7 + f * 4, hy - (10 + 8 + (f === 1 || f === 2 ? 4 : 0)) * rise, 3, (8 + (f === 1 || f === 2 ? 4 : 0)) * rise, '#05000a');
+    P(ctx, hx + 7, hy - 12 * rise, 3, 6 * rise, '#05000a');
+  }
+  // things that fell out of someone's dream, drifting in the void
+  const junk = ['door', 'chair', 'bed', 'clock', 'door', 'chair', 'frame'];
+  for (let i = 0; i < junk.length; i++) {
+    const a = (i / junk.length) * Math.PI * 2 + t * 0.015 + rnd(i + 80), d = RR + 160 + rnd(i + 81) * 150;
+    const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d + Math.sin(t * 0.7 + i) * 8;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * 0.3 + i) * 0.5 + i);
+    const D = '#1c1228', E = '#332444';
+    if (junk[i] === 'door') { P(ctx, -14, -26, 28, 52, E); P(ctx, -12, -24, 24, 48, D); P(ctx, 6, 0, 3, 3, '#6a5a3a'); }
+    else if (junk[i] === 'chair') { P(ctx, -10, -24, 4, 40, E); P(ctx, -10, -2, 22, 4, E); P(ctx, 8, -2, 4, 18, E); P(ctx, -8, -20, 4, 14, D); }
+    else if (junk[i] === 'bed') { P(ctx, -30, -6, 60, 14, E); P(ctx, -28, -10, 56, 6, '#3a2a4a'); P(ctx, -32, -18, 5, 30, E); P(ctx, 27, -10, 5, 22, E); }
+    else if (junk[i] === 'clock') { ctx.fillStyle = E; ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = D; ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#6a5a7a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(-t * 3) * 9, Math.sin(-t * 3) * 9); ctx.moveTo(0, 0); ctx.lineTo(0, -6); ctx.stroke(); }
+    else { P(ctx, -16, -20, 32, 40, '#4a3a2a'); P(ctx, -12, -16, 24, 32, '#0a0610'); P(ctx, -4, -8, 8, 8, '#1a1020'); }
+    ctx.restore();
+  }
+  // candle clusters between the pillars
+  for (const [x, y] of candleSpots(cx, cy)) for (let k = 0; k < 3; k++) { const h = 8 + k * 4; P(ctx, x - 8 + k * 6, y - h, 4, h, '#b8ac98'); P(ctx, x - 8 + k * 6, y - h, 4, 1, '#d8ccb8'); P(ctx, x - 9 + k * 6, y, 6, 2, '#8a8070'); }
+  ctx.restore();
+}
+
+// the candles' cold light
+export function riftLights(c, st) {
+  const cx = c[0] * 32 + 16, cy = c[1] * 32 + 16;
+  const out = candleSpots(cx, cy).map(([x, y], i) => ({ x, y: y - 14, r: 2.4 * 32, c: '#8a78ff', night: false, fire: true, seed: 40 + i }));
+  if (st?.ring != null && st.phase === 'floor') out.push({ x: cx, y: cy, r: st.ring * 32 * 1.1, c: '#6a5a90', night: false, fire: false, seed: 0 });
+  return out;
+}
+
+// on top of the dark: the flames, and eyes out in the void that open, look, blink and close
+export function drawRiftGlow(ctx, c, t, lx, ly) {
+  const cx = c[0] * 32 + 16, cy = c[1] * 32 + 16;
+  ctx.save();
+  candleSpots(cx, cy).forEach(([x, y], i) => { for (let k = 0; k < 3; k++) { const h = 8 + k * 4, f = 3 + Math.sin(t * 11 + i * 3 + k) * 1.2; P(ctx, x - 7 + k * 6, y - h - f - 1, 2, f, '#b8c8ff'); P(ctx, x - 7 + k * 6, y - h - 2, 2, 2, '#ffffff'); } });
+  for (let i = 0; i < 9; i++) {
+    const vis = Math.sin(t * 0.25 + i * 2.1); if (vis < 0.35) continue;
+    const a = rnd(i + 200) * Math.PI * 2 + Math.floor(t * 0.25 / Math.PI + i) * 0.7, d = RR + 70 + rnd(i + 210) * 170;
+    const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
+    const blink = (t * 0.7 + rnd(i + 220) * 9) % 4 < 0.15 ? 0.2 : 1, al = Math.min(1, (vis - 0.35) * 4);
+    const big = 2 + (i % 3 === 0 ? 1 : 0), col = i % 4 === 0 ? '255,60,60' : '255,210,90';
+    const lookX = lx != null ? Math.sign(lx - x) * big : 0;
+    for (const s of [-1, 1]) { P(ctx, x + s * 7 * big - 3 * big, y - 2 * big * blink, 6 * big, 4 * big * blink, `rgba(${col},${al * 0.9})`); P(ctx, x + s * 7 * big - big + lookX, y - big * blink, 2 * big, 2 * big * blink, `rgba(10,0,0,${al})`); }
+  }
   ctx.restore();
 }

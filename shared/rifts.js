@@ -51,7 +51,15 @@ export const RIFT_DREAM_FIRST = [
   { mood: 'lean', say: 'If you fall in there, you stay down until your friends clear the way. If everyone falls, you wake up back here. With a headache.' },
   { mood: 'wake', say: 'Hold on to me. Don’t look at the eye.' },
 ];
-// what the Moth sitting by each Riftstone says when you talk to it
+// Moth watches every run from the edge of the arena and has something to say at each floor
+export const RIFT_MOTH_SAYS = {
+  fight: ['Here they come.', 'Don’t let them surround you.', 'Three waves. I counted.'],
+  chase: ['Catch it! It has your prize!', 'It runs in circles, you know.', 'Faster, dreamer!'],
+  circle: ['Stay in the light!', 'The dark is hungry tonight.', 'Closer to the middle…'],
+  siege: ['Keep them off the lantern!', 'If the light goes out, so do we.', 'Hold the line!'],
+  boss: ['There it is. The Warden.', 'Don’t look it in the eye.', 'This is the bottom of the dream.'],
+};
+// (longer musings, for later)
 export const RIFT_MOTH_LINES = [
   'I keep an eye on it. Well, it keeps an eye on me. We have an arrangement.',
   'Every town has one now. The river dreams louder than it used to.',

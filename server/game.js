@@ -21,7 +21,7 @@ import { BUILD_RANGE, cleanText } from './world.js';
 import { Creeps } from './creeps.js';
 import { Trades } from './trade.js';
 import { Rifts } from './rifts.js';
-import { inRiftZone, RIFT_MOTH_LINES } from '../shared/rifts.js';
+import { inRiftZone } from '../shared/rifts.js';
 
 import { ALL_QUESTS } from '../shared/quests.js';
 import { SHRINE_AT, RESPAWN_AT, respawnDelay, FALL_LINES, SHRINE_LINES, STATUE_AT, MOTH_AT, ARRIVE_AT, PLAQUE, SCRATCHED, STATUE_LINES, HOOD, MOTH_WHISPERS, FRAGMENTS, MOTH_DREAMS, statueStage, mothStage } from '../shared/lore.js';
@@ -183,11 +183,7 @@ export class Game {
     this.send(p, { t: 'stats', hp: Math.round(p.hp), maxHp: p.maxHp, mana: Math.floor(p.mana || 0), maxMana: p.maxMana || 0, level: pr.level, xp: pr.xp, next: xpForLevel(pr.level), dead: p.dead, respawn: p.dead ? Math.max(0, p.respawnAt - Date.now()) : 0 });
   }
 
-  npcList() { return [...this.merchants.list(), ...this.quests.npcs(), ...this.runesmiths, MOTH, ...this.riftMoths(), ...this.stylists, ...this.folk.npcs()]; }
-  // a small Moth sits beside every Riftstone, watching it
-  riftMoths() {
-    return (this._riftMoths ||= this.rifts.riftstones().map((s, i) => ({ id: 302 + i, key: `moth_rift_${s.town}`, kind: 'moth', rift: true, name: 'Moth', x: (s.x - 1) * 32 + 8, y: (s.y + 1) * 32 + 4, face: 2 })));
-  }
+  npcList() { return [...this.merchants.list(), ...this.quests.npcs(), ...this.runesmiths, MOTH, ...this.stylists, ...this.folk.npcs()]; }
   nearOf(list, p) { return list.find((n) => Math.hypot(n.x - p.s.x, n.y - p.s.y) <= 3 * TILE) || null; }
 
   // the super-rare elemental runes (they take after the creature that dropped them)
@@ -1103,8 +1099,6 @@ export class Game {
         return this.send(p, { t: 'dialog', npc: 'moth', name: 'Under the hood', portrait: 'vael', lines: HOOD, eerie: true });
       }
       case 'moth': {
-        const rm = this.riftMoths().find((n) => Math.hypot(p.s.x - n.x, p.s.y - n.y) <= 3 * TILE);
-        if (rm) { p.riftMothI = ((p.riftMothI ?? Math.floor(Math.random() * RIFT_MOTH_LINES.length)) + 1) % RIFT_MOTH_LINES.length; return this.send(p, { t: 'dialog', npc: 'moth', name: 'Moth', title: 'keeping watch', portrait: 'moth', lines: [RIFT_MOTH_LINES[p.riftMothI]] }); }
         if (Math.hypot(p.s.x - MOTH.x, p.s.y - MOTH.y) > 3 * TILE) return this.send(p, { t: 'toast', m: 'Walk closer to Moth.', bad: true });
         const list = MOTH_WHISPERS[mothStage(this.quests.state(p).done)];
         p.mothI = ((p.mothI ?? Math.floor(Math.random() * list.length)) + 1) % list.length;

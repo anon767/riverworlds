@@ -854,7 +854,7 @@ export class UI {
     if (k !== this.locKey) {
       this.locKey = k;
       $('coords').textContent = inRiftZone(tx, ty) ? '?, ?' : `${tx}, ${ty}`;
-      $('clock').textContent = `${icon} ${clock}`;
+      $('clock').textContent = inRiftZone(tx, ty) ? '👁 ??:??' : `${icon} ${clock}`;
       $('ping').textContent = rtt ? `${Math.round(rtt)} ms` : '';
       this.updateLocation(tx, ty);
     }

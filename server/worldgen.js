@@ -69,7 +69,7 @@ export class WorldGen {
 
   terrainAt(x, y) {
     // the Dreaming: dark stone arenas in a void, far south of the valley
-    if (inRiftZone(x, y)) { const a = riftArenaAt(x, y); return a ? (a.d > RIFT_R - 1.2 ? T.cobble : T.tiles) : T.deep; }
+    if (inRiftZone(x, y)) { const a = riftArenaAt(x, y); return a ? (a.d > RIFT_R - 1.2 ? T.mud : T.cobble) : T.deep; }
     const v = this.village.get(`${x},${y}`);
     if (v && v.g != null) return v.g;
     return this.naturalTerrain(x, y);
@@ -77,11 +77,11 @@ export class WorldGen {
 
   // Object a tile would like to hold, ignoring conflicts with neighbours.
   candidate(x, y) {
-    if (inRiftZone(x, y)) { // eight ivy-grown pillars around each dream arena
+    if (inRiftZone(x, y)) { // a ring of eight standing stones around each dream arena
       const a = riftArenaAt(x, y);
       if (!a || Math.abs(a.d - (RIFT_R - 2)) > 0.5) return 0;
       const ang = Math.atan2(y - a.c.y, x - a.c.x) / (Math.PI / 4);
-      return Math.abs(ang - Math.round(ang)) < 0.12 ? OBJ.ivy_pillar.id : 0;
+      return Math.abs(ang - Math.round(ang)) < 0.12 ? OBJ.menhir.id : 0;
     }
     if (this.village.has(`${x},${y}`) || Math.hypot(x, y) < 14) return 0;
     const s = this.seed;
