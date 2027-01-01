@@ -86,7 +86,11 @@ export function lookFromGear(base, eq) {
   L.underColor = tb?.underMetal || undefined;
   L.waist = tb?.under ? 'belt' : null;
   // the rest of the outfit that comes with the chest piece
-  for (const part of ['shoulders', 'arms', 'cape']) { L[part] = tb?.[part] || null; L[`${part}Color`] = tb?.[`${part}Color`] || undefined; }
+  for (const part of ['shoulders', 'arms']) { L[part] = tb?.[part] || null; L[`${part}Color`] = tb?.[`${part}Color`] || undefined; }
+  // the cape only on the (rarer) caped version: the piece's own style, else one that suits it
+  const caped = eq.torso?.caped;
+  L.cape = caped ? tb.cape || (tb.metal ? 'cape_trim' : 'cape') : null;
+  L.capeColor = caped ? eq.torso.capeColor || tb.capeColor || 'maroon' : undefined;
   // a bow comes with a quiver on your back; an amulet shows as a pendant
   const fam = eq.weapon && BASES[eq.weapon.base]?.family;
   L.back = fam === 'bow' || fam === 'crossbow' ? 'quiver' : null;

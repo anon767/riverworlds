@@ -1684,7 +1684,11 @@ test('chest armour is a whole outfit: a tabard brings chainmail, shoulders, arms
   assert.deepEqual(IS, ['weapon', 'offhand', 'hat', 'torso', 'legs', 'feet', 'charm', 'ring', 'amulet'], 'the same nine slots');
   const { app, g, join } = harness();
   const p = join('Paladin'); p.prog.level = 30; p.prog.cls = 'knight';
-  p.inv.eq.torso = mk('tabard_red', { ilvl: 30 }); p.inv.eq.weapon = mk('recurve_bow', { ilvl: 30 }); g.gearChanged(p);
+  const caped = mk('tabard_red', { ilvl: 30, rand: () => 0.01 }), plain = mk('tabard_red', { ilvl: 30, rand: () => 0.99 });
+  assert.ok(caped.caped && /of the Cape/.test(caped.name) && !plain.caped, 'chest pieces come with or without a cape');
+  p.inv.eq.torso = plain; p.inv.eq.weapon = mk('recurve_bow', { ilvl: 30 }); g.gearChanged(p);
+  assert.equal(sanitizeLook(p.look, { server: true }).cape, undefined, 'no cape on the plain one');
+  p.inv.eq.torso = caped; g.gearChanged(p);
   const L = sanitizeLook(p.look, { server: true });
   assert.equal(L.torso, 'tabard_red'); assert.equal(L.under, 'chainmail');
   assert.equal(L.shoulders, 'pauldrons'); assert.equal(L.arms, 'gauntlets'); assert.equal(L.cape, 'cape'); assert.equal(L.waist, 'belt');

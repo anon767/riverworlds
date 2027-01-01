@@ -295,6 +295,12 @@ export function makeItem(baseKey, { rarity = 0, ilvl = 1, rand = Math.random, co
     name: `${prefix ? `${prefix} ` : ''}${b.name}`, stats,
   };
   if (b.cloth) item.color = color || CLOTH_COLORS[Math.floor(rand() * CLOTH_COLORS.length)];
+  // every chest piece also comes in a rarer version with a cape (more likely the rarer the item)
+  if (b.slot === 'torso' && rand() < 0.12 + 0.08 * rarity) {
+    item.caped = true;
+    item.capeColor = b.capeColor || (b.cloth ? item.color : CLOTH_COLORS[Math.floor(rand() * CLOTH_COLORS.length)]);
+    item.name += ' of the Cape';
+  }
   if (b.family === 'shield') { const vs = WARDROBE_ITEMS[b.ward]?.variants || []; item.color2 = vs[Math.floor(rand() * vs.length)]; }
   // magic weapons carry an element: their hits use the element wheel and can inflict its status
   if (b.slot === 'weapon' && (b.el || (rarity >= 1 && rand() < 0.35))) {
@@ -309,7 +315,7 @@ export function makeItem(baseKey, { rarity = 0, ilvl = 1, rand = Math.random, co
 
 export function itemValue(it) {
   const b = BASES[it.base];
-  return Math.max(1, Math.round(b.value * RARITIES[it.rarity].value * (1 + (it.ilvl - b.req) * 0.08)));
+  return Math.max(1, Math.round(b.value * RARITIES[it.rarity].value * (1 + (it.ilvl - b.req) * 0.08) * (it.caped ? 1.3 : 1)));
 }
 
 // Weighted random base suitable for a level
