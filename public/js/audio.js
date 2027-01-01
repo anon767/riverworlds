@@ -24,9 +24,6 @@ const SFX = {
   firecast: { layers: [['firecast', 0.55]] },
   fireimpact: { layers: [['fireimpact', 0.6]] },
   // menus (Kenney Interface Sounds, CC0)
-  click: { layers: [['uiclick', 0.28]] },
-  open: { layers: [['uiopen', 0.35]] },
-  close: { layers: [['uiclose', 0.3]] },
   confirm: { layers: [['uiconfirm', 0.4]] },
   error: { layers: [['uierror', 0.4]] },
   unlock: { layers: [['uiunlock', 0.45]] },
