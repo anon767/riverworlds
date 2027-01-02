@@ -281,9 +281,15 @@ for (const [k, e] of Object.entries(CREEP_EL)) if (CREEPS[k]) CREEPS[k].el = e;
 // ---- progression ---------------------------------------------------------------
 export const MAX_LEVEL = 40;
 // xp needed to go from L to L+1. The early levels are padded so level 3 (building) takes a little while.
-export const xpForLevel = (L) => Math.round(55 * Math.pow(L, L <= 10 ? 1.75 : 1.75 + Math.min(0.1, (L - 10) * 0.01)) + 150 * Math.max(0, 5 - L) / 4);
+// slower from level 5 (2027-01-02, playtests still found it too fast): x2 by level 10, x3 by 20, x3.5 by 30
+// (measured pace before: level 10 in ~1 h, 20 in ~3 h, the cap in under 8 h; now ~1.3 h, ~6.5 h, ~22 h)
+const xpSlow = (L) => (L <= 4 ? 1 : L <= 10 ? 1 + (L - 4) / 6 : L <= 20 ? 2 + (L - 10) / 10 : Math.min(3.5, 3 + (L - 20) / 20));
+export const xpForLevel = (L) => Math.round((55 * Math.pow(L, L <= 10 ? 1.75 : 1.75 + Math.min(0.1, (L - 10) * 0.01)) + 150 * Math.max(0, 5 - L) / 4) * xpSlow(L));
 // XP from a creature by level gap: far weaker creatures give next to nothing, stronger ones a bit extra
-export const xpGapMult = (playerLevel, creepLevel) => { const gap = playerLevel - creepLevel; return gap > 2 ? Math.max(0.05, 1 - 0.15 * (gap - 2)) : gap < 0 ? Math.min(1.5, 1 + 0.05 * -gap) : 1; };
+// (steeper since 2027-01-02: you could reach level 10 on the level 1-3 critters around Riverhub)
+// up to 2 levels below you: full XP; then -20% a level: 3 below 80%, 4 below 60%, 5 below 40%, 6 below 20%,
+// 7+ below 5% (was -15% from 3 below, floor at 10 below). Not steeper: story areas run a few levels under the quests
+export const xpGapMult = (playerLevel, creepLevel) => { const gap = playerLevel - creepLevel; return gap > 2 ? Math.max(0.05, 1 - 0.2 * (gap - 2)) : gap < 0 ? Math.min(1.5, 1 + 0.05 * -gap) : 1; };
 export const maxHpFor = (L) => 100 + (L - 1) * 12;
 export const swordDamage = (L) => 6 + (L - 1) * 2.6;
 export const CLAIM_LEVEL = 11; // your own plot comes after you choose a class (guests can play the first chapters freely)
