@@ -7,7 +7,7 @@ import { RINGS, BOSSES } from './bosses.js';
 export const FAMILIES = {
   wilds: ['slime', 'bee', 'bat', 'snake', 'worm', 'flower', 'rat', 'shroom', 'bombslime', 'eyeball', 'pumpking', 'brood'],
   bog: ['slime', 'brood', 'bombslime', 'sandworm', 'snake', 'worm', 'shroom', 'rat', 'bat'],
-  goblins: ['goblin', 'shaman', 'gobarcher', 'mender', 'rat', 'orc', 'spearthrower', 'drummer', 'warlock', 'troll', 'witchdoctor'],
+  goblins: ['goblin', 'goblin_runt', 'goblin_slinger', 'goblin_sapper', 'goblin_brute', 'shaman', 'gobarcher', 'mender', 'rat', 'orc', 'spearthrower', 'drummer', 'warlock', 'troll', 'witchdoctor'],
   insects: ['bee', 'beetle_fire', 'beetle_poison', 'beetle_ice', 'beetle_black', 'spitter', 'sandworm', 'centipede', 'rat'],
   spiders: ['spider', 'spider_blood', 'spider_venom', 'arachne', 'centipede', 'brood', 'grue', 'shroom', 'bat'],
   undead: ['skeleton', 'skelarcher', 'zombie', 'ghost', 'necro', 'bonepriest', 'fallenwarrior', 'deathknight', 'lich', 'vampire', 'eyeball', 'grue', 'wisp'],
@@ -17,7 +17,7 @@ export const FAMILIES = {
   frost: ['imp_blue', 'witch', 'frostarcher', 'icegolem', 'polarbear', 'beetle_ice', 'wisp', 'ghost'],
   warband: ['minotaur', 'troll', 'witchdoctor', 'orc', 'orc_berserker', 'spearthrower', 'drummer', 'crossbow', 'golem'],
   // factions in matching gear: out by day as well as by night
-  warcamp: ['goblin', 'goblin_raider', 'goblin_shield', 'gobarcher', 'shaman', 'mender', 'rat'],
+  warcamp: ['goblin', 'goblin_runt', 'goblin_slinger', 'goblin_sapper', 'goblin_raider', 'goblin_shield', 'goblin_brute', 'goblin_warchief', 'gobarcher', 'shaman', 'mender'],
   legion: ['skel_legionary', 'skel_centurion', 'legion_archer', 'bonepriest', 'skeleton', 'skelarcher', 'fallenwarrior'],
   bandits: ['bandit', 'bandit_captain', 'crossbow', 'boar', 'rat', 'snake'],
   raiders: ['frost_raider', 'raider_archer', 'polarbear', 'icegolem', 'wisp'],
