@@ -455,6 +455,9 @@ body.touch .side-btns button { min-width: 46px; min-height: 46px; }
 @media (max-width: 520px) { .tarea { gap: 18px 6px; } .tarea .tnode { grid-template-columns: 1fr; text-align: center; padding: 4px; min-height: 58px; } .tarea .tnode .ico { grid-row: auto; } .tarea .tnode b { font-size: 10.5px; } .tnode .kind { display: none; } }
 
 .stick:not(.on) { opacity: 0; }
+/* `#hud > *` turns pointer events back on for every HUD child: the invisible stick left where the last
+   touch was then swallowed the next touch on that spot, so the joystick only worked every other time */
+#hud > #stick, #stick * { pointer-events: none; }
 
 .invite-box { background: #fff4d6; border: 3px dashed #e0a020; border-radius: 12px; padding: 8px 10px; margin-bottom: 8px; }
 .invite-box b { font: 700 16px var(--pixel); }

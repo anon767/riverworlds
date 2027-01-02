@@ -268,6 +268,18 @@ export class Creeps {
     return events;
   }
 
+  // a champion and its minions fight as one: pulling any of them (being noticed or hit) brings the
+  // whole pack onto that player, so an elite can't be peeled away from its adds
+  pullPack(c, pid) {
+    const lead = c.leader || (c.elite ? c.id : 0);
+    if (!lead || !pid) return;
+    for (const k of this.list.values()) {
+      if (k === c || (k.id !== lead && k.leader !== lead) || k.hp <= 0) continue;
+      if (k.target && k.state !== 'wander' && k.state !== 'return') continue; // already fighting someone
+      k.target = pid; k.state = 'chase'; k.angry = true;
+    }
+  }
+
   playerSafe(p) { return this.isSafe(Math.floor(p.s.x / TILE), Math.floor(p.s.y / TILE)); }
 
   think(c, def, dt, players, byId) {
@@ -291,7 +303,7 @@ export class Creeps {
         const d = Math.hypot(p.s.x - c.x, p.s.y - c.y);
         if (d < bd) { bd = d; best = p; }
       }
-      if (best) { c.target = best.id; target = best; c.state = 'chase'; }
+      if (best) { c.target = best.id; target = best; c.state = 'chase'; this.pullPack(c, best.id); }
     }
     switch (c.state) {
       case 'chase': {
@@ -430,7 +442,7 @@ export class Creeps {
     if (big) { opts = { ...opts, freeze: 0, stun: 0 }; }
     if (opts.freeze) { c.frozenUntil = now + opts.freeze * 1000; c.kx = c.ky = 0; }
     if (opts.stun) c.frozenUntil = Math.max(c.frozenUntil || 0, now + opts.stun * 1000);
-    if (pid) c.target = pid;
+    if (pid) { c.target = pid; this.pullPack(c, pid); }
     c.angry = true;
     if (c.state === 'wander' || c.state === 'return') c.state = 'chase';
     if (c.state === 'windup' && !big) { c.state = 'recover'; c.t = RECOVER * 0.6; }

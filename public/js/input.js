@@ -64,7 +64,13 @@ export class Input {
         if (this.stick && t.identifier === this.stick.id) {
           let dx = t.clientX - this.stick.ox, dy = t.clientY - this.stick.oy;
           const d = Math.hypot(dx, dy);
-          if (d > R) { dx *= R / d; dy *= R / d; }
+          // dragged past the rim: the base follows the finger, so turning around responds at once
+          // (a fixed base meant sliding all the way back past where you first touched)
+          if (d > R) {
+            this.stick.ox += dx - dx * R / d; this.stick.oy += dy - dy * R / d;
+            dx *= R / d; dy *= R / d;
+            el.style.left = `${this.stick.ox}px`; el.style.top = `${this.stick.oy}px`;
+          }
           this.stick.dx = dx; this.stick.dy = dy;
           knob.style.transform = `translate(${dx}px, ${dy}px)`;
         } else { this.mouse.x = t.clientX; this.mouse.y = t.clientY; this.emit('move'); }
@@ -95,10 +101,12 @@ export class Input {
     if (k.has('ShiftLeft') || k.has('ShiftRight')) b |= BTN.SPRINT;
     const s = this.stick;
     if (s) {
-      if (s.dx < -14) b |= BTN.LEFT;
-      if (s.dx > 14) b |= BTN.RIGHT;
-      if (s.dy < -14) b |= BTN.UP;
-      if (s.dy > 14) b |= BTN.DOWN;
+      // eight even 45° sectors past a small round dead zone (per-axis thresholds made straight
+      // lines drift into diagonals and small pushes do nothing)
+      if (Math.hypot(s.dx, s.dy) > 10) {
+        const sec = Math.round(Math.atan2(s.dy, s.dx) / (Math.PI / 4)) & 7; // 0 = right, 2 = down
+        b |= [BTN.RIGHT, BTN.RIGHT | BTN.DOWN, BTN.DOWN, BTN.DOWN | BTN.LEFT, BTN.LEFT, BTN.LEFT | BTN.UP, BTN.UP, BTN.UP | BTN.RIGHT][sec];
+      }
       // no sprint from the stick: a full push is the normal walking pace (it used to sprint, far too fast on a phone)
     }
     return b;

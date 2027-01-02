@@ -1827,3 +1827,36 @@ test('Mending Light heals you and players nearby; inside an arena only your part
   assert.equal(b.hp, Math.round(b.maxHp / 2), 'out of range');
   app.stop();
 });
+
+test('a champion pulls its whole pack: noticing you or being hit brings every minion along', () => {
+  const { app, g, join, wild } = harness();
+  const p = join('Puller', { account: true });
+  p.prog.q.done.push('m1', 'm2', 'm3');
+  wild(p);
+  const tx = Math.floor(p.s.x / 32) + 4, ty = Math.floor(p.s.y / 32);
+  // hit: the champion alone is struck from range, its minions (out of their own aggro range) join in
+  g.creeps.list.clear();
+  let champ = g.creeps.spawn('orc', tx, ty, false, { elite: true });
+  let pack = [...g.creeps.list.values()].filter((m) => m.leader === champ.id);
+  assert.ok(pack.length >= 1, 'pack minions');
+  for (const m of pack) { m.x = p.s.x + 2000; m.y = p.s.y; m.hx = m.x; m.hy = m.y; }
+  g.creeps.damage(champ, 1, Date.now(), 0, p.s.x, p.s.y, p.id);
+  for (const m of pack) { assert.equal(m.target, p.id, 'minion targets the puller'); assert.equal(m.state, 'chase'); }
+  // notice: the champion spots you, the far-away minions come too
+  g.creeps.list.clear();
+  champ = g.creeps.spawn('orc', tx, ty, false, { elite: true });
+  pack = [...g.creeps.list.values()].filter((m) => m.leader === champ.id);
+  champ.x = p.s.x + 40; champ.y = p.s.y;
+  for (const m of pack) { m.x = p.s.x + 2000; m.y = p.s.y; m.hx = m.x; m.hy = m.y; }
+  g.creeps.step(1 / 30, [p], false);
+  assert.equal(champ.target, p.id, 'champion noticed the player');
+  for (const m of pack) assert.equal(m.target, p.id, 'minion pulled by its champion');
+  // and hitting a minion brings its champion and the others
+  g.creeps.list.clear();
+  champ = g.creeps.spawn('orc', tx, ty, false, { elite: true });
+  pack = [...g.creeps.list.values()].filter((m) => m.leader === champ.id);
+  champ.x = p.s.x + 2000; champ.hx = champ.x;
+  g.creeps.damage(pack[0], 1, Date.now(), 0, p.s.x, p.s.y, p.id);
+  assert.equal(champ.target, p.id, 'champion comes to its minion');
+  app.stop();
+});
